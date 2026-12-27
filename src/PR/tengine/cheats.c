@@ -38,7 +38,6 @@
 // Text
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef ENGLISH
 // ---------------------- English text ---------------------------
 static char	text_invincibility_on[] = {"invincibility on"};
 static char	text_invincibility_off[] = {"invincibility off"};
@@ -106,74 +105,9 @@ static char	text_ginst5[] = {"down zooms out"};
 
 static char	text_exit[] = {"exit"};
 static char	text_ok[] = {"ok"};
-#endif
 
 
 
-#ifdef KANJI
-// ---------------------- Japanese text ---------------------------
-static char	text_invincibility_on[] = {0x1D, 0x12, 0x06, 0x04, 0x27, -1} ;
-static char	text_invincibility_off[] = {0x1D, 0x12, 0x06, 0x04, 0x19, -1} ;
-
-static char	text_spiritmode_on[] = {0x82, 0x83, 0x84, 0x04, 0x27, -1};
-static char	text_spiritmode_off[] = {0x82, 0x83, 0x84, 0x04, 0x19, -1};
-
-static char	text_allweapons_on[] = {0x04, 0x41, 0x23, 0x02, 0x3B, 0x38, 0x27, 0x04, 0x27, -1};
-static char	text_allweapons_off[] = {0x04, 0x41, 0x23, 0x02, 0x3B, 0x38, 0x27, 0x04, 0x19, -1};
-
-static char	text_unlimitedammo_on[] = {0x85, 0x1D, 0x2A, 0x27, 0x04, 0x27, -1};
-static char	text_unlimitedammo_off[] = {0x85, 0x1D, 0x2A, 0x27, 0x04, 0x19, -1};
-
-static char	text_bigheads_on[] = {0x2E, 0x05, 0x00, 0x0F, 0x1B, 0x04, 0x27, -1};
-static char	text_bigheads_off[] = {0x2E, 0x05, 0x00, 0x0F, 0x1B, 0x04, 0x19, -1};
-
-static char	text_allmap_on[] = {0x19, 0x23, 0x1B, 0x40, 0x36, 0x04, 0x27, -1};
-static char	text_allmap_off[] = {0x19, 0x23, 0x1B, 0x40, 0x36, 0x04, 0x19, -1};
-
-static char	text_tinyenemymode_on[] = {0x1C, 0x15, 0x03, 0x16, 0x1C, 0x41, 0x04, 0x27, -1};
-static char	text_tinyenemymode_off[] = {0x1C, 0x15, 0x03, 0x16, 0x1C, 0x41, 0x04, 0x19, -1};
-
-static char	text_penandinkmode_on[] = {0x12, 0x07, 0x0C, 0x10, 0x3D, 0x41, 0x04, 0x27, -1};
-static char	text_penandinkmode_off[] = {0x12, 0x07, 0x0C, 0x10, 0x3D, 0x41, 0x04, 0x19, -1};
-
-static char	text_purdycolors_on[] = {0x05, 0x21, 0x41, 0x09, 0x27, 0x13, 0x25, 0x41, 0x23, 0x04, 0x27, -1};
-static char	text_purdycolors_off[] = {0x05, 0x21, 0x41, 0x09, 0x27, 0x13, 0x25, 0x41, 0x23, 0x04, 0x19, -1};
-
-static char	text_infinitelives_on[] = {0x2b, 0x27, 0x06, 0x1d, 0x2a, 0x27, 0xeb, 0x04, 0x27, -1};
-static char	text_infinitelives_off[] = {0x2b, 0x27, 0x06, 0x1d, 0x2a, 0x27, 0xeb, 0x04, 0x19, -1};
-
-static char	text_flymode_on[] = {0x0C, 0x05, 0x01, 0x1F, 0x41, 0x2F, 0x04, 0x27, -1};
-static char	text_flymode_off[] = {0x0C, 0x05, 0x01, 0x1F, 0x41, 0x2F, 0x04, 0x19, -1};
-
-static char	text_quackmode_on[] = {0x35, 0x41, 0x0b, 0x41, 0x1f, 0x41, 0x2f, 0xeb, 0x04, 0x27, -1};
-static char	text_quackmode_off[] = {0x35, 0x41, 0x0b, 0x41, 0x1f, 0x41, 0x2f, 0xeb, 0x04, 0x19, -1};
-
-static char	text_warp_level_1[] = {0x26, 0x41, 0x23, 0x2F, 0x42, -1};
-static char	text_warp_level_2[] = {0x26, 0x41, 0x23, 0x2F, 0x43, -1};
-static char	text_warp_level_3[] = {0x26, 0x41, 0x23, 0x2F, 0x44, -1};
-static char	text_warp_level_4[] = {0x26, 0x41, 0x23, 0x2F, 0x45, -1};
-static char	text_warp_level_5[] = {0x26, 0x41, 0x23, 0x2F, 0x46, -1};
-static char	text_warp_level_6[] = {0x26, 0x41, 0x23, 0x2F, 0x47, -1};
-static char	text_warp_level_7[] = {0x26, 0x41, 0x23, 0x2F, 0x48, -1};
-static char	text_warp_level_8[] = {0x26, 0x41, 0x23, 0x2F, 0x49, -1};
-static char	text_warp_longhunter[] = {0x18, 0x27, 0x0f, 0x41, -1};
-static char	text_warp_mantis[] = {0x1b, 0x27, 0x12, 0x3a, 0x0c, -1};
-static char	text_warp_trex[] = {0x24, 0x40, 0x07, 0x0c, -1};
-static char	text_warp_campaigner[] = {0x94, 0x95, 0x96, -1};
-static char	text_gallery[] = {0x03, 0x16, 0x1C, 0x41, 0x2D, -1} ;
-static char	text_show_credits[] = {0x0C, 0x0F, 0x40, 0x19, 0x25, 0x41, 0x23, -1};
-static char	text_all_keys[] = {0x04, 0x41, 0x23, 0x82, 0x83, 0x93, -1};
-
-static char	text_instructions[] = {0x86, 0x87, 0x88, -1} ;
-static char	text_ginst1[] = {0x44, 0xE5, 0x0C, 0x12, 0x01, 0x40, 0x07, 0x7A, 0x89, 0x8A, -1} ;
-static char	text_ginst2[] = {0x8B, 0x8C, 0x33, 0x0F, 0x27, 0x8D, 0x7A, 0x8E, 0x03, 0x16, 0x1C, 0x41, -1} ;
-static char	text_ginst3[] = {0x8B, 0x8C, 0x33, 0x0F, 0x27, 0x8F, 0x7A, 0x90, 0x03, 0x16, 0x1C, 0x41, -1} ;
-static char	text_ginst4[] = {0x8B, 0x8C, 0x33, 0x0F, 0x27, 0x91, 0x7A, 0x2D, 0x41, 0x1D, 0x01, 0x27, -1} ;
-static char	text_ginst5[] = {0x8B, 0x8C, 0x33, 0x0F, 0x27, 0x92, 0x7A, 0x2D, 0x41, 0x1D, 0x00, 0x02, 0x13, -1} ;
-
-static char	text_exit[] = {0x6b, 0x7b, 0x70, -1};
-static char	text_ok[] = {0xe8, 0xe6, -1};
-#endif
 
 
 //
@@ -195,9 +129,7 @@ char *cheat_text[]=
 //	text_bigenemymode_off,
 	text_penandinkmode_off,
 	text_purdycolors_off,
-#ifndef KANJI
 	text_discomode_off,
-#endif
 	text_quackmode_off,
 	text_warp_level_1,
 	text_warp_level_2,
@@ -575,7 +507,6 @@ INT32 CCheat__Update(CCheat *pThis)
 				GetApp()->m_dwCheatFlags ^= CHEATFLAG_QUACKMODE;
 				break ;
 
-#ifndef KANJI
 			case	CHEAT_DISCO:
 				ReturnValue = -1 ;
 				GetApp()->m_dwCheatFlags ^= CHEATFLAG_DISCO;
@@ -585,7 +516,6 @@ INT32 CCheat__Update(CCheat *pThis)
 					CScene__SetupRealTimeLight(&GetApp()->m_Scene) ;
 
 				break ;
-#endif
 
 			case CHEAT_EXIT:
 				pThis->m_Mode = CHEAT_FADEDOWN ;
@@ -600,7 +530,7 @@ INT32 CCheat__Update(CCheat *pThis)
 //------------------------------------------------------------------------
 // Draw cheat screen information
 //------------------------------------------------------------------------
-void CCheat__Draw(CCheat *pThis, Gfx **ppDLP)
+void CCheat__Draw(CCheat *pThis)
 {
 	int		i,
 				yStart;
@@ -680,16 +610,15 @@ void CCheat__Draw(CCheat *pThis, Gfx **ppDLP)
 	CHEAT_Y =((240/2) - (CHEAT_HEIGHT/2)) ;
 
 	// prepare to draw boxes
-	COnScreen__InitBoxDraw(ppDLP) ;
-	COnScreen__DrawHilightBox(ppDLP,
-							 CHEAT_X, CHEAT_Y,
+	COnScreen__InitBoxDraw() ;
+	COnScreen__DrawHilightBox(CHEAT_X, CHEAT_Y,
 							 CHEAT_X+CHEAT_WIDTH, CHEAT_Y+CHEAT_HEIGHT,
 							 1, FALSE,
 							 0,0,0, 200 * pThis->m_Alpha) ;
 
 	// draw polygon selection bar
-	CPause__InitPolygon(ppDLP) ;
-	CPause__DrawBar(ppDLP, CHEAT_X+8, CHEAT_Y+CHEATMENU_Y+(pThis->m_RealSelection*CHEATMENU_SPACING),
+	CPause__InitPolygon() ;
+	CPause__DrawBar(CHEAT_X+8, CHEAT_Y+CHEATMENU_Y+(pThis->m_RealSelection*CHEATMENU_SPACING),
 						CHEAT_WIDTH-16, CHEATMENU_SPACING, pThis->m_Alpha) ;
 
 
@@ -754,24 +683,22 @@ void CCheat__Draw(CCheat *pThis, Gfx **ppDLP)
 	else
 		cheat_text[CHEAT_QUACKMODE] = text_quackmode_off ;
 
-#ifndef KANJI
 	if (GetApp()->m_dwCheatFlags & CHEATFLAG_DISCO)
 		cheat_text[CHEAT_DISCO] = text_discomode_on ;
 	else
 		cheat_text[CHEAT_DISCO] = text_discomode_off ;
-#endif
 
 	// draw each option
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 	COnScreen__SetFontScale(0.7, CHEAT_SCALE) ;
-	COnScreen__SetFontColor(ppDLP, 200, 200, 200, 200, 200, 200) ;
+	COnScreen__SetFontColor(200, 200, 200, 200, 200, 200) ;
 	yStart = CHEAT_Y + CHEATMENU_Y;
 
 	for (i=0; i<CHEAT_END_SELECTION; i++)
 	{
 		if (cheat_menu_items[i])
 		{
-			COnScreen__DrawText(ppDLP, cheat_text[i], 320/2, yStart, (int)(255 * pThis->m_Alpha), TRUE, FALSE);
+			COnScreen__DrawText(cheat_text[i], 320/2, yStart, (int)(255 * pThis->m_Alpha), TRUE, FALSE);
 			yStart += CHEATMENU_SPACING;
 		}
 	}
@@ -816,7 +743,7 @@ INT32 CGInst__Update(CGInst *pThis)
 //------------------------------------------------------------------------
 // Draw gallery instructions screen information
 //------------------------------------------------------------------------
-void CGInst__Draw(CGInst *pThis, Gfx **ppDLP)
+void CGInst__Draw(CGInst *pThis)
 {
 	int		i, y ;
 
@@ -845,58 +772,53 @@ void CGInst__Draw(CGInst *pThis, Gfx **ppDLP)
 	}
 
 	// prepare to draw boxes
-	COnScreen__InitBoxDraw(ppDLP) ;
-	COnScreen__DrawHilightBox(ppDLP,
-							 GINST_X, GINST_Y,
+	COnScreen__InitBoxDraw() ;
+	COnScreen__DrawHilightBox(GINST_X, GINST_Y,
 							 GINST_X+GINST_WIDTH, GINST_Y+GINST_HEIGHT,
 							 1, FALSE,
 							 0,0,0, 200 * pThis->m_Alpha) ;
 
 	// draw polygon selection bar
-	CPause__InitPolygon(ppDLP) ;
-	CPause__DrawBar(ppDLP, GINST_X+8, /*GINST_Y+*/GINSTMENU_Y+(pThis->m_Selection*GINSTMENU_SPACING),
+	CPause__InitPolygon() ;
+	CPause__DrawBar(GINST_X+8, /*GINST_Y+*/GINSTMENU_Y+(pThis->m_Selection*GINSTMENU_SPACING),
 						GINST_WIDTH-16, GINSTMENU_SPACING, pThis->m_Alpha) ;
 
 
 	// draw heading
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 	COnScreen__SetFontScale(1.0, 1.6) ;
-	COnScreen__SetFontColor(ppDLP, 200, 0, 200, 0, 200, 0) ;
-	COnScreen__DrawText(ppDLP,
-							  text_instructions,
+	COnScreen__SetFontColor(200, 0, 200, 0, 200, 0) ;
+	COnScreen__DrawText(text_instructions,
 							  320/2, GINST_Y + 6,
 							  (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
 	// draw instrcutions
 	COnScreen__SetFontScale(g_cfg_language ? 0.6f : 1.0f, 1.0f) ;
-	COnScreen__SetFontColor(ppDLP, 200, 200, 138, 86, 71,47) ; // default colors (from onscrn.cpp)
+	COnScreen__SetFontColor(200, 200, 138, 86, 71,47) ; // default colors (from onscrn.cpp)
 	y = GINST_INSTY + 16 ;
-	COnScreen__DrawText(ppDLP, text_ginst1, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
-#ifndef KANJI
+	COnScreen__DrawText(text_ginst1, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 	y += 16 ;
-	COnScreen__DrawText(ppDLP, text_ginst1b, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
-#endif
+	COnScreen__DrawText(text_ginst1b, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
 	y += 16 ;
-	COnScreen__DrawText(ppDLP, text_ginst2, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
+	COnScreen__DrawText(text_ginst2, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
 	y += 16 ;
-	COnScreen__DrawText(ppDLP, text_ginst3, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
+	COnScreen__DrawText(text_ginst3, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
 	y += 16 ;
-	COnScreen__DrawText(ppDLP, text_ginst4, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
+	COnScreen__DrawText(text_ginst4, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
 	y += 16 ;
-	COnScreen__DrawText(ppDLP, text_ginst5, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
+	COnScreen__DrawText(text_ginst5, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
 	// draw each option
 	COnScreen__SetFontScale(1.0, 1.0) ;
-	COnScreen__SetFontColor(ppDLP, 200, 200, 138, 86, 71,47) ; // default colors (from onscrn.cpp)
+	COnScreen__SetFontColor(200, 200, 138, 86, 71,47) ; // default colors (from onscrn.cpp)
 
 	for (i=0; i<GINST_END_SELECTION; i++)
 	{
-		COnScreen__DrawText(ppDLP,
-								  ginst_text[i],
+		COnScreen__DrawText(ginst_text[i],
 								  320/2, GINSTMENU_Y, (int)(255 * pThis->m_Alpha), TRUE, TRUE);
 	}
 }

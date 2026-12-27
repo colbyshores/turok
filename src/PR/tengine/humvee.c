@@ -15,7 +15,6 @@
 #include "boss.h"
 #include "bossflgs.h"
 #include "onscrn.h"
-#include "dlists.h"
 #include "cammodes.h"
 
 
@@ -47,16 +46,13 @@
 #define	HUMVEE_TURN_SPEED 			ANGLE_DTOR(5)
 #define	HUMVEE_TURN90_ANGLE 			ANGLE_DTOR(90)
 #define	HUMVEE_TURN180_ANGLE			ANGLE_DTOR(160)
-#define	HUMVEE_FACING_ANGLE 			ANGLE_DTOR(25)
 #define	HUMVEE_MAX_WHEEL_ANGLE		ANGLE_DTOR(45)
 
 #define	HUMVEE_ARENA_RADIUS			(170*SCALING_FACTOR)
 
 #define	HUMVEE_INNER_TARGET_DIST 	(60*SCALING_FACTOR)
 #define	HUMVEE_OUTER_TARGET_DIST 	(HUMVEE_ARENA_RADIUS - (60*SCALING_FACTOR))
-#define	HUMVEE_AT_TARGET_DIST	 	(20*SCALING_FACTOR)
 
-#define	HUMVEE_FIRE_ROCKET_DIST		(80*SCALING_FACTOR)
 
 
 
@@ -70,7 +66,6 @@
 #define AI_ANIM_BOSS_HUMVEE_JUMP_INTO_ARENA		AI_ANIM_TELEPORT_APPEAR
 
 #define AI_ANIM_BOSS_HUMVEE_IDLE					AI_ANIM_IDLE
-#define AI_ANIM_BOSS_HUMVEE_START				AI_ANIM_WALK
 #define AI_ANIM_BOSS_HUMVEE_RUN					AI_ANIM_RUN
 
 
@@ -143,8 +138,8 @@ void Humvee_Setup_DEATH(CGameObjectInstance *pThis, CHumvee *pHumvee) ;
 void Humvee_UpdateSound(CGameObjectInstance *pThis, CHumvee *pHumvee) ;
 void Humvee_StopSound(CGameObjectInstance *pThis, CHumvee *pHumvee) ;
 
-void Humvee_PreDraw(CGameObjectInstance *pThis, CHumvee *pHumvee, Gfx **ppDLP) ;
-void Humvee_PostDraw(CGameObjectInstance *pThis, CHumvee *pHumvee, Gfx **ppDLP) ;
+void Humvee_PreDraw(CGameObjectInstance *pThis, CHumvee *pHumvee) ;
+void Humvee_PostDraw(CGameObjectInstance *pThis, CHumvee *pHumvee) ;
 
 
 
@@ -469,7 +464,7 @@ void Humvee_SetupStageInfo(CGameObjectInstance *pThis, CHumvee *pHumvee, CHumvee
 *	Outputs:			None
 *
 *****************************************************************************/
-void Humvee_PreDraw(CGameObjectInstance *pThis, CHumvee *pHumvee, Gfx **ppDLP)
+void Humvee_PreDraw(CGameObjectInstance *pThis, CHumvee *pHumvee)
 {
 	if (!(pHumvee->m_Boss.m_ModeFlags & BF_LASER_ON))
 	{
@@ -492,7 +487,7 @@ void Humvee_PreDraw(CGameObjectInstance *pThis, CHumvee *pHumvee, Gfx **ppDLP)
 *	Outputs:			None
 *
 *****************************************************************************/
-void Humvee_PostDraw(CGameObjectInstance *pThis, CHumvee *pHumvee, Gfx **ppDLP)
+void Humvee_PostDraw(CGameObjectInstance *pThis, CHumvee *pHumvee)
 {
 	draw_transparent_geometry = TRUE ;
 	draw_intersect_geometry = TRUE ;
@@ -1179,19 +1174,6 @@ void Humvee_Code_WAIT_FOR_START(CGameObjectInstance *pThis, CHumvee *pHumvee)
 //	Description: Jumping into the arena, dukes of hazard style
 /////////////////////////////////////////////////////////////////////////////
 
-
-BOOL BOSS_InfrontOfTurok(CGameObjectInstance *pThis)
-{
-	CGameObjectInstance	*pTurok = CEngineApp__GetPlayer(GetApp()) ;
-	CVector3	vDir ;
-	FLOAT		Angle ;
-
-	CVector3__Subtract(&vDir, &pThis->ah.ih.m_vPos, &pTurok->ah.ih.m_vPos) ;
-	Angle = CVector3__XZAngle(&vDir) ;
-
-	return (AngleDist(Angle, pTurok->m_RotY) < ANGLE_DTOR(90)) ;
-
-}
 
 void Humvee_Setup_JUMP_INTO_ARENA(CGameObjectInstance *pThis, CHumvee *pHumvee)
 {

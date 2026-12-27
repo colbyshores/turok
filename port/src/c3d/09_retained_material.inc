@@ -212,36 +212,22 @@ typedef struct {
     int16_t      fog_alpha;   /* the draw's factor for a fog-mode-2 plan (0..255), else -1 */
     TGfxMaterial mat;         /* canonical */
     C3dLitSet    lit;         /* written for a lit or texgen material */
-    int16_t      fx_i;        /* the water draw's entry in c3d/12_fx.inc, -1 for every other draw */
-    int16_t      fxh_i;       /* the heat-warp draw's entry in c3d/12_fx.inc, -1 for every other draw */
-    int16_t      fxg_i;       /* the shell-grass draw's entry in c3d/12_fx.inc, -1 for every other draw */
-    int16_t      fxl_i;       /* a flame's lit piece: its entry in c3d/12_fx.inc (seam 9), else -1 */
-    int16_t      fxw_i;       /* the water reflection overlay's entry in c3d/12_fx.inc (seam 2b), else -1 */
+    int16_t      fx_i;        /* the water draw's entry in effects/c3d/, -1 for every other draw */
+    int16_t      fxh_i;       /* the heat-warp draw's entry there, -1 for every other draw */
+    int16_t      fxg_i;       /* the shell-grass draw's entry there, -1 for every other draw */
+    int16_t      fxl_i;       /* a flame's lit piece: its entry there, else -1 */
+    int16_t      fxw_i;       /* the water reflection overlay's entry there, else -1 */
     int16_t      skin_n;      /* bone rows of a skinned draw (turok_skin.h), 0 = not skinned */
     int          skin_at;     /* ... and where they are (tgfx_skin_rows) */
 } C3dNatMat;
-/* The graphics effects slice (c3d/12_fx.inc, included after this one). */
+/* 12_fx.inc */
 static void c3d_fx_frame_reset(void);
-static void c3d_fx_water_admit(TGfxMaterial *m);
-static int  c3d_fx_water_stage(const C3dMatPlan *p, const C3dLitSet *lit, const TGfxMaterial *m, const void *v, int vf);
-static void c3d_fx_water_preapply(int fx_i);
-static void c3d_fx_water_apply(int fx_i);
 static void c3d_fx_list_begin(void);
 static void c3d_fx_u1_foreign(void);
 static int  c3d_fx_u1_taken(void);
-static int  c3d_fx_heat_stage(const TGfxMaterial *m);
-static int  c3d_fx_heat_ready(int fxh_i);
-static void c3d_fx_heat_apply(int fxh_i);
-static int  c3d_fx_grass_stage(const TGfxMaterial *m);
-static void c3d_fx_grass_apply(int fxg_i);
-static int  c3d_fx_wrefl_stage(const TGfxMaterial *m);
-static int  c3d_fx_light_stage(void);
-static int  c3d_fx_light_ready(int fxl_i);
-static void c3d_fx_light_apply(int fxl_i);
-static void c3d_fx_stencil_off(void);
-static int  s_fx_sten;       /* what the stencil test was left on by a flame's light, a shadow or the grass, 0 = it is off (12_fx.inc) */
-static int  c3d_fx_wrefl_ready(int fxw_i);
-static void c3d_fx_wrefl_apply(int fxw_i, const C3D_Mtx *tf);
+static void c3d_fx_none(void);
+static uint32_t c3d_fx_flat_shade(const C3dLitSet *lit, uint32_t flags, const TGfxVtxN64 *v0);
+static int  s_fx_sten;       /* what the stencil test was left on by a flame's light, a shadow or the grass, 0 = it is off */
 #define C3D_NM_PLAN(e) (&s_plans[(e)->plan_i].plan)
 /* The table grows geometrically to MAX_NAT_MATS_HARD; beyond that draws are rejected and counted
  * (s_nat_mat_rejects), never silently dropped. */
@@ -249,16 +235,8 @@ static C3dNatMat *s_nat_mats;
 static int       s_nat_mat_count;
 static int       s_nat_mat_cap;
 static unsigned  s_nat_mat_rejects;
-/* Per-frame ordinal of the staged draw (1-based) and the cap on the "NO PLAN" boot-log line; both
- * are cleared at the frame boundary so a debug line names this frame's draws. */
-static int       s_frame_draw;
-static int       s_noplan_log;
-/* The near-plane leg (see tgfx_draw_mesh_mvp): draws dropped / counted, cleared per frame. */
-static int       s_near_skip, s_near_strad;
-
-/* The port's RENDER frame index (port/src/turok_gfx.c) — the index `turok.cfg capture_frame` and the
- * PC `TUROK_CAPTURE_FRAME` are both keyed to, so a per-frame instrument can name the captured frame. */
-extern int turokGfxRenderFrame(void);
+/* The near-plane leg (see tgfx_draw_mesh_mvp): draws dropped, cleared per frame. */
+static int       s_near_skip;
 
 /* Called by gfx_citro3d.cpp beside `sNatDrawCount = 0`: the material records are per frame. */
 /* Frame-scoped texture owner: staged draws adopt their textures under this token so a texture named by
@@ -277,7 +255,7 @@ static uint32_t s_tex_hold = 1;
 
 /* A queued draw names texture `h`: keep it resident and alive until the frame's cmds have executed.
  * Only a handle naming a live backend slot is held. */
-static void c3d_tex_hold(TGfxTex h)
+void c3d_tex_hold(TGfxTex h)
 {
     int ti = (int) h - 1;
     C3dTex *t;
@@ -304,18 +282,14 @@ void tgfx_c3d_native_frame_reset(void)
      * boot log itself is debug-gated, so play builds stay silent). */
     { static unsigned s_rej_reported, s_plan_reported_pk, s_plan_reported_rf;
       if (s_nat_mat_rejects != s_rej_reported) {
-          char lb[160];
-          snprintf(lb, sizeof lb, "[tgfx3ds] natmat rejects=%u cap=%d live=%d",
+          turokLog("[tgfx3ds] natmat rejects=%u cap=%d live=%d",
                    s_nat_mat_rejects, s_nat_mat_cap, s_nat_mat_count);
-          plat3dsBootLog(lb);
           s_rej_reported = s_nat_mat_rejects;
       }
       /* #25: report a new pool peak (in steps of 64) or any plan refusal; silent otherwise */
       if ((s_plan_peak >= s_plan_reported_pk + 64u) || (s_plan_refused_cap + s_plan_refused_heap) != s_plan_reported_rf) {
-          char lb[160];
-          snprintf(lb, sizeof lb, "[tgfx3ds] plans peak=%u refusedCap=%u refusedHeap=%u (ceiling %d)",
+          turokLog("[tgfx3ds] plans peak=%u refusedCap=%u refusedHeap=%u (ceiling %d)",
                    s_plan_peak, s_plan_refused_cap, s_plan_refused_heap, C3D_PLAN_MAX);
-          plat3dsBootLog(lb);
           s_plan_reported_pk = s_plan_peak; s_plan_reported_rf = s_plan_refused_cap + s_plan_refused_heap;
       } }
     s_nat_mat_count = 0;
@@ -325,8 +299,7 @@ void tgfx_c3d_native_frame_reset(void)
     /* No record names a pool slot here, so this is where the pool may be emptied when it has
      * outgrown C3D_PLAN_TRIM (fog fades mint keys every frame). */
     if (s_nplans > C3D_PLAN_TRIM) c3d_plan_pool_reset();
-    s_near_skip = 0; s_near_strad = 0;
-    s_frame_draw = 0; s_noplan_log = 0;
+    s_near_skip = 0;
 }
 
 /* Grow the record table. Records are addressed by index, so a move is safe at any point of the frame.
@@ -342,9 +315,7 @@ static int c3d_nat_mats_grow(void)
         nm = (C3dNatMat *) realloc(s_nat_mats, (size_t) (nc = s_nat_mat_count + 128) * sizeof(C3dNatMat));
     if (!nm) { s_nat_mat_rejects++; return 0; }
     s_nat_mats = nm; s_nat_mat_cap = nc;
-    { static int s_growlog; if (s_growlog++ < 8) { char lb[128];
-        snprintf(lb, sizeof lb, "[tgfx3ds] natmat records grew to %d entries", nc);
-        plat3dsBootLog(lb); } }
+    turokLog("[tgfx3ds] natmat records grew to %d entries", nc);
     return 1;
 }
 
@@ -375,7 +346,7 @@ static int c3d_native_stage_mat(C3dPlanMemo *pm, const TGfxMaterial *m, const vo
     e->mat.tex_scale_t = m->tex_scale_t;
     e->mat.tex_q_s = m->tex_q_s;
     e->mat.tex_q_t = m->tex_q_t;
-    if (e->mat.key.flags & TGFX_MF_WATER) c3d_fx_water_admit(&e->mat);
+    if ((e->mat.key.flags & TGFX_MF_WATER) && !c3d_fx_water_admit()) e->mat.key.flags &= ~(uint32_t) TGFX_MF_WATER;   /* an ordinary draw */
     m = &e->mat;
     pi = c3d_plan_get(pm, m);
     if (pi < 0) { s_nat_mat_rejects++; return 0; }
@@ -400,10 +371,12 @@ static int c3d_native_stage_mat(C3dPlanMemo *pm, const TGfxMaterial *m, const vo
         e->lit.lk_valid = s_lookat_valid;
         memcpy(e->lit.lk, s_lookat, sizeof e->lit.lk);
     }
-    e->fx_i = (m->key.flags & TGFX_MF_WATER) ? (int16_t) c3d_fx_water_stage(p, &e->lit, m, v, vf) : (int16_t) -1;
+    e->fx_i = -1;
+    if ((m->key.flags & TGFX_MF_WATER) && p->water && vf == TGFX3DS_VF_MESH && v)
+        e->fx_i = (int16_t) c3d_fx_water_stage(c3d_fx_flat_shade(&e->lit, m->key.flags, (const TGfxVtxN64 *) v));
     e->fxh_i = -1;
     if (m->key.flags & TGFX_MF_HEAT) {   /* a heat draw without its parameters is not drawn at all */
-        e->fxh_i = (int16_t) c3d_fx_heat_stage(m);
+        e->fxh_i = (int16_t) c3d_fx_heat_stage();
         if (e->fxh_i < 0) { s_nat_mat_rejects++; return 0; }
     }
     e->fxg_i = -1;
@@ -503,7 +476,6 @@ int tgfx_c3d_native_list_begin(void)
 
 int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
 {
-    C3D_Mtx mono;
     float uvx[3][4], tgv[2][4], lights[9][4];
     const C3dNatMat *nm;
     const C3dMatPlan *pl;
@@ -529,11 +501,11 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
             return 0;
         }
     }
-    if (!c3d_fx_heat_ready(nm->fxh_i)) { s_nd2d = 0; return 0; }   /* this eye took no scene copy */
-    if (!c3d_fx_wrefl_ready(nm->fxw_i) || !c3d_fx_light_ready(nm->fxl_i)) { s_nd2d = 0; return 0; }
-    if (!tfm) { c3d_native_tf_mono(&mono); tfm = &mono; }
+    /* an effect's draw without this eye's image of what it reads is not drawn */
+    if ((nm->fxh_i >= 0 && !gfx_citro3d_scene_copy_tex()) || (nm->fxw_i >= 0 && !c3d_fx_wrefl_ready(nm->fxw_i))
+        || (nm->fxl_i >= 0 && !c3d_fx_light_ready(nm->fxl_i))) { s_nd2d = 0; return 0; }
     /* TEV + blend/depth/cull/alpha from the material's own plan (3DS-2), with the folded constant. */
-    c3d_fx_water_preapply(nm->fx_i);
+    if (nm->fx_i >= 0) s_fx_wlit_abgr = c3d_fx_water_shade(nm->fx_i);
     const float zoff = c3d_depth_offset(pl, mp);
     c3d_mat_apply(pl, &nm->mat, nm->fog_alpha, zoff);
     if (s_sq) {
@@ -559,21 +531,8 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
          * mutation is a couple of ALU ops on a word, so a shadow here buys nothing and can go stale. */
         C3D_TexSetWrap((C3D_Tex *) gtex, (GPU_TEXTURE_WRAP_PARAM) pl->wrap_s,
                                         (GPU_TEXTURE_WRAP_PARAM) pl->wrap_t);
-        /* ★ 3DS-6 (iter 181) — THE PER-DRAW SAMPLER FILTER (`nativepoint 1`). Same site and same reason
-         * as the wrap pair directly above: the filter is a property of the
-         * shared `C3D_Tex`, so the material's `TGFX_MF_TEX_POINT` cannot live at create time — whichever
-         * draw wrote it last would own it. The reference resolves the bit per draw from `other_mode_h`
-         * and re-applies it before its own bind (gfx_citro3d.cpp:1809-1814).
-         * ★ ARMED ⇒ ASSERTED FOR BOTH STATES: skipping the LINEAR case would leave a point draw's
-         * GPU_NEAREST on the texture for the next linear draw — the same shared-object trap the wrap
-         * comment names.
-         * ★ The flag-driven assert is now UNCONDITIONAL (it was gated on the `nativepoint` cfg
-         * lever): both reference arms resolve this bit per draw with no off switch — GL from the
-         * material flag at bind (tgfx_gl.c, `TGFX_MF_TEX_POINT` => NEAREST), the GBI Citro3D arm
-         * from `other_mode_h` before its bind (gfx_citro3d.cpp:2700) — so a native build that
-         * sampled a point material LINEARLY by default could never match either on the HUD/font
-         * draws that carry the flag. The lever global is left in config for the boot-log record;
-         * it no longer gates the assert. */
+        /* The filter too belongs to the shared C3D_Tex, so the draw's TGFX_MF_TEX_POINT is written here, for both
+         * states: a linear draw that wrote nothing would inherit GPU_NEAREST from the point draw before it. */
         {
             GPU_TEXTURE_FILTER_PARAM f = (nm->mat.key.flags & TGFX_MF_TEX_POINT)
                                          ? (GPU_TEXTURE_FILTER_PARAM) GPU_NEAREST
@@ -621,7 +580,8 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
     else if (nm->fxg_i >= 0) c3d_fx_grass_apply(nm->fxg_i);
     else if (nm->fxh_i >= 0) c3d_fx_heat_apply(nm->fxh_i);
     else if (nm->fxw_i >= 0) c3d_fx_wrefl_apply(nm->fxw_i, (const C3D_Mtx *) tfm);
-    else c3d_fx_water_apply(nm->fx_i);
+    else if (nm->fx_i >= 0) c3d_fx_water_apply(nm->fx_i);
+    else c3d_fx_none();
     memset(uvx, 0, sizeof uvx); memset(tgv, 0, sizeof tgv); memset(lights, 0, sizeof lights);
     /* ---- 3DS-3d: the UV path, transcribed from tgfx_gl.c:1362-1395 so the two arms are ONE function ----
      * scale  = the material's u_texScale (multU/multV folded with the tile SHIFT) x the padded-dimension
@@ -716,27 +676,9 @@ static int    s_exp_bad;
 void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp)
 {
     int idx = (int)m - 1, mi, ni;
-    int didx;
     const C3dMesh *me;
     if (!mp || !s_nat_ready) return;
-    didx = ++s_frame_draw;   /* iter 157: this draw's ordinal within the frame (0 resets it) */
-    if (idx < 0 || idx >= s_nmesh || !s_meshes[idx].used) {
-        /* TEMP 3DS-6 diagnostic: a staged draw whose handle is no longer live is exactly the
-         * "marker replaced the display list, then nothing drew" failure. Log a few, with the
-         * slot state, so the reason is observed instead of inferred. */
-        static int s_bad;
-        extern int g_cfg_debug;
-        if (g_cfg_debug && s_bad < 8) {
-            char line[160];
-            snprintf(line, sizeof line,
-                     "[tgfx3ds] native draw INVALID mesh=%d idx=%d nmesh=%d used=%d",
-                     (int)m, idx, s_nmesh,
-                     (idx >= 0 && idx < s_nmesh) ? s_meshes[idx].used : -1);
-            plat3dsBootLog(line);
-            s_bad++;
-        }
-        return;
-    }
+    if (idx < 0 || idx >= s_nmesh || !s_meshes[idx].used) return;   /* the handle died between stage and replay */
     me = &s_meshes[idx];
     ni = me->ni;
     if (ni <= 0 || !me->idx || !me->verts) return;
@@ -751,20 +693,11 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp)
      * BEHIND is EXACT, not conservative: every one of the 8 AABB corners fails z + w*(1+GB) >= 0, and
      * the predicate is linear over the convex hull, so every triangle inside it is entirely outside
      * the near plane and cannot produce a visible fragment. Dropping it is therefore a pure draw cut,
-     * and it is the same predicate (tgfx_mesh_near_state -> tgfx_clip_near_tri, tgfx_common.c) the GL
+     * and it is the same predicate (tgfx_mesh_near_state, tgfx_common.c) the GL
      * arm takes — one implementation, two consumers.
      *
-     * STRADDLE is only COUNTED here. Cutting those triangles on the CPU needs clip-space vertices
-     * with interpolated uv/colour (the GL arm's ClipVtx path), which is a different attribute layout
-     * from this program's object-space s16 + per-draw mvp, so that leg stays handed over rather than
-     * half-implemented; the count makes "this scene has straddlers" a logged fact for the next reader.
-     * No behaviour changes on the shipped configuration unless a mesh really is wholly behind. */
-    extern int g_tgfx_near_tested;
-    switch ((g_tgfx_near_tested || g_tgfx_skin_rows) ? TGFX_NEAR_IN : tgfx_mesh_near_state(m, mp)) {
-        case TGFX_NEAR_BEHIND:   s_near_skip++; return;
-        case TGFX_NEAR_STRADDLE: s_near_strad++; break;
-        default: break;
-    }
+     * A mesh that straddles the plane is drawn as it is: the PICA's own clipper cuts it. */
+    if (!g_tgfx_near_tested && !g_tgfx_skin_rows && tgfx_mesh_near_state(m, mp) == TGFX_NEAR_BEHIND) { s_near_skip++; return; }
     /* The expansion is a pure function of the mesh (object-space raw values; the vertex shader does
      * transform/lighting/fog per draw), so a static mesh keeps it resident in the linear heap and is
      * drawn from there. Invalidation happens at the only points the source can change:
@@ -787,7 +720,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp)
     if (!exp) {
         if (ni > s_exp_cap) {
             TGfxVtxN64 *ne = (TGfxVtxN64 *) realloc(s_exp, (size_t) ni * sizeof *ne);
-            if (!ne) { if (!s_exp_bad++) plat3dsBootLog("[tgfx3ds] native mesh: expansion alloc FAILED"); return; }
+            if (!ne) { if (!s_exp_bad++) turokLog("[tgfx3ds] native mesh: expansion alloc FAILED"); return; }
             s_exp = ne; s_exp_cap = ni;
         }
         c3d_expand(s_exp, me, ni);
@@ -795,30 +728,10 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp)
     }
     /* 3DS-3d: the plan is staged AFTER the expansion because the per-draw fog factor (plan mode 2) is a
      * function of this draw's own vertices and mp — the material alone cannot produce it. */
-    { static int s_mplog; extern int g_cfg_debug;
-      if (g_cfg_debug && s_mplog < 3) {
-          char lb[256];
-          snprintf(lb, sizeof(lb),
-                   "[tgfx3ds] native mp[%d]: %.3f %.3f %.3f %.3f | %.3f %.3f %.3f %.3f | %.3f %.3f %.3f %.3f | %.3f %.3f %.3f %.3f",
-                   s_mplog, mp[0],mp[1],mp[2],mp[3], mp[4],mp[5],mp[6],mp[7],
-                   mp[8],mp[9],mp[10],mp[11], mp[12],mp[13],mp[14],mp[15]);
-          plat3dsBootLog(lb); s_mplog++;
-      } }
     HWI_ZONE_BEGIN(mat);
     mi = c3d_native_stage_mat(&((C3dMesh *) me)->pm, mat, exp, TGFX3DS_VF_MESH, ni, mp);
     HWI_ZONE_END(mat);
-    if (!mi) {
-        extern int g_cfg_debug;
-        if (g_cfg_debug && s_noplan_log < 8) {
-            char line[160];
-            snprintf(line, sizeof line,
-                     "[tgfx3ds] native draw NO PLAN d=%d f=%d combine=%u matcount=%d",
-                     didx, turokGfxRenderFrame(), (unsigned) mat->key.combine, s_nat_mat_count);
-            plat3dsBootLog(line);
-            s_noplan_log++;
-        }
-        return;
-    }
+    if (!mi) return;
     /* ★★★ 3DS-6 (iter 132) — THE CLIP RECT IS THE GAME'S, NOT THE FULL PANEL.
      * This queued `0,0,0,0` (= applyViewport's full-panel default) while every Fast3D cmd in the same
      * replay pass carried the RDP viewport/scissor — the last named per-draw divergence left in the 3DS-6
@@ -833,36 +746,15 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp)
         int vpx = s_vp[0], vpy = s_vp[1], vpw = s_vp[2], vph = s_vp[3];
         const int *sc = (s_sc[2] > 0 && s_sc[3] > 0) ? s_sc : NULL;
         if (vpw <= 0 || vph <= 0) { vpx = vpy = vpw = vph = 0; }   /* un-fed mask ⇒ the old default */
-        { extern int g_cfg_debug; static int s_vplog;
-          if (g_cfg_debug && s_vplog < 1) {
-              char lb[160];
-              snprintf(lb, sizeof lb, "[tgfx3ds] natvp vp=%d,%d,%d,%d sc=%s%d,%d,%d,%d (S4)",
-                       vpx, vpy, vpw, vph, sc ? "" : "none ",
-                       sc ? s_sc[0] : 0, sc ? s_sc[1] : 0, sc ? s_sc[2] : 0, sc ? s_sc[3] : 0);
-              plat3dsBootLog(lb); s_vplog++;
-          } }
         int queued;
         if (me->exp || streamed) {
-            queued = gfx_citro3d_native_queue_retained(me->exp ? me->exp_first : me->str_first, ni, mp, 0xFFFFFFFFu, TGFX3DS_NATF_WORLD, NULL, 1.0f, 1.0f,
+            queued = gfx_citro3d_native_queue_retained(me->exp ? me->exp_first : me->str_first, ni, mp, 0xFFFFFFFFu, TGFX3DS_NATF_WORLD,
                                                        vpx, vpy, vpw, vph, sc, mi);
         } else {
-            queued = gfx_citro3d_native_queue(exp, TGFX3DS_VF_MESH, ni, mp, 0xFFFFFFFFu, TGFX3DS_NATF_WORLD, NULL, 1.0f, 1.0f,
+            queued = gfx_citro3d_native_queue(exp, TGFX3DS_VF_MESH, ni, mp, 0xFFFFFFFFu, TGFX3DS_NATF_WORLD,
                                               vpx, vpy, vpw, vph, sc, mi);
             if (queued) { ((C3dMesh *) me)->str_gen = s_str_gen; ((C3dMesh *) me)->str_first = gfx_citro3d_native_last_first(); }
         }
-        if (!queued) {
-            if (!s_exp_bad++) plat3dsBootLog("[tgfx3ds] native mesh: QUEUE REJECTED (cmd/vbo budget)");
-        } else {
-            static int s_ok;
-            extern int g_cfg_debug;
-            if (g_cfg_debug && s_ok < 8) {
-                char line[160];
-                snprintf(line, sizeof line,
-                         "[tgfx3ds] native draw QUEUED mesh=%d nv=%d ni=%d mat=%d",
-                         (int) m, me->nv, ni, mi);
-                plat3dsBootLog(line);
-                s_ok++;
-            }
-        }
+        if (!queued && !s_exp_bad++) turokLog("[tgfx3ds] native mesh: QUEUE REJECTED (cmd/vbo budget)");
     }
 }

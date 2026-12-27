@@ -1,14 +1,8 @@
 #!/bin/sh
-# check_no_fast3d.sh — P5 acceptance conjunct 2, as a MECHANICAL gate instead of a claim.
-#
-# P5 acceptance's second conjunct is "Fast3D not linked into the 3DS release build". Repeated turns
-# have re-measured it by hand (`arm-none-eabi-nm | grep`), which means the gate lived in prose. This
-# script is that census: give it a native-only ELF (`make -f Makefile.3ds BUILD=build_3ds_native
-# all`, with the native-only TUROK_GBI_DL default) and it asserts
-#   (1) NO rasteriser symbol is linked   — the RSP/RDP emulation is what "Fast3D" names, and
-#   (2) the residue stays within the declared 5-function interface contract (the frame lifecycle
-#       tgfx_frame.c provides), so a NEW Fast3D dependency cannot be introduced silently.
-#       Report-only symbols are printed either way.
+# check_no_fast3d.sh — no display-list interpreter in the 3DS program: given an ELF it asserts
+#   (1) that no rasteriser symbol is linked (the RSP/RDP emulation, which is what "Fast3D" names), and
+#   (2) that nothing named gfx_* is linked beyond the frame lifecycle of tgfx_frame.c, so a new dependency
+#       cannot come in silently. Report-only symbols are printed either way.
 # Control (run it after changing this file): add one undeclared symbol to a copy of a passing ELF and
 # the gate must FAIL, e.g.
 #   arm-none-eabi-objcopy --add-symbol gfx_foo=.text:0,global,function turok.elf /tmp/ctl.elf
@@ -18,8 +12,6 @@
 # 2 = the ELF is missing or the toolchain is not on PATH.
 #
 # Usage: tools/check_no_fast3d.sh [build_3ds_native/turok.elf]
-# Docs:  docs/gbi-free/findings/p5-acceptance-the-link-residue-is-12-functions-not-the-interpreter.md
-#        docs/gbi-free/findings/p5-acceptance-the-walker-split-is-not-a-clean-cut-17-shared-statics.md
 set -u
 
 ELF=${1:-build_3ds_native/turok.elf}

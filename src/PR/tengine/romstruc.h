@@ -73,33 +73,11 @@ typedef struct CGameRegion_t
 	struct CGameRegion_t	*m_pNeighbors[3];
 } CGameRegion;
 
-#ifdef PLATFORM_PORT
-/* M5 collision parse incomplete: a region's corner pointer can be NULL or stale/wild at runtime — the
- * corner indices are valid at parse time, but the key-pickup/death cinematic's asset loads evict/move
- * the collision buffer the player's m_pCurrentRegion points into, leaving its m_pCorners dangling.
- * Every collision query that derefs (rgn)->m_pCorners[i]->m_vCorner must skip (taking the geometry's
- * no-corner fallback) when this is TRUE, or it SEGVs. Real corners share the (few-MB) collision buffer
- * with the region, so a corner NULL/N64-range or implausibly far (>256MB) from the region is bad.
- * Remove once collision-buffer lifetime/relocation is fixed (M5). The 16MB window comfortably covers
- * a level's whole collision blob (a few MB even for the largest levels) yet rejects NULL/wild/poison
- * (e.g. 0x14141414 uninitialised) corner pointers that sit further from their region than that. */
-#define PORT_CORNER_BAD(rgn, i) ( \
-		(unsigned long)((rgn)->m_pCorners[i]) < 0x10000UL || \
-		(unsigned long)((rgn)->m_pCorners[i]) >= 0x80000000UL || \
-		(long)((unsigned long)((rgn)->m_pCorners[i]) - (unsigned long)(rgn)) < -0x1000000L || \
-		(long)((unsigned long)((rgn)->m_pCorners[i]) - (unsigned long)(rgn)) > 0x1000000L )
-/* TRUE if region rgn is non-NULL but any of its 3 corner pointers is bad (so collision must skip it). */
-#define PORT_REGION_BAD(rgn) ( (rgn) && (PORT_CORNER_BAD((rgn),0) || PORT_CORNER_BAD((rgn),1) || PORT_CORNER_BAD((rgn),2)) )
-#else
-#define PORT_CORNER_BAD(rgn, i) (0)
-#define PORT_REGION_BAD(rgn) (0)
-#endif
-
 // CGameRegion operations
 /////////////////////////////////////////////////////////////////////////////
 
 void				CGameRegion__TakeFromROMRegion(CGameRegion *pThis, CROMRegion *pSource,
-															 CROMCorner Corners[], CGameRegion Regions[], int nCorners);
+															 CROMCorner Corners[], CGameRegion Regions[]);
 
 CVector3			CGameRegion__GetGroundNormal(CGameRegion *pThis);
 CVector3			CGameRegion__GetGroundUnitNormal(CGameRegion *pThis);
@@ -107,19 +85,12 @@ float 			CGameRegion__GetGroundHeight(CGameRegion *pThis, float X, float Z);
 CVector3			CGameRegion__GetCeilingNormal(CGameRegion *pThis);
 CVector3			CGameRegion__GetCeilingUnitNormal(CGameRegion *pThis);
 float				CGameRegion__GetCeilingHeight(CGameRegion *pThis, float X, float Z);
-CVector3			CGameRegion__GetSlideVector(CGameRegion *pThis, float Gravity);
-float 			CGameRegion__GetUphillCosine(CGameRegion *pThis,
-														  float StartX, float StartZ,
-														  float EndX, float EndZ);
 float				CGameRegion__GetHillAngle(CGameRegion *pThis,
 													  float StartX, float StartZ,
 													  float EndX, float EndZ);
 BOOL				CGameRegion__InRegion(CGameRegion *pThis, float X, float Z);
 DWORD				CGameRegion__GetGroundMaterial(CGameRegion *pThis);
 DWORD				CGameRegion__GetWallMaterial(CGameRegion *pThis);
-BOOL				CGameRegion__GetGroundIntersection(CGameRegion *pThis, CVector3 *pvStart, CVector3 *pvEnd, float *Out);
-BOOL				CGameRegion__GetCeilingIntersection(CGameRegion *pThis, CVector3 *pvStart, CVector3 *pvEnd, float *Out);
-BOOL				CGameRegion__CalculateWaterIntersection(CGameRegion *pThis, CVector3 *pvStart, CVector3 *pvEnd, float *Out);
 CQuatern			CGameRegion__GetGroundRotation(CGameRegion *pThis);
 CQuatern			CGameRegion__GetCeilingRotation(CGameRegion *pThis);
 float				CGameRegion__GetEdgeAngle(CGameRegion *pThis, int nEdge);
@@ -131,7 +102,6 @@ void				CGameRegion__ToWater(CGameRegion *pThis) ;
 void				CGameRegion__FromWater(CGameRegion *pThis) ;
 void				CGameRegion__MakeInstantDeath(CGameRegion *pThis);
 void				CGameRegion__UnMakeInstantDeath(CGameRegion *pThis);
-void				CGameRegion__MakeFallDeath(CGameRegion *pThis) ;
 void				CGameRegion__MakeWarp(CGameRegion *pThis) ;
 void				CGameRegion__UnMakeWarp(CGameRegion *pThis) ;
 void				CGameRegion__SetGroundHeight(CGameRegion *pThis, float Height);
@@ -317,12 +287,10 @@ typedef struct CGameSimpleInstance_t
 void		CGameSimpleInstance__TakeFromROMSimpleInstance(CGameSimpleInstance *pThis, CROMSimpleInstance *pSource,
 																		  ROMAddress *rpObjectAddress,
 																		  CGameRegion Regions[], CEnemyAttributes Variations[]);
-void		CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
+void		CGameSimpleInstance__Draw(CGameSimpleInstance *pThis,
 											  CCartCache *pCache, CCacheEntry *pceTextureSetsIndex);
-#ifdef PLATFORM_PORT
-void		CGameSimpleInstance__DrawFarBand(CGameSimpleInstance *pThis, Gfx **ppDLP,
+void		CGameSimpleInstance__DrawFarBand(CGameSimpleInstance *pThis,
 													  CCartCache *pCache, CCacheEntry *pceTextureSetsIndex);
-#endif
 CQuatern CGameSimpleInstance__GetAimRotation(CGameSimpleInstance *pThis);
 
 /////////////////////////////////////////////////////////////////////////////
@@ -396,9 +364,7 @@ typedef struct CGameStaticInstance_t
 	CGeometry			m_Geometry;
 	CROMBounds			m_Bounds;
 	DWORD					m_dwFlags;
-#ifdef PLATFORM_PORT
 	DWORD					m_tgfxRetain;	/* WORLD-RETAIN slot index + 1 (geometry.c), 0 = none */
-#endif
 } CGameStaticInstance;
 
 // CGameStaticInstance operations
@@ -411,16 +377,14 @@ void		CGameStaticInstance__TakeFromROMEfficientStaticInstance(CGameStaticInstanc
 void		CGameStaticInstance__TakeFromROMStaticInstance(CGameStaticInstance *pThis, CROMStaticInstance *pSource,
 																		  ROMAddress *rpObjectAddress,
 																		  CGameRegion Regions[], CEnemyAttributes Variations[]);
-void 		CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
+void 		CGameStaticInstance__Draw(CGameStaticInstance *pThis,
 										  	  CCartCache *pCache, CCacheEntry *pceTextureSetsIndex);
-#ifdef PLATFORM_PORT
-BOOL		CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache *pCache, CCacheEntry *pceTextureSetsIndex);
+BOOL		CGeometry__RetainReplay(CGameStaticInstance *pThis, CCartCache *pCache, CCacheEntry *pceTextureSetsIndex);
 void		CGeometry__RetainBegin(CGameStaticInstance *pThis);
 void		CGeometry__RetainEnd(CGameStaticInstance *pThis);
 BOOL		CGeometry__PartTexturesAtHand(CIndexedSet *pisNodes, int nNode, int nPart, CCartCache *pCache, int *pnVerts);
 BOOL		CGeometry__FarAtHand(CCartCache *pCache, ROMAddress *rpObjectIndex, DWORD dwVersion, int nPart, CCacheEntry *pceTextureSetsIndex,
 								 int *pnVerts);
-#endif
 void		CGameStaticInstance__SendEvents(CGameStaticInstance *pThis, CCartCache *pCache, BOOL ConstantRateFrame);
 
 /////////////////////////////////////////////////////////////////////////////
@@ -527,10 +491,8 @@ typedef struct CGameObjectInstance_t
 	struct CGameObjectInstance_t	*m_pEventCGameObjectInstance;							// move to CAIDynamic
 	struct CGameObjectInstance_t	*m_pAttackerCGameObjectInstance;						// move to CAIDynamic
 
-#ifdef PLATFORM_PORT
 	CVector3	m_ipPrevPos;	/* render-interpolation: world pos at the previous logic tick */
 	float		m_ipPrevRotY;	/* render-interpolation: world yaw at the previous logic tick */
-#endif
 } CGameObjectInstance;
 
 
@@ -548,7 +510,6 @@ enum CGameObjectInstanceModes
 /////////////////////////////////////////////////////////////////////////////
 typedef struct CAnimDraw_t
 {
-   Gfx                  **ppDLP;
    CIndexedSet          *pisNodes,
                         *pisCurrentAnim,
                         *pisBlendAnim;
@@ -600,8 +561,8 @@ void		CGameObjectInstance__Jerk(CGameObjectInstance *pThis);
 void 		CGameObjectInstance__Reset(CGameObjectInstance *pThis,
 										  		CIndexedSet *pisObjectsIndex, ROMAddress *rpObjectsAddress,
 												int StartupAnimType);	// = -1
-void		CGameObjectInstance__PreDrawPlayer(CGameObjectInstance *pThis, Gfx **ppDLP);
-void 		CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP, CCacheEntry *pceTextureSetsIndex);
+void		CGameObjectInstance__PreDrawPlayer(CGameObjectInstance *pThis);
+void 		CGameObjectInstance__Draw(CGameObjectInstance *pThis, CCacheEntry *pceTextureSetsIndex);
 
 void		CGameObjectInstance__GetOffsetPositionAndRegion(CGameObjectInstance *pThis,
 																		   CVector3 vDesiredOffset,
@@ -610,8 +571,6 @@ CQuatern CGameObjectInstance__GetAimRotation(CGameObjectInstance *pThis);
 CQuatern CGameObjectInstance__GetAutoAimRotation(CGameObjectInstance *pThis, CVector3 vPos, CQuatern *pqFixResult, float Angle);
 CVector3 CGameObjectInstance__GetRotatedDirection(CGameObjectInstance *pThis, CVector3 vDirection);
 void		CGameObjectInstance__WentOutOfAnimBounds(CGameObjectInstance *pThis);
-#ifdef PLATFORM_PORT
-#endif
 BOOL		CGameObjectInstance__IsFacingCliff(CGameObjectInstance *pThis);
 
 /////////////////////////////////////////////////////////////////////////////
@@ -735,13 +694,9 @@ typedef struct CGameSection_t
 	BYTE				m_Color[4],							// RGBA
 						m_BlackColor[4];
 	WORD				m_MultU, m_MultV;
-#ifdef PLATFORM_PORT
-	/* GBI-free S1: native HAL mesh handle for this section, built once in
-	 * CGeometry__Decompress from the polystream (0 = not built / Fast3D path).
-	 * Host-only: the N64 build keeps the struct byte-identical. */
+	/* the renderer's mesh of this section, made when it is unpacked; 0 = none */
 	DWORD				m_tgfxMesh;
 	DWORD				m_tgfxFast;						/* SECTION-FAST slot index + 1 (geometry.c), 0 = none */
-#endif
 } CGameSection;
 
 // CGameSection operations

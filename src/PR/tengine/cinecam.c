@@ -3,7 +3,6 @@
 #include "cppu64.h"
 
 #include "tengine.h"
-#include "dlists.h"
 #include "scaling.h"
 #include "particle.h"
 #include "mattable.h"
@@ -24,16 +23,10 @@
 #include "collinfo.h"
 #include "bossflgs.h"
 
-#ifdef ENGLISH
 // ---------------------- English text ---------------------------
 static char	text_levelkey[] = {"level 0 key"};
-#endif
 
 
-#ifdef KANJI
-// ---------------------- Japanese text ---------------------------
-static char	text_levelkey[] = {0x2A, 0x41, 0x13, 0x41, 0xEB, 0x82, 0x83, 0x93, -1} ;
-#endif
 
 
 int				CGameObjectInstance__GetAnimType(CGameObjectInstance *pThis, int nAnimIndex);
@@ -116,100 +109,6 @@ float CGameObjectInstance__AnimSpeedScaler(CGameObjectInstance *pThis)
 	// Default
 	return 1.0f ;
 }
-
-
-
-
-BOOL CCamera__TryMoveInstanceToCollFreePos(CCamera *pThis, CGameObjectInstance *pInst, FLOAT Radius)
-{
-	CROMRegionSet			*pInstRegionSet = CScene__GetRegionAttributes(&GetApp()->m_Scene, pInst->ah.ih.m_pCurrentRegion) ;
-	CGameRegion				*pRegion ;
-
-	CVector3					vPos, vOutPos ;
-
-	CVector3					vAveragePos ;
-
-	INT32						Total ;
-
-	INT32						i ;
-	FLOAT						Rot ;
-
-	// Clear final pos
-	vAveragePos.x = 0 ;
-	vAveragePos.y = 0 ;
-	vAveragePos.z = 0 ;
-	Total = 0 ;
-
-	// Setup position
-	Rot = 0 ;
-	i = 360/32 ;
-	while(i--)
-	{
-		// Calculate check position
-		vPos.x = (Radius * sin(Rot)) +  pInst->ah.ih.m_vPos.x ;
-		vPos.y = pInst->ah.ih.m_vPos.y ;
-		vPos.z = (Radius * cos(Rot)) +  pInst->ah.ih.m_vPos.z ;
-
-		// Get region/pos info
-		CInstanceHdr__GetNearPositionAndRegion(&pInst->ah.ih,
-															vPos,
-															&vOutPos,
-															&pRegion,
-															INTERSECT_BEHAVIOR_IGNORE, INTERSECT_BEHAVIOR_STICK) ;
-
-		// Position valid?
-		if ((!CAnimInstanceHdr__IsObstructed(&pInst->ah, vPos, NULL)) &&
-			 (vOutPos.x == vPos.x) && (vOutPos.z == vPos.z))
-		{
-			// Region set valid?
-			if (pInstRegionSet == CScene__GetRegionAttributes(&GetApp()->m_Scene, pRegion))
-			{
-				Total++ ;
-				vAveragePos.x += vPos.x ;
-				vAveragePos.z += vPos.z ;
-			}
-		}
-
-		// Try next angle
-		Rot += ANGLE_DTOR(360/32) ;
-	}
-
-	// Did we find a position - if so move instance
-	if (Total)
-	{
-		vAveragePos.x /= Total ;
-		vAveragePos.y /= Total ;
-		vAveragePos.z /= Total ;
-
-		CInstanceHdr__GetNearPositionAndRegion(&pInst->ah.ih,
-															vAveragePos,
-															&vOutPos,
-															&pRegion,
-															INTERSECT_BEHAVIOR_IGNORE, INTERSECT_BEHAVIOR_IGNORE) ;
-
-		pInst->ah.ih.m_vPos = vOutPos ;
-		pInst->ah.ih.m_pCurrentRegion = pRegion ;
-
-		return TRUE ;
-	}
-	else
-	{
-		return FALSE ;
-	}
-}
-
-
-
-void CCamera__MoveTurokToCollFreePos(CCamera *pThis, FLOAT StartRadius, FLOAT DeltaRadius, INT32 Checks)
-{
-	CGameObjectInstance *pTurok = CEngineApp__GetPlayer(GetApp()) ;
-
-	// Keep going until turok is moved!
-	while((Checks--) && (!CCamera__TryMoveInstanceToCollFreePos(pThis, pTurok, StartRadius)))
-		StartRadius += DeltaRadius ;
-}
-
-
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -1283,7 +1182,6 @@ void CCamera__Setup_CINEMATIC_TUROK_KILL_CAMPAIGNER(CCamera *pThis)
 }
 
 #define	KILLCAMPAIGNER_TRACK_TIME1		140
-#define	KILLCAMPAIGNER_TRACK_TIME2		70
 #define	KILLCAMPAIGNER_TRACK_TIME3		80
 #define	KILLCAMPAIGNER_TOTAL_TIME		330
 
@@ -1541,12 +1439,7 @@ void CCamera__Code_CINEMATIC_TUROK_PICKUP_KEY(CCamera *pThis)
 		keylev = CTurokMovement.LastKeyTexture+2 ;
 	else
 		keylev = 8 ;
-#ifdef ENGLISH
 	text_levelkey[6] = keylev | 0x30 ;
-#endif
-#ifdef KANJI
-	text_levelkey[3] = keylev + 0x41 ;
-#endif
 	COnScreen__AddGameTextWithId(text_levelkey, 100) ;
 
 	// Update time
@@ -1947,9 +1840,7 @@ void CCamera__Code_CINEMATIC_END_SEQUENCE2(CCamera *pThis)
 
 	// Play explosion sound behind turok
 	if ((pThis->m_Stage <= 6) &&  (game_frame_number & 7) == 0
-#ifdef PLATFORM_PORT
 		 && g_turok_logic_tick   /* SIMGATE: game_frame_number holds across render-only frames */
-#endif
 		)
 	{
 		vPos = pTurok->ah.ih.m_vPos ;

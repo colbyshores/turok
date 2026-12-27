@@ -2,7 +2,7 @@
 """pica_cmd_diff.py -- print and compare PICA200 GPU command-list dumps (CMDLIST-GATE).
 
 A dump is the raw little-endian u32 words of the left-eye command list that
-`gfx_citro3d.cpp` writes when the 3DS build is made with `CMDDUMP=1` and turok.cfg has
+`gfx_cmddump.inc` writes when the 3DS build is made with `CMDDUMP=1` and turok.cfg has
 `gpuprobe 1` + `capture_frame N` (file sdmc:/3ds/turok/cmdlist_<N>.log).
 
 Command layout (libctru GPUCMD_Add): word0 = first parameter, word1 = header
@@ -26,7 +26,7 @@ just the final state.
 
 The list names vertices and textures by address, so the same build also writes cmddata_<N>.log: six u32
 per draw (ordinal, first vertex, vertex count, hash of the vertex values, hash of each enabled texture
-unit's level-0 image). `data` exits 0 (IDENTICAL) when every record is equal, 1 with the first differing
+unit's image, all its levels). `data` exits 0 (IDENTICAL) when every record is equal, 1 with the first differing
 draw otherwise. A pass needs both `diff` and `data`.
 
 The vertex hash is taken over the ten floats per vertex the shader receives (decoded from the buffer by

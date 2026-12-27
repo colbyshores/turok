@@ -1,78 +1,6 @@
 /* === 08_draw_dyn.inc -- part of tgfx_gl.c (SINGLE TRANSLATION UNIT). ===
- * Dynamic-draw log, line expansion, tgfx_draw_dyn_mvp, dynamic geometry, 2-D quads and render-target
- * stubs.
+ * Line expansion and tgfx_draw_dyn_mvp: dynamic geometry, 2-D quads.
  * Not a header; the include order in the host file is load-bearing. */
-/* A per-frame dynamic draw staged by tgfx_native_stage_dyn_state() and replayed at its NOOP
- * marker, so it lands at its display-list position with the live MVP (same contract as
- * tgfx_draw_mesh_mvp; see the ordering note in turok_gfx.h). The sky fan is the first user: 12
- * world-space triangles, modelview identity, per-vertex shade carrying the authored opacity in
- * cn[3]. It mirrors the static path (material bind, per-draw depth state, context hand-back)
- * minus the near-clip and IBO half, which a dynamic fan cannot use.
- * (vault: turok/findings/dynamic-staged-draw-transport) */
-/* Dynamic-draw log (TUROK_NATIVE_DYNLOG=1): one line per dynamic (sky/particle) draw with the
- * material key, its texture's decoded dims and alpha range, the render and depth state, and the
- * CPU-projected NDC box and z/w range of its vertices. Shows whether a dynamic draw samples the
- * right texture, is covered by the right alpha, and lands at the right depth. */
-static void dynlog_draw(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, const float *mp)
-{
-    extern unsigned tgfx_native_frame_no(void);
-    static int s_on = -1; static int s_n = 0; static long s_frame = -1; static int s_open = 0;
-    if (s_on < 0) {
-        s_on = turokEnv(TENV_NATIVE_DYNLOG) ? 1 : 0;
-        /* Frame gate: TUROK_NATIVE_DYNFRAME=<n> logs only frame n, uncapped ("N-" = frame N and every
-         * frame after). Unset, the log keeps the first 40 draws of the run. */
-        /* "N"  = only frame N;  "N-" = frame N and every frame after (a sweep in ONE run). */
-        { const char *fs = turokEnv(TENV_NATIVE_DYNFRAME);
-          if (fs) { char *end = NULL; s_frame = strtol(fs, &end, 10); s_open = (end && *end == '-'); } }
-    }
-    if (!s_on || !mp) return;
-    if (s_frame >= 0) {
-        const long f = (long) tgfx_native_frame_no();
-        if (s_open ? (f < s_frame) : (f != s_frame)) return;
-    }
-    else if (s_n++ > 40) return;
-    {
-        float x0 = 1e30f, x1 = -1e30f, y0 = 1e30f, y1 = -1e30f;
-        float zmin = 1e30f, zmax = -1e30f, wmin = 1e30f, amin = 1e30f, amax = -1e30f;
-        int tw = 0, th = 0, tamin = -1, tamax = -1;
-        for (int k = 0; k < nv; k++) {
-            const TGfxVtxDyn *q = &v[k];
-            const float X = q->x*mp[0] + q->y*mp[4] + q->z*mp[8]  + mp[12];
-            const float Y = q->x*mp[1] + q->y*mp[5] + q->z*mp[9]  + mp[13];
-            const float Z = q->x*mp[2] + q->y*mp[6] + q->z*mp[10] + mp[14];
-            const float W = q->x*mp[3] + q->y*mp[7] + q->z*mp[11] + mp[15];
-            if (W < wmin) wmin = W;
-            if (W > 1e-6f) {
-                const float nx = X / W, ny = Y / W, nz = Z / W;
-                if (nx < x0) x0 = nx; if (nx > x1) x1 = nx;
-                if (ny < y0) y0 = ny; if (ny > y1) y1 = ny;
-                if (nz < zmin) zmin = nz; if (nz > zmax) zmax = nz;
-            }
-            if ((float) q->rgba[3] < amin) amin = (float) q->rgba[3];
-            if ((float) q->rgba[3] > amax) amax = (float) q->rgba[3];
-        }
-        if (mat && mat->tex != TGFX_NULL) {
-            const int ti = (int) mat->tex - 1;
-            if (ti >= 0 && ti < s_ntex && s_textures[ti].used) {
-                tw = s_textures[ti].w; th = s_textures[ti].h;
-                tamin = s_textures[ti].amin; tamax = s_textures[ti].amax;
-            }
-        }
-        fprintf(stderr, "[dyn] f=%u nv=%d tex=%u %dx%d texA=%d..%d shadeA=%.0f..%.0f cc=%u rm=%u fl=%08x"
-                        " env=%u,%u,%u,%u depth=%d,%d,%d,%d,%d blend=%d opaque=%d"
-                        " ndc=(%.2f..%.2f, %.2f..%.2f) wmin=%.3f zw=(%.6f..%.6f)\n",
-                tgfx_native_frame_no(), nv, mat ? mat->tex : 0u, tw, th, tamin, tamax, (double) amin, (double) amax,
-                mat ? mat->key.combine : 0u, mat ? mat->key.render : 0u,
-                mat ? mat->key.flags : 0u,
-                mat ? mat->env[0] : 0, mat ? mat->env[1] : 0,
-                mat ? mat->env[2] : 0, mat ? mat->env[3] : 0,
-                s_depth_test, s_depth_update, s_depth_compare, s_depth_src_prim, (int) s_zmode,
-                glIsEnabled(GL_BLEND), s_opaque,
-                (double) x0, (double) x1, (double) y0, (double) y1, (double) wmin,
-                (double) zmin, (double) zmax);
-    }
-}
-
 /* Automap lines: the map is drawn with the gspL3DEX line microcode (`gSPLine3D`), which the RDP
  * rasterises as a screen-space segment of width (1.5 + wd/2) N64 pixels. Each segment becomes
  * a quad whose corners are the two projected endpoints offset perpendicular to the segment, in
@@ -149,6 +77,9 @@ static int expand_lines_ndc(const TGfxVtxDyn *v, int nv, const float *mp)
     return n;
 }
 
+/* A per-frame dynamic draw (sky fan, particles, 2-D quads, lines), replayed from the staged list. It
+ * mirrors the static path (material bind, per-draw depth state, context hand-back) minus the near-clip
+ * and IBO half, which a dynamic fan cannot use. */
 void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
                        const float *mp, int prim)
 {
@@ -161,12 +92,9 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
     if (!s_prog || v == NULL) return;
     if (prim == TGFX_PRIM_LINES) { if (nv < 2) return; }
     else if (nv < 3) return;
-    watch_proj = 0;
     if (mat) tgfx_bind_material(mat);
     apply_depth_state();
-    dynlog_draw(v, nv, mat, mp);
     if (!s_native_prog_bound) { glUseProgram(s_prog); s_native_prog_bound = 1; }
-    if (s_u_idc >= 0) glUniform4f(s_u_idc, 0.0f, 0.0f, 0.0f, 0.0f);
     if (s_u_mvp >= 0 && mp) glUniformMatrix4fv(s_u_mvp, 1, GL_FALSE, mp);
     upload_material_uniforms(mat);
     if (s_u_texScale >= 0)
@@ -179,7 +107,7 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
     if (prim == TGFX_PRIM_QUADS_NDC) {
         /* The caller's 4 verts are the quad, in screen space. Same device as the line expansion:
          * identity MVP, unit UV scale, no culling (a 2D quad has no facing). Depth and blend come from
-         * the material's render id (TGFX_RM_*_2D turns depth off), as in the immediate tgfx_2d_* path. */
+         * the material's render id (TGFX_RM_*_2D turns depth off). */
         glDisable(GL_CULL_FACE);
         if (s_u_mvp >= 0) { float id[16]; mat_identity(id); glUniformMatrix4fv(s_u_mvp, 1, GL_FALSE, id); }
         if (s_u_texScale >= 0) glUniform2f(s_u_texScale, 1.0f, 1.0f);
@@ -244,7 +172,7 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
                 o->v = ((qt != 0.0f) ? floorf(q->v * qt) * stept : q->v * tt) + biasT;
                 memcpy(o->c, q->rgba, 4);
             }
-            dclip = s_dclip; ndclip = nv; watch_proj = 1;
+            dclip = s_dclip; ndclip = nv;
             if (s_u_mvp >= 0) { float id[16]; mat_identity(id); glUniformMatrix4fv(s_u_mvp, 1, GL_FALSE, id); }
             if (s_u_texScale >= 0) glUniform2f(s_u_texScale, 1.0f, 1.0f);
             upload_uv_uniforms(NULL, 1.0f, 1.0f);
@@ -266,9 +194,7 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
             tgfx_target_size(&tw, &th);
             glViewport(0, 0, tw, th);
         } else gl_world_viewport();
-        if (s_sc[2] > 0 && s_sc[3] > 0 && !s_mirror_on && !s_sil_on) { glEnable(GL_SCISSOR_TEST); glScissor(s_sc[0], s_sc[1], s_sc[2], s_sc[3]); }
-        else if (s_sil_on) { glEnable(GL_SCISSOR_TEST); glScissor(1, 1, 126, 126); }   /* the outline's rim stays empty (it clamps) */
-        else glDisable(GL_SCISSOR_TEST);
+        gl_world_scissor();
         glBindVertexArray(s_vao);
         glBindBuffer(GL_ARRAY_BUFFER, s_dyn_vbo);
         if (ndclip >= 3) {
@@ -286,46 +212,4 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
         glBindVertexArray((GLuint) prev_vao);
         glBindBuffer(GL_ARRAY_BUFFER, (GLuint) prev_abuf);
     }
-    pixwatch_draw('D', -1, mat, mp);
 }
-
-/* ============================ 2D ============================ */
-static int s_2d_w, s_2d_h;
-void tgfx_2d_begin(int w, int h) {
-    s_2d_w = w; s_2d_h = h;
-    float o[16]; mat_identity(o);
-    o[0] = 2.0f / (float)w; o[5] = -2.0f / (float)h; o[10] = 0.0f;
-    o[12] = -1.0f; o[13] = 1.0f;
-    tgfx_set_projection(o);       /* ortho projection */
-    mat_identity(s_mvstack[s_mvdepth]);   /* pixel-space modelview = identity */
-}
-static void emit_quad(TGfxTex t, float x, float y, float w, float h,
-                      float u0, float v0, float u1, float v1, const uint8_t rgba[4], TGfxRender rm) {
-    TGfxVtxN64 vtx[4];
-    float x1 = x + w, y1 = y + h;
-    const float pos[4][3] = {{x,y,0},{x1,y,0},{x,y1,0},{x1,y1,0}};
-    const float uv[4][2]  = {{u0,v0},{u1,v0},{u0,v1},{u1,v1}};
-    for (int i = 0; i < 4; i++) {
-        vtx[i].x = (int16_t)pos[i][0]; vtx[i].y = (int16_t)pos[i][1]; vtx[i].z = 0;
-        vtx[i].flag = 0;
-        vtx[i].s = (int16_t)(uv[i][0] * 32.0f);
-        vtx[i].t = (int16_t)(uv[i][1] * 32.0f);
-        memcpy(vtx[i].cn.rgba, rgba, 4);
-    }
-    TGfxMaterial m; memset(&m, 0, sizeof m);
-    m.key.render = (uint16_t)rm; m.tex = t; m.tex_scale_s = 1.0f / 32.0f; m.tex_scale_t = 1.0f / 32.0f;
-    memcpy(m.prim, rgba, 4);
-    tgfx_bind_material(&m);
-    /* draw 2 triangles directly through the static VAO with a tiny VBO */
-    glBindVertexArray(s_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, s_dyn_vbo);
-    glBufferData(GL_ARRAY_BUFFER, sizeof vtx, vtx, GL_STREAM_DRAW);
-    attribs_static();
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    glBindVertexArray(0);
-}
-void tgfx_2d_fill(float x, float y, float w, float h, const uint8_t rgba[4], TGfxRender rm) {
-    emit_quad(TGFX_NULL, x, y, w, h, 0, 0, 0, 0, rgba, rm);
-}
-void tgfx_2d_end(void) { /* batched immediately in the skeleton */ }
-

@@ -9,6 +9,7 @@
 #include "stdafx.h"
 #include "mattable.h"
 #include "tengine.h"
+#include "turok_log.h"
 
 
 
@@ -116,8 +117,15 @@ Mtx *CAnimationMtxs__RequestMtxTable(INT32 Size)
 		AnimationMtxs.m_MtxsFree -= Size ;
 
 	}
+	else
+	{
+		static BOOL said ;
 
-
+		if (!said)
+			turokLog("[mtx] no matrices left: %d asked in this frame, %d there; an actor is not drawn",
+						(int) AnimationMtxs.m_MtxsRequested, MATTABLE_MATRICES) ;
+		said = TRUE ;
+	}
 
 	return pMtx ;
 }

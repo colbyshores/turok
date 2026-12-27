@@ -24,8 +24,7 @@ static void gl_tex_fill(int id, int w, int h, TGfxTexFmt fmt, const void *texels
     /* RDP LOD parity: the RDP picks a mip level from screen-space derivatives, so the texture gets a
      * mip chain and GL_LINEAR_MIPMAP_LINEAR minification. With level 0 and GL_LINEAR only, every
      * minified surface aliases (ground at range reads as texture noise).
-     * Not modelled: the per-draw TEXTFILT bit (G_TF_POINT) selects GL_NEAREST on the N64;
-     * TGfxMaterialKey has no filter field, so a point-sampled draw still gets bilinear here.
+     * A point-sampled draw (TGFX_MF_TEX_POINT) sets GL_NEAREST when it binds the texture (05_material.inc).
      * (vault: turok/findings/native-texture-lod-parity) */
     glGenerateMipmap(GL_TEXTURE_2D);
     /* Guard the sampler to POT textures: a non-POT/odd size would leave the mip chain
@@ -42,15 +41,6 @@ static void gl_tex_fill(int id, int w, int h, TGfxTexFmt fmt, const void *texels
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     s_textures[id].tex = tex; s_textures[id].w = w; s_textures[id].h = h;
     s_textures[id].hd = 0; s_textures[id].gone = 0; s_textures[id].bw = w; s_textures[id].bh = h;
-    {   /* alpha range of the decoded texels (RGBA32: one alpha byte per texel) */
-        const unsigned char *b = (const unsigned char *) texels;
-        int mn = 255, mx = 0;
-        if (b && (fmt == TGFX_TF_RGBA32)) {
-            for (int i = 0; i < w * h; i++) { int a = b[i * 4 + 3];
-                if (a < mn) mn = a; if (a > mx) mx = a; }
-        } else { mn = mx = 255; }
-        s_textures[id].amin = mn; s_textures[id].amax = mx;
-    }
     tgfx_resid_set_bytes(TGFX_RK_TEX, id, TGFX_HEAP_GPU, gl_tex_price(w, h, ifmt == GL_R8 ? 1 : 4));
 }
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64_t content_hash) {
@@ -71,12 +61,6 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64
     }
     if (!texels) return TGFX_NULL;   /* NULL texels = "name an existing hash only"; a miss creates nothing (matches the C3D backend) */
     tbd_tex(content_hash, w, h, (int) fmt, texels);   /* TUROK_BANNER_DUMP (banner/) */
-    if (turokEnv(TENV_TEX_CENSUS)) {
-        unsigned sum = 0;
-        const unsigned char *bp = (const unsigned char *) texels;
-        for (int i = 0; bp && i < w * h * 4; i++) sum = sum * 31u + bp[i];
-        fprintf(stderr, "[texcensus] create w=%d h=%d fmt=%d hash=%llx sum=%08x\n", w, h, (int)fmt, (unsigned long long)content_hash, sum);
-    }
     /* Uploads RGBA8 / 16-bit luminance from the resolved bytes; the RGBA16/IA8/I8 decode belongs to
      * the texture loader. */
     {
@@ -121,8 +105,6 @@ void tgfx_tex_evict(TGfxTex t) {
     tgfx_resid_set_bytes(TGFX_RK_TEX, i, TGFX_HEAP_GPU, 0);
     tgfx_resid_note_evict(TGFX_RK_TEX);
 }
-/* HD pack image (common/08_hdtex.inc): the same PICA-tiled ETC1/ETC1A4 chain the 3DS uploads, decoded per level
- * to RGBA8 (tgfx_etc1.h), so both platforms show the same texels and the same Gaussian mips. */
 /* Upload an HD chain into slot `id`, decoding each level to RGBA8. 0 = no scratch memory. */
 static int gl_tex_fill_hd(int id, const TGfxHdImage *im) {
     uint32_t *rgba = im->rgba ? NULL : (uint32_t *) malloc((size_t) im->w * im->h * 4);
@@ -153,7 +135,6 @@ static int gl_tex_fill_hd(int id, const TGfxHdImage *im) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     s_textures[id].tex = tex; s_textures[id].w = im->w; s_textures[id].h = im->h;
     s_textures[id].hd = 1; s_textures[id].gone = 0; s_textures[id].bw = im->bias_w; s_textures[id].bh = im->bias_h;
-    s_textures[id].amin = im->alpha ? 0 : 255; s_textures[id].amax = 255;
     tgfx_resid_set_bytes(TGFX_RK_TEX, id, TGFX_HEAP_GPU, gl_tex_price(im->w, im->h, 4));
     return 1;
 }
@@ -343,6 +324,7 @@ void tgfx_mesh_update_verts(TGfxMesh m, const TGfxVtxN64 *v, int nv) {
         glBindVertexArray((GLuint) cre_vao);
         glBindBuffer(GL_ARRAY_BUFFER, (GLuint) cre_abuf);
     }
+    s_meshes[i].moves = 1;
     memcpy(s_meshes[i].verts, v, (size_t)nv * sizeof(TGfxVtxN64));
     { float mn[3] = { 1e30f, 1e30f, 1e30f }, mx[3] = { -1e30f, -1e30f, -1e30f };
       for (int j = 0; j < nv; j++) {
@@ -350,6 +332,10 @@ void tgfx_mesh_update_verts(TGfxMesh m, const TGfxVtxN64 *v, int nv) {
           for (int k = 0; k < 3; k++) { if (p[k] < mn[k]) mn[k] = p[k]; if (p[k] > mx[k]) mx[k] = p[k]; }
       }
       for (int k = 0; k < 3; k++) { s_meshes[i].mn[k] = mn[k]; s_meshes[i].mx[k] = mx[k]; } }
+}
+int tgfx_mesh_is_dynamic(TGfxMesh m) {
+    int i = (int) m - 1;
+    return i >= 0 && i < s_nmesh && s_meshes[i].used && s_meshes[i].moves;
 }
 void tgfx_mesh_release(TGfxMesh m) {
     int i = (int)m - 1;
@@ -367,15 +353,6 @@ void tgfx_mesh_release(TGfxMesh m) {
     s_meshes[i].vbo = s_meshes[i].ibo = 0; s_meshes[i].index_count = 0;
     free(s_meshes[i].verts);    s_meshes[i].verts = NULL;    s_meshes[i].nverts = 0;
     free(s_meshes[i].indices);  s_meshes[i].indices = NULL;  s_meshes[i].nindices = 0;
-}
-
-/* leak probe (TUROK_NATIVE_RESLOG=1): live handle counts */
-void tgfx_resource_stats(int *mesh_live, int *tex_live) {
-    int m = 0, t = 0, i;
-    for (i = 0; i < s_nmesh; i++) if (s_meshes[i].used) m++;
-    for (i = 0; i < s_ntex; i++) if (s_textures[i].used) t++;
-    if (mesh_live) *mesh_live = m;
-    if (tex_live)  *tex_live = t;
 }
 
 /* Classify a mesh against the eye plane (see turok_gfx.h). mp is column-major, the layout the
@@ -414,7 +391,7 @@ int tgfx_mesh_bounds(TGfxMesh m, const float **pmn, const float **pmx) {
 }
 
 
-/* turok_fx.h seam 2b: the mesh's own vertices and indices, read by the water reflection's tessellation (cold). */
+/* effects/fx_draw.h: the mesh's own vertices and indices, read by the water reflection's tessellation (cold). */
 int tgfx_mesh_geometry(TGfxMesh m, const TGfxVtxN64 **v, int *nv, const uint16_t **idx, int *ni) {
     int i = (int)m - 1;
     if (i < 0 || i >= s_nmesh || !s_meshes[i].used || !s_meshes[i].verts || !s_meshes[i].indices) return 0;

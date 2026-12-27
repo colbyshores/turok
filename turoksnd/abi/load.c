@@ -28,9 +28,6 @@
 #   define MIN(a,b) (((a)<(b))?(a):(b))
 #endif
 
-#ifdef AUD_PROFILE
-extern u32 cnt_index, adpcm_num, adpcm_cnt, adpcm_max, adpcm_min, lastCnt[];
-#endif
 
 #define ADPCMFBYTES      9
 #define LFSAMPLES        4
@@ -57,9 +54,6 @@ Acmd *alAdpcmPull(void *filter, s16 *outp, s32 outCount, s32 sampleOffset, Acmd 
     
     ALLoadFilter *f = (ALLoadFilter *)filter;
 
-#ifdef AUD_PROFILE
-    lastCnt[++cnt_index] = osGetCount();
-#endif
 
     if (outCount == 0)
         return ptr;
@@ -147,9 +141,6 @@ Acmd *alAdpcmPull(void *filter, s16 *outp, s32 outCount, s32 sampleOffset, Acmd 
         f->lastsam = (outCount + f->lastsam) & 0xf;
         f->sample += outCount;
         f->memin += ADPCMFBYTES*nframes;    
-#ifdef AUD_PROFILE
-        PROFILE_AUD(adpcm_num, adpcm_cnt, adpcm_max, adpcm_min);
-#endif
         return ptr;
     }
 
@@ -200,9 +191,6 @@ Acmd *alAdpcmPull(void *filter, s16 *outp, s32 outCount, s32 sampleOffset, Acmd 
             startZero = 0;
         aClearBuffer(ptr++, startZero + *outp, nOver<<1);
     }
-#ifdef AUD_PROFILE
-    PROFILE_AUD(adpcm_num, adpcm_cnt, adpcm_max, adpcm_min);
-#endif
 
     return ptr;
 }

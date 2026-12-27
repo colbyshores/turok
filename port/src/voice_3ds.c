@@ -26,7 +26,7 @@
 #include "turok_voice.h"
 #include "voice_3ds.h"          /* TurokVoiceWindow: this backend's statistics */
 
-#if defined(PLATFORM_3DS) && defined(TUROK_VOICES)
+#if defined(PLATFORM_3DS)
 
 #include <3ds.h>
 #include <math.h>
@@ -34,6 +34,7 @@
 
 #include "turok_voicepack.h"
 #include "voice_soft.h"
+#include "turok_audio.h"
 
 #define FIRST_CHAN   1          /* ndsp channel 0 carries the synth's own stream */
 #define NUM_CHAN     23
@@ -82,7 +83,6 @@ static Voice    s_voice[TUROK_VOICE_MAX];
 static TurokVoiceWindow s_win;
 static u64 s_winCommit, s_winSoft, s_commitMax;
 
-extern int audio3dsNdspReady(void);        /* audio_3ds.c: ndsp is open */
 
 static int  chanId(int c) { return FIRST_CHAN + c; }
 
@@ -197,11 +197,10 @@ int turokVoiceInit(const TurokVoicePack *pack, int outputRate)
     return softVoiceInit(pack, outputRate, SOFT_AUX_ONLY);
 }
 
-void turokVoiceStart(int voice, const TurokVoiceSample *sample, int priority, float rateHz, const TurokVoiceMix *mix)
+void turokVoiceStart(int voice, const TurokVoiceSample *sample, float rateHz, const TurokVoiceMix *mix)
 {
     Voice *v = &s_voice[voice];
 
-    (void)priority;                             /* nothing is ever stolen (begin()) */
     v->queued = sample;
     v->stop = 0;
     v->rate = rateHz;
@@ -296,4 +295,4 @@ void turokVoiceTakeWindow(TurokVoiceWindow *w)
     s_winCommit = s_winSoft = s_commitMax = 0;
 }
 
-#endif /* PLATFORM_3DS && TUROK_VOICES */
+#endif /* PLATFORM_3DS */

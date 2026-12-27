@@ -11,28 +11,9 @@
 
 #include "tengine.h"
 
-#ifdef PLATFORM_PORT
 _Static_assert(CARTCACHE_CACHEENTRY_COUNT >= MEMORY_POOL_SIZE / 2048,
 					"cart.h: one cache entry per 2 KB of pool, so the pool fills before the entry table");
-#endif
 
-// TEMP
-
-/////////////////////////////////////////////////////////////////////////////
-// CIndexedSet
-
-void CIndexedSet__Construct(CIndexedSet *pThis)
-{
-	int newSize;
-
-
-	newSize = IS_INDEX_SIZE(0);
-   pThis->m_pData = ALLOC(newSize);
-
-   CIndexedSet__SetBlockCount(pThis, 0);
-   CIndexedSet__SetNextOffset(pThis, newSize);
-   pThis->m_AutoDeleteData = TRUE;
-}
 
 void CIndexedSet__ConstructFromRawData(CIndexedSet *pThis, void *pData, BOOL AutoDeleteData /*=FALSE*/)
 {
@@ -60,21 +41,6 @@ void CIndexedSet__GetRawData(CIndexedSet *pThis, void **ppData, DWORD *pSize)
    *pSize   = CIndexedSet__GetNextOffset(pThis);
 }
 
-void CIndexedSet__AttatchRawData(CIndexedSet *pThis, void *pData, BOOL AutoDeleteData /*=FALSE*/)
-{
-   if (pThis->m_pData && pThis->m_AutoDeleteData)
-      DEALLOC(pThis->m_pData);
-
-   pThis->m_pData 			= pData;
-   pThis->m_AutoDeleteData = AutoDeleteData;
-}
-
-void CIndexedSet__DetatchRawData(CIndexedSet *pThis, void **ppData, DWORD *pSize)
-{
-	CIndexedSet__GetRawData(pThis, ppData, pSize);
-
-	pThis->m_AutoDeleteData = FALSE;
-}
 
 void* CIndexedSet__GetAddress(CIndexedSet *pThis, void *pBaseAddress, int nBlock)
 {
@@ -125,53 +91,7 @@ DWORD 	CStreamSet__GetSize(CStreamSet *pThis);
 
 void 		CUnindexedSet__SetBlockSize(CUnindexedSet *pThis, DWORD BlockSize);
 void 		CUnindexedSet__SetBlockCount(CUnindexedSet *pThis, DWORD BlockSize);
-DWORD 	CUnindexedSet__GetSize(CUnindexedSet *pThis);
 
-/////////////////////////////////////////////////////////////////////////////
-// CUnindexedSet
-
-void CUnindexedSet__Construct(CUnindexedSet *pThis)
-{
-   int newSize;
-
-
-	newSize = US_HEADER_SIZE;
-   pThis->m_pData = ALLOC(newSize);
-   CUnindexedSet__SetBlockSize(pThis, 0);
-   CUnindexedSet__SetBlockCount(pThis, 0);
-   pThis->m_CurrentAllocSize = newSize;
-   pThis->m_AutoDeleteData = TRUE;
-}
-
-void CUnindexedSet__ConstructWithSize(CUnindexedSet *pThis,
-												  int BlockSize, int BlockCount, BOOL AutoDeleteData /*=TRUE*/)
-{
-   int newSize;
-
-
-	newSize = US_TOTAL_SIZE(BlockSize, BlockCount);
-   pThis->m_pData = ALLOC(newSize);
-   CUnindexedSet__SetBlockSize(pThis, BlockSize);
-   CUnindexedSet__SetBlockCount(pThis, BlockCount);
-   pThis->m_CurrentAllocSize = newSize;
-   pThis->m_AutoDeleteData = AutoDeleteData;
-}
-
-void CUnindexedSet__PreAllocate(CUnindexedSet *pThis, int BlockSize, int BlockCount)
-{
-   int newSize;
-
-
-
-	if (pThis->m_pData)
-		DEALLOC(pThis->m_pData);
-
-	newSize = US_TOTAL_SIZE(BlockSize, BlockCount);
-   pThis->m_pData = ALLOC(newSize);
-   CUnindexedSet__SetBlockSize(pThis, BlockSize);
-   CUnindexedSet__SetBlockCount(pThis, 0);
-   pThis->m_CurrentAllocSize = newSize;
-}
 
 void CUnindexedSet__ConstructFromRawData(CUnindexedSet *pThis,
 													  void *pData, BOOL AutoDeleteData /*=FALSE*/)
@@ -207,17 +127,6 @@ void CUnindexedSet__SetBlockCount(CUnindexedSet *pThis, DWORD BlockSize)
    pdwData[US_BLOCKCOUNT] = ORDERBYTES(BlockSize);
 }
 
-DWORD CUnindexedSet__GetSize(CUnindexedSet *pThis)
-{
-	return US_HEADER_SIZE + CUnindexedSet__GetBlockSize(pThis)*CUnindexedSet__GetBlockCount(pThis);
-}
-
-void CUnindexedSet__GetRawData(CUnindexedSet *pThis, void **ppData, DWORD *pSize)
-{
-
-   *ppData  = (void*) pThis->m_pData;
-   *pSize = CUnindexedSet__GetSize(pThis);
-}
 
 void CUnindexedSet__AttatchRawData(CUnindexedSet *pThis, void *pData, BOOL AutoDeleteData /*=FALSE*/)
 {
@@ -229,12 +138,6 @@ void CUnindexedSet__AttatchRawData(CUnindexedSet *pThis, void *pData, BOOL AutoD
    pThis->m_AutoDeleteData = AutoDeleteData;
 }
 
-void* CUnindexedSet__GetBasePtrAndSize(CUnindexedSet *pThis, DWORD *pSize)
-{
-
-   *pSize = CUnindexedSet__GetSize(pThis) - US_HEADER_SIZE;
-   return ((BYTE*)pThis->m_pData) + US_HEADER_SIZE;
-}
 
 void CUnindexedSet__DeinterleaveCopy(CUnindexedSet *pThis, void *pDest, BOOL CopyBack)
 {
@@ -281,7 +184,6 @@ CNotifyEntry* 	CCartCache__AllocNotifyEntry(CCartCache *pThis);
 void 				CCartCache__DeallocNotifyEntry(CCartCache *pThis, CNotifyEntry *pEntry);
 void 				CCartCache__DeleteCacheEntry(CCartCache *pThis, CCacheEntry *pCacheEntry);
 void 				CCartCache__DeleteNotifyEntry(CCartCache *pThis, CNotifyEntry *pNotify);
-CCacheEntry* 	CCartCache__FindNextLowestCacheEntry(CCartCache *pThis, CCacheEntry *pLastLowest);
 BOOL 				CCartCache__DiscardCacheEntry(CCartCache *pThis);
 void* 			CCartCache__Alloc(CCartCache *pThis, DWORD Size, BOOL AllocTop);
 void BrokenUpDMA(void *pRAM, ROMAddress *rpROM, DWORD Length);
@@ -304,10 +206,10 @@ void*	CCacheEntry__DoAllocDataForReplacement(CCacheEntry *pThis, DWORD NewSize, 
 {
 	void *pNewData;
 
-#ifdef PLATFORM_PORT
-	if (!pThis->m_pOwner)		/* an entry of the far store (CCartCache__FarStoreBlock): its memory is the heap's */
+	/* A block of the far store (CCartCache__FarStoreBlock): its memory is the heap's, whichever entry the decompress
+	 * callback names (CScene__DecompressGridSection names the collision's, to keep that one from being discarded). */
+	if (CART_PEEKING())
 		return malloc(NewSize);
-#endif
 	CCacheEntry__ResetAge(pThis);		// don't discard self
 	pNewData = CCartCache__Alloc(pThis->m_pOwner, NewSize, AllocTop);
 
@@ -323,11 +225,9 @@ void*	CCacheEntry__DoAllocDataForReplacement(CCacheEntry *pThis, DWORD NewSize, 
 
 void CCacheEntry__DeallocAndReplaceData(CCacheEntry *pThis, void *pNewData, DWORD NewLength)
 {
-#ifdef PLATFORM_PORT
 	if (!pThis->m_pOwner)		/* a far store entry */
 		free(pThis->m_pData);
 	else
-#endif
    DEALLOC(pThis->m_pData);
    pThis->m_pData = pNewData;
 	pThis->m_DataLength = NewLength;
@@ -390,12 +290,10 @@ void CCartCache__Construct(CCartCache *pThis)
 	int i;
 
 
-#ifdef PLATFORM_PORT
    /* A level reset constructs the cache over the previous scene's entries without emptying it; release
     * the native resources those entries own (tgfx_owner_release_span). */
    tgfx_owner_release_span(&pThis->m_CacheEntries[0], &pThis->m_CacheEntries[CARTCACHE_CACHEENTRY_COUNT]);
    CCartCache__FarStoreFlush();
-#endif
    pThis->m_DiscardAge = 2;
    pThis->m_pNotifyHead = pThis->m_pNotifyTail = NULL;
    pThis->m_pCacheHead = pThis->m_pCacheTail = NULL;
@@ -417,33 +315,11 @@ void CCartCache__Construct(CCartCache *pThis)
 	pThis->m_NotifyEntries[CARTCACHE_NOTIFYENTRY_COUNT-1].m_pNextFree = NULL;
 	pThis->m_pNotifyFreeHead = &pThis->m_NotifyEntries[0];
 
-#ifdef PLATFORM_PORT
 	CHashTable__Construct(&pThis->m_HashTable, CARTCACHE_CACHEENTRY_COUNT);
 	CHashTable__InitHashTable(&pThis->m_HashTable, CARTCACHE_HASH_BUCKETS, TRUE);
-#else
-	CHashTable__Construct(&pThis->m_HashTable, HASH_ALLOC_BLOCK);
-	CHashTable__InitHashTable(&pThis->m_HashTable, HASH_TABLE_SIZE, TRUE);
-#endif
 
 }
 
-void CCartCache__Destruct(CCartCache *pThis)
-{
-	CCartCache__Empty(pThis);
-}
-
-void CCartCache__KeepAroundAnotherFrame(CCartCache *pThis)
-{
-	CCacheEntry *pEntry;
-
-	pEntry = pThis->m_pCacheHead;
-	while (pEntry)
-	{
-		pEntry->m_LastAccessed++;
-
-		pEntry = pEntry->m_pNext;
-	}
-}
 
 void CCartCache__ResetAge(CCartCache *pThis, CCacheEntry *pCacheEntry)
 {
@@ -590,14 +466,7 @@ void CCartCache__DeallocNotifyEntry(CCartCache *pThis, CNotifyEntry *pEntry)
 
 }
 
-BOOL CCartCache__InCache(CCartCache *pThis, ROMAddress *rpAddress)
-{
-   CCacheEntry		*pCacheEntry = NULL;	// avoids silly warning
 
-	return CHashTable__Lookup(&pThis->m_HashTable, rpAddress, (void**) &pCacheEntry);
-}
-
-#ifdef PLATFORM_PORT
 BOOL g_cartPeekOnly = FALSE;   /* see the PEEK block in CCartCache__RequestBlock */
 
 /* FAR STORE: blocks for the render-only far draws (CGameObjectInstance__DrawStill, the far emitter billboards).
@@ -726,7 +595,6 @@ static __attribute__((noinline)) CCacheEntry *CCartCache__FarStoreBlock(void *pN
 	pEntry->m_rpAddress = NULL;
 	return NULL;
 }
-#endif
 
 void CCartCache__RequestBlock(CCartCache *pThis,
 										void *pNotifyPtr,
@@ -754,7 +622,6 @@ void CCartCache__RequestBlock(CCartCache *pThis,
    else
       retrieve = TRUE;
 
-#ifdef PLATFORM_PORT
 	/* PEEK (the render-only far draws: CGameObjectInstance__DrawStill, the far emitters): hand out a block if it is
 	 * already resident at the requested length, and change nothing: no age or LRU move, no allocation (so no
 	 * discard), no notify callback. The cache's eviction order, and so every later load the game makes, stays
@@ -766,7 +633,6 @@ void CCartCache__RequestBlock(CCartCache *pThis,
 									  : pCacheEntry;
 		return;
 	}
-#endif
 
    if (retrieve)
    {
@@ -843,7 +709,6 @@ void CCartCache__RequestBlock(CCartCache *pThis,
    else
    {
       // ??
-#ifdef PLATFORM_PORT
 		/* PORT: a hit hands the entry to the caller, so it has to count as used this frame. Left
 		 * at its old age it can still be the cache tail, and the caller's NEXT request, on a miss,
 		 * discards it and reuses the very same CCacheEntry for the new block: the first pointer now
@@ -853,7 +718,6 @@ void CCartCache__RequestBlock(CCartCache *pThis,
 		 * from that index (Old 3DS crash_dump_00000042). Any miss that has to discard can do this:
 		 * a full entry table (the port's, before cart.h sized it to the pool) or a full pool. */
 		CCartCache__ResetAge(pThis, pCacheEntry);
-#endif
 
       *ppceTarget = pCacheEntry;
       if (pfnBlockReceived)
@@ -1071,119 +935,13 @@ void CCartCache__DeleteCacheEntry(CCartCache *pThis, CCacheEntry *pCacheEntry)
       pCacheEntry->m_pNext->m_pLast = pCacheEntry->m_pLast;
 
    // deallocate
-#ifdef PLATFORM_PORT
-   /* GBI-free PD-revision 4: native HAL resources (section meshes / textures) built out of
-    * this block's data belong to this entry. The cart cache re-decompresses blocks at a new
-    * address by design, so without this every level transition leaked the previous level's
-    * VBOs and textures for the rest of the session (on 3DS they are linearAlloc/FCRAM).
-    * The HAL only QUEUES them here; it destroys them at end of frame, after the interpreter
-    * has replayed the frame's staged native draws (PD: never free a mesh mid-frame —
-    * ../perfect_dark/port/fast3d/gfx_pc.cpp:8324). */
+   /* The renderer's meshes and textures made of this block's data belong to this entry: without this every level
+    * would leave its own behind. The renderer frees them at the end of the frame, after the frame's draws. */
    tgfx_owner_release(pCacheEntry);
-#endif
    CCacheEntry__DeallocData(pCacheEntry);
 	CCartCache__DeallocCacheEntry(pThis, pCacheEntry);
 }
 
-void CCartCache__Empty(CCartCache *pThis)
-{
-	int 				nEntries;
-	CCacheEntry 	*pCacheEntry,
-						*pDeleteEntry;
-	CNotifyEntry	*pNotify,
-						*pDeleteNotify;
-
-
-   nEntries = 0;
-
-   pCacheEntry = pThis->m_pCacheHead;
-   while (pCacheEntry)
-   {
-
-      pDeleteEntry = pCacheEntry;
-
-      // move on to next entry
-      pCacheEntry = pCacheEntry->m_pNext;
-
-      // deallocate
-#ifdef PLATFORM_PORT
-      /* GBI-free PD-revision 4: same release as CCartCache__DeleteCacheEntry (this is the
-       * level-teardown path). */
-      tgfx_owner_release(pDeleteEntry);
-#endif
-      CCacheEntry__DeallocData(pDeleteEntry);
-		CCartCache__DeallocCacheEntry(pThis, pDeleteEntry);
-
-      nEntries++;
-   }
-   pThis->m_pCacheHead = pThis->m_pCacheTail = NULL;
-
-   pNotify = pThis->m_pNotifyHead;
-   while (pNotify)
-   {
-      pDeleteNotify = pNotify;
-
-      // move on to next entry
-      pNotify = pNotify->m_pNext;
-
-      // deallocate
-		CCartCache__DeallocNotifyEntry(pThis, pDeleteNotify);
-   }
-   pThis->m_pNotifyHead = pThis->m_pNotifyTail = NULL;
-
-   CHashTable__RemoveAll(&pThis->m_HashTable);
-
-}
-
-CCacheEntry* CCartCache__FindNextLowestCacheEntry(CCartCache *pThis, CCacheEntry *pLastLowest)
-{
-	CCacheEntry 	*pCacheEntry,
-						*pLowest;
-
-	pLowest = NULL;
-
-	pCacheEntry = pThis->m_pCacheHead;
-   while (pCacheEntry)
-   {
-		if (pLowest)
-		{
-			if (pLastLowest)
-			{
-				if ( (((DWORD)pCacheEntry->m_pData) > ((DWORD)pLastLowest->m_pData))
-			  		&& (((DWORD)pCacheEntry->m_pData) < ((DWORD)pLowest->m_pData))  )
-				{
-					pLowest = pCacheEntry;
-				}
-			}
-			else
-			{
-				if (((DWORD)pCacheEntry->m_pData) < ((DWORD)pLowest->m_pData))
-				{
-					pLowest = pCacheEntry;
-				}
-			}
-		}
-		else
-		{
-			if (pLastLowest)
-			{
-				if ( ((DWORD)pCacheEntry->m_pData) > ((DWORD)pLastLowest->m_pData))
-				{
-					pLowest = pCacheEntry;
-				}
-			}
-			else
-			{
-				pLowest = pCacheEntry;
-			}
-		}
-
-		// try next entry
-      pCacheEntry = pCacheEntry->m_pNext;
-	}
-
-	return pLowest;
-}
 
 // Compression
 /////////////////////////////////////////////////////////////////////////////
@@ -1191,15 +949,11 @@ CCacheEntry* CCartCache__FindNextLowestCacheEntry(CCartCache *pThis, CCacheEntry
 DWORD CMP_GetDecompressedSize(void *pCompressedData)
 {
 
-#if defined(PLATFORM_PORT)
 	/* The RNC unpacked-size field (DWORD at offset 4) is BIG-ENDIAN. On N64 the raw read below is
 	 * correct; on a little-endian host it byte-swaps to a multi-GB bogus size → the decompress alloc
 	 * fails → the cache entry's "received" callback never fires → the whole level-load streaming chain
 	 * stalls (no instances/collision/grid → empty world). Swap to host order. */
 	return __builtin_bswap32(((DWORD*)pCompressedData)[1]);
-#else
-	return ((DWORD*)pCompressedData)[1];
-#endif
 }
 
 BOOL CMP_DecompressData(void *pCompressedData, void *pOutputBuffer)

@@ -92,9 +92,7 @@ typedef struct CSwoosh_t
 
 	CGameObjectInstance	*m_pObject ;			// Ptr to object swoosh is on
 	CParticle				*m_pParticle ;			// Ptr to particle swoosh is on
-#ifdef PLATFORM_PORT
 	BOOL						m_PlayerShot ;			// The particle left the player's weapon (it may be gone before the swoosh)
-#endif
 
 	CList						m_EdgeList ;			// Edge list
 } CSwoosh ;
@@ -210,7 +208,6 @@ void CFxSystem__Construct(CFxSystem *pThis) ;
 
 void CFxSystem__Construct(CFxSystem *pThis) ;
 void CFxSystem__Update(CFxSystem *pThis) ;
-Vtx *CFxSystem__AllocateVertexList(CFxSystem *pThis, INT32 NoOfVertices) ;
 
 CSwooshEdge *CFxSystem__AllocateSwooshEdge(CFxSystem *pThis, CSwoosh *pSwoosh) ;
 void CFxSystem__DeallocateSwooshEdge(CFxSystem *pThis, CSwoosh *pSwoosh, CSwooshEdge *pEdge) ;
@@ -227,7 +224,7 @@ void CFxSystem__CheckForAddingParticleSwooshEdge(CFxSystem *pThis, CParticle *pP
 void CFxSystem__StopSwooshesOnObject(CFxSystem *pThis, CGameObjectInstance *pObject) ;
 void CFxSystem__StopSwooshesOnParticle(CFxSystem *pThis, CParticle *pParticle) ;
 
-void CFxSystem__Draw(CFxSystem *pThis, Gfx **ppDLP) ;
+void CFxSystem__Draw(CFxSystem *pThis) ;
 
 
 

@@ -10,14 +10,13 @@
 set -u
 cd "$(dirname "$0")/.."
 W=$(mktemp -d /tmp/cfgdefaults.XXXXXX); trap 'rm -rf "$W"' EXIT
-mkdir -p "$W/sdmc:/3ds/turok" "$W/inc"
-# host stand-in for libctru's <3ds.h> (config.c asks APT whether this is a New 3DS)
-cat > "$W/inc/3ds.h" <<'H'
-#include <stdbool.h>
+mkdir -p "$W/sdmc:/3ds/turok"
+# the console the fixtures run on (port/src/sys_3ds.c on the 3DS): an Old 3DS, a New one with -DFAKE_NEW3DS
+cat > "$W/console.c" <<'H'
 #ifdef FAKE_NEW3DS
-static inline int APT_CheckNew3DS(bool *o) { *o = true; return 0; }
+int plat3dsIsNew(void) { return 1; }
 #else
-static inline int APT_CheckNew3DS(bool *o) { *o = false; return 0; }
+int plat3dsIsNew(void) { return 0; }
 #endif
 H
 cat > "$W/drv.c" <<'C'
@@ -43,12 +42,12 @@ fail=0
 for mode in o3ds n3ds; do
   X=""; [ $mode = n3ds ] && X="-DFAKE_NEW3DS"
   cc -std=gnu11 -O1 -Wall -fsanitize=undefined,float-cast-overflow -fno-sanitize-recover=all \
-     -DPLATFORM_PORT -DPLATFORM_3DS $X -Iport/include -I"$W/inc" "$W/drv.c" port/src/config.c -lm -o "$W/$mode" \
+     -DPLATFORM_PORT -DPLATFORM_3DS $X -Iport/include "$W/drv.c" "$W/console.c" port/src/config.c -lm -o "$W/$mode" \
      || { echo "build $mode FAILED"; exit 1; }
 done
 # PC: the same driver without PLATFORM_3DS (no <3ds.h>; the file is $TUROK_CFG)
 cc -std=gnu11 -O1 -Wall -fsanitize=undefined,float-cast-overflow -fno-sanitize-recover=all \
-   -DPLATFORM_PORT -Iport/include "$W/drv.c" port/src/config.c port/src/turok_env.c -lm -o "$W/pc" || { echo "build pc FAILED"; exit 1; }
+   -DPLATFORM_PORT -Iport/include "$W/drv.c" "$W/console.c" port/src/config.c port/src/turok_env.c -lm -o "$W/pc" || { echo "build pc FAILED"; exit 1; }
 
 P3="$W/sdmc:/3ds/turok/turok.cfg"; D3="$W/sdmc:/3ds/turok/turok.dev.cfg"
 PCC="$W/pc_turok.cfg"; PCD="$W/pc_turok.dev.cfg"

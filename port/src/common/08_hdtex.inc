@@ -31,6 +31,7 @@
  * below); nothing is allocated or freed per texture on either thread.
  */
 #include "turok_hdtex.h"
+#include "turok_crc32.h"
 
 #ifdef PLATFORM_3DS
 #include <3ds.h>
@@ -40,11 +41,8 @@
 #include "tgfx_pica_tile.h"
 #endif
 
-extern int  g_cfg_hdtex, g_cfg_debug;
 extern void CTextureLoader__InvalidateTextureCache(void);
 extern void CTextureLoader__EvictDecoded(int (*pick)(const void *setId, int nBitmap, int nPalette));
-extern int  turokFindDataFile(const char *name, char *out, size_t n);
-extern void plat3dsBootLog(const char *msg);
 
 #define HD_VERSION            1u
 #define HD_HDR_BYTES          36u
@@ -56,13 +54,6 @@ extern void plat3dsBootLog(const char *msg);
 #define PK_HD                 0
 #define PK_BAKED              1
 #define PK_N                  2
-/* TUROK_N64PACK_SYNC=1 (a measurement arm, default 0): a baked entry nobody has read yet is read on the MAIN thread at
- * its first use, through its own FILE handle, so the first draw is the baked image instead of a runtime decode. It
- * trades the decode's CPU for a small blocking read (P5: an exception that needs a device measurement first:
- * run-data/texture_prebake_2026-12-18/DEVICE_PLAN.md). The HD pack is always read by the reader thread. */
-#ifndef TUROK_N64PACK_SYNC
-#define TUROK_N64PACK_SYNC 0
-#endif
 
 /* Per-entry state. Plain defines, and a semaphore rather than a LightEvent below: an enum-typed argument
  * would add this TU to the 3DS link's enum-size warnings. */
@@ -84,7 +75,6 @@ typedef struct {
     int         maxfmt, maxpend, maxmake;
     uint8_t     tag[4];                      /* registry-key tag: the two packs never share a GPU image */
     FILE       *fp;
-    FILE       *fp_sync;                     /* TUROK_N64PACK_SYNC: the main thread's own handle (never the reader's) */
     uint32_t    cart_crc;                    /* the cart the pack's set numbers belong to */
     int         cart_ok;                     /* turokHdRegisterTextureSets matched it to the running cart */
     HdEnt      *ent;
@@ -96,12 +86,11 @@ typedef struct {
                                               * (the second half of the ready_at block: no allocation of its own) */
     int         nwant;                       /* entries with want_at set */
     /* the pack read buffers (hd_pool_open): one block, allocated once */
-    uint8_t    *pool;                        /* nslot reader slots, then the synchronous slot and the raw scratch */
+    uint8_t    *pool;                        /* nslot reader slots, then the raw scratch */
     uint32_t    pool_bytes, slot, rawmax;    /* slot: the largest read at the active tier (PC: its RGBA8 decode) */
     int         nslot;                       /* reader slots = the pending cap actually used (<= maxpend) */
     uint32_t    slotfree;                    /* bit k set: reader slot k is free */
-    uint8_t    *sync_buf;                    /* TUROK_N64PACK_SYNC: the main thread's own slot */
-    uint8_t    *scratch, *scratch_sync;      /* PC: the raw chain before its decode (reader's, main thread's) */
+    uint8_t    *scratch;                     /* PC: the raw chain before its decode */
     int16_t    *set_first;                   /* per cart set: first pack entry, -1 = none */
     uint8_t    *set_count;
     int         nsets_alloc;
@@ -143,15 +132,6 @@ static pthread_t       s_hd_thread;
 #define HD_UNLOCK()  pthread_mutex_unlock(&s_hd_lock)
 #endif
 
-static void hd_log(const char *s)
-{
-#ifdef PLATFORM_3DS
-    plat3dsBootLog(s);
-#else
-    fprintf(stderr, "%s\n", s);
-#endif
-}
-
 static int hd_any_open(void) { return s_pk[PK_HD].fp || s_pk[PK_BAKED].fp; }
 static void hd_update_active(void)
 {
@@ -161,25 +141,6 @@ static void hd_update_active(void)
 
 static uint32_t rd16(const uint8_t *p) { return (uint32_t) p[0] | ((uint32_t) p[1] << 8); }
 static uint32_t rd32(const uint8_t *p) { return rd16(p) | (rd16(p + 2) << 16); }
-
-/* CRC-32 (zlib's), table-driven: the reader checks every entry it loads (P5: a short or corrupt read
- * must not become a texture). */
-static uint32_t s_hd_crc_tab[256];
-static void hd_crc_init(void)
-{
-    uint32_t i, c;
-    int k;
-    for (i = 0; i < 256; i++) {
-        for (c = i, k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
-        s_hd_crc_tab[i] = c;
-    }
-}
-static uint32_t hd_crc32(const uint8_t *p, uint32_t n)
-{
-    uint32_t c = 0xFFFFFFFFu, i;
-    for (i = 0; i < n; i++) c = s_hd_crc_tab[(c ^ p[i]) & 0xFFu] ^ (c >> 8);
-    return ~c;
-}
 
 /* Bits per texel of an entry format (ETC1 4, ETC1A4 8, RGBA5551/LA8 16, LA4/L8 8, RGBA8 32). */
 static uint32_t hd_fmt_bits(int fmt)
@@ -212,7 +173,7 @@ static int hd_skip(const HdEnt *e, uint32_t *skip_bytes)
  *  - slot: the pack's largest read at the active tier (PC: the RGBA8 decode of it), rounded up to 128 bytes;
  *  - nslot: the pack's maxpend, fewer if that passes HD_POOL_BUDGET (at least 1). It IS the pending cap, so a read
  *    taken off the queue always finds a free slot;
- *  - the TUROK_N64PACK_SYNC arm's main-thread read has one slot of its own; the PC's raw reads one scratch each;
+ *  - the PC's raw reads have one scratch;
  *  - 3DS: from the linear heap, not the malloc heap. The malloc heap is the scarce one (Old 3DS: 10 MiB, ~2.9 MB used,
  *    largest free 4.0 MB with the updater needing 4 MiB of it); the linear heap has >= 20 MB free at the 256 tier and
  *    the texture pool peaks at 4.9 MB of its 16.2 MB budget (9.7 MB at 512). Taken before the first frame, the pools
@@ -242,10 +203,10 @@ static int hd_slot_take(HdPack *pk)
 static void hd_slot_put(HdPack *pk, int k) { if (k >= 0) pk->slotfree |= 1u << k; }
 
 /* ------------------------------------------------------------------ reader thread */
-/* Read and check one entry through `fp` (the reader's handle, or the synchronous one) into `dst`: the chain as
- * stored (3DS) or, read into `scratch`, decoded to RGBA8 (PC). 0 on a short read or a CRC mismatch. Touches no
+/* Read and check one entry through the reader's handle into `dst`: the chain as
+ * stored (3DS) or, read into the pack's scratch, decoded to RGBA8 (PC). 0 on a short read or a CRC mismatch. Touches no
  * shared state. */
-static int hd_load(const HdPack *pk, int i, FILE *fp, uint8_t *dst, uint8_t *scratch, uint32_t *nbytes)
+static int hd_load(const HdPack *pk, int i, uint8_t *dst, uint32_t *nbytes)
 {
     const HdEnt *e = &pk->ent[i];
     uint32_t skip, n;
@@ -256,13 +217,12 @@ static int hd_load(const HdPack *pk, int i, FILE *fp, uint8_t *dst, uint8_t *scr
     *nbytes = n;
 #ifdef PLATFORM_3DS
     raw = dst;
-    (void) scratch;
 #else
-    raw = scratch;
+    raw = pk->scratch;
 #endif
     /* crc covers the whole chain, crc256 the tail from the first level <= 256 (the only skip there is). */
-    if (n <= pk->rawmax && fseek(fp, (long) (e->off + skip), SEEK_SET) == 0 && fread(raw, 1, n, fp) == n)
-        ok = hd_crc32(raw, n) == (skip ? e->crc256 : e->crc);
+    if (n <= pk->rawmax && fseek(pk->fp, (long) (e->off + skip), SEEK_SET) == 0 && fread(raw, 1, n, pk->fp) == n)
+        ok = turokCrc32(raw, n) == (skip ? e->crc256 : e->crc);
 #ifndef PLATFORM_3DS
     if (ok) {   /* the GL backend uploads RGBA8: decode the levels here, off the main thread (~4 ms per 512 chain) */
         const int top = hd_skip(e, &skip), nlev = e->levels - top;
@@ -286,7 +246,7 @@ static void hd_read_one(HdPack *pk, int i, int k)
 {
     const HdEnt *e = &pk->ent[i];
     uint32_t n;
-    const int ok = hd_load(pk, i, pk->fp, hd_slot_ptr(pk, k), pk->scratch, &n);
+    const int ok = hd_load(pk, i, hd_slot_ptr(pk, k), &n);
     HD_LOCK();
     if (ok && pk->state[i] == HD_LOADING) {
         pk->slotix[i] = (int8_t) k; k = -1;
@@ -304,10 +264,8 @@ static void hd_read_one(HdPack *pk, int i, int k)
     hd_slot_put(pk, k);                            /* a failed or cancelled read gives its slot back */
     HD_UNLOCK();
     if (!ok && pk->n_fail == 1) {
-        char line[128];
-        snprintf(line, sizeof line, "[hdtex] %s read failed: set %u bmp %u pal %u (%u bytes) - next source stays",
+        turokLog("[hdtex] %s read failed: set %u bmp %u pal %u (%u bytes) - next source stays",
                  pk->name, (unsigned) e->set, (unsigned) e->bmp, (unsigned) e->pal, (unsigned) n);
-        hd_log(line);
     }
 }
 
@@ -363,7 +321,7 @@ static void hd_free_index(HdPack *pk)
 static void hd_pool_close(HdPack *pk)
 {
     if (pk->pool) HD_POOL_FREE(pk->pool);
-    pk->pool = pk->sync_buf = pk->scratch = pk->scratch_sync = NULL;
+    pk->pool = pk->scratch = NULL;
     pk->pool_bytes = pk->slot = pk->rawmax = 0;
     pk->nslot = 0;
     pk->slotfree = 0;
@@ -372,9 +330,8 @@ static void hd_pool_close(HdPack *pk)
 /* The pack read buffers, sized from the index at the active tier (s_hd_top_cap is final). 0 = no memory. */
 static int hd_pool_open(HdPack *pk)
 {
-    char line[192];
     uint32_t rawmax = 0, outmax = 0, slot, budget = HD_POOL_BUDGET(s_hd_top_cap), bytes, scratch = 0;
-    int i, nslot, sync = pk->fp_sync != NULL;
+    int i, nslot;
     uint8_t *p;
     for (i = 0; i < pk->nent; i++) {
         const HdEnt *e = &pk->ent[i];
@@ -396,37 +353,30 @@ static int hd_pool_open(HdPack *pk)
     nslot = pk->maxpend < HD_POOL_MAXSLOT ? pk->maxpend : HD_POOL_MAXSLOT;
     if (slot && (uint32_t) nslot * slot > budget) nslot = (int) (budget / slot);
     if (nslot < 1) nslot = 1;
-    bytes = ((uint32_t) nslot + (uint32_t) sync) * slot + scratch * (1u + (uint32_t) sync);
+    bytes = (uint32_t) nslot * slot + scratch;
     p = (uint8_t *) HD_POOL_ALLOC(bytes);
     if (!p) {
-        snprintf(line, sizeof line, "[hdtex] %s: no memory for the read buffers (%u KB) - %s textures off",
+        turokLog("[hdtex] %s: no memory for the read buffers (%u KB) - %s textures off",
                  pk->file, (unsigned) (bytes >> 10), pk->name);
-        hd_log(line);
         return 0;
     }
     pk->pool = p; pk->pool_bytes = bytes; pk->slot = slot; pk->rawmax = rawmax; pk->nslot = nslot;
     pk->slotfree = nslot >= 32 ? 0xFFFFFFFFu : (1u << nslot) - 1u;
-    p += (uint32_t) nslot * slot;
-    if (sync) { pk->sync_buf = p; p += slot; }
-    if (scratch) {
-        pk->scratch = p; p += scratch;
-        if (sync) pk->scratch_sync = p;
-    }
-    snprintf(line, sizeof line, "[hdtex] %s read buffers: %d x %u bytes%s = %u KB (%s), largest read %u bytes",
-             pk->name, nslot, (unsigned) slot, sync ? " + sync" : "", (unsigned) (bytes >> 10),
+    if (scratch) pk->scratch = p + (uint32_t) nslot * slot;
+    turokLog("[hdtex] %s read buffers: %d x %u bytes = %u KB (%s), largest read %u bytes",
+             pk->name, nslot, (unsigned) slot, (unsigned) (bytes >> 10),
 #ifdef PLATFORM_3DS
-             "linear heap",
+              "linear heap",
 #else
-             "malloc, once",
+              "malloc, once",
 #endif
-             (unsigned) rawmax);
-    hd_log(line);
+              (unsigned) rawmax);
     return 1;
 }
 
 static int hd_open(HdPack *pk)
 {
-    char path[512], line[160];
+    char path[512];
     uint8_t hdr[HD_HDR_BYTES], *idx = NULL;
     uint32_t count, index_off, data_off, file_size, index_crc;
     long end;
@@ -452,7 +402,7 @@ static int hd_open(HdPack *pk)
     if (!idx || !pk->ent || !pk->state || !pk->fresh || !pk->slotix || !pk->ready_at) goto bad;
     memset(pk->slotix, 0xFF, count);
     if (fseek(pk->fp, (long) index_off, SEEK_SET) != 0 || fread(idx, 1, count * HD_ENT_BYTES, pk->fp) != count * HD_ENT_BYTES
-        || hd_crc32(idx, count * HD_ENT_BYTES) != index_crc)
+        || turokCrc32(idx, count * HD_ENT_BYTES) != index_crc)
         goto bad;
     for (i = 0; i < (int) count; i++) {
         const uint8_t *p = idx + i * HD_ENT_BYTES;
@@ -475,42 +425,30 @@ static int hd_open(HdPack *pk)
     }
     free(idx);
     pk->nent = (int) count;
-    if (TUROK_N64PACK_SYNC && pk == &s_pk[PK_BAKED]) pk->fp_sync = fopen(path, "rb");   /* NULL: the reader serves it */
     return 1;
 bad:
     free(idx);
     hd_free_index(pk);
     fclose(pk->fp); pk->fp = NULL;
-    snprintf(line, sizeof line, "[hdtex] %s is not a valid pack - %s textures off", pk->file, pk->name);
-    hd_log(line);
+    turokLog("[hdtex] %s is not a valid pack - %s textures off", pk->file, pk->name);
     return 0;
 }
 
 void turokHdInit(void)
 {
-    char line[160];
     int p;
     if (hd_any_open()) return;
-    hd_crc_init();
     for (p = 0; p < PK_N; p++) hd_open(&s_pk[p]);
     if (!hd_any_open()) {
         hd_update_active();
         return;
     }
 #ifdef PLATFORM_3DS
-    {   /* Old 3DS: 256 tier (the 512 level is skipped without being read); New 3DS: the whole chain. */
-        bool n3ds = false;
-        APT_CheckNew3DS(&n3ds);
-        s_hd_top_cap = n3ds ? 512 : 256;
-    }
-#endif
-#if defined(TUROK_HD_TOP) && (TUROK_HD_TOP == 256 || TUROK_HD_TOP == 512)
-    s_hd_top_cap = TUROK_HD_TOP;                    /* measurement builds only: the other tier (DEVICE_PLAN.md) */
+    s_hd_top_cap = plat3dsIsNew() ? 512 : 256;      /* an Old 3DS skips the 512 level without reading it */
 #endif
     for (p = 0; p < PK_N; p++)                      /* the tier is final: size each pack's read buffers */
         if (s_pk[p].fp && !hd_pool_open(&s_pk[p])) {
             fclose(s_pk[p].fp); s_pk[p].fp = NULL; hd_free_index(&s_pk[p]);
-            if (s_pk[p].fp_sync) { fclose(s_pk[p].fp_sync); s_pk[p].fp_sync = NULL; }
         }
     if (!hd_any_open()) {
         hd_update_active();
@@ -531,16 +469,14 @@ void turokHdInit(void)
 #endif
     s_hd_thread_on = 1;
     hd_update_active();
-    snprintf(line, sizeof line, "[hdtex] hd pack: %d textures, top level %d, option %s; baked n64 pack: %d textures",
+    turokLog("[hdtex] hd pack: %d textures, top level %d, option %s; baked n64 pack: %d textures",
              s_pk[PK_HD].nent, s_hd_top_cap, g_turok_hd_active ? "on" : "off", s_pk[PK_BAKED].nent);
-    hd_log(line);
     return;
 nothread:
-    hd_log("[hdtex] reader thread not started - texture packs off");
+    turokLog("[hdtex] reader thread not started - texture packs off");
     for (p = 0; p < PK_N; p++)
         if (s_pk[p].fp) {
             fclose(s_pk[p].fp); s_pk[p].fp = NULL; hd_free_index(&s_pk[p]); hd_pool_close(&s_pk[p]);
-            if (s_pk[p].fp_sync) { fclose(s_pk[p].fp_sync); s_pk[p].fp_sync = NULL; }
         }
     hd_update_active();
 }
@@ -569,7 +505,6 @@ void turokHdShutdown(void)
         for (i = 0; i < pk->nent; i++) pk->slotix[i] = -1;
         hd_pool_close(pk);                         /* the reader has joined: no slot is in use */
         fclose(pk->fp); pk->fp = NULL;
-        if (pk->fp_sync) { fclose(pk->fp_sync); pk->fp_sync = NULL; }
     }
     hd_update_active();
 }
@@ -654,7 +589,6 @@ static uint32_t hd_slot(uintptr_t rp) { return (uint32_t) ((rp >> 2) * 265443576
 /* One pack's per-set lists, when its cart id matches the running cart's texture-set index. */
 static void hd_register_pack(HdPack *pk, uint32_t n, uint32_t cart)
 {
-    char line[160];
     uint32_t s;
     int i;
     pk->cart_ok = 0;
@@ -662,8 +596,7 @@ static void hd_register_pack(HdPack *pk, uint32_t n, uint32_t cart)
     /* The keys are set numbers of the cart the pack was built from (the retail v1.2 ROM). Another cart (the dev
      * cartdata.dat fallback, another revision) numbers its sets differently: refuse rather than mis-texture. */
     if (cart != pk->cart_crc) {
-        snprintf(line, sizeof line, "[hdtex] %s was built for another cart - %s textures off", pk->file, pk->name);
-        hd_log(line);
+        turokLog("[hdtex] %s was built for another cart - %s textures off", pk->file, pk->name);
         return;
     }
     if ((int) n > pk->nsets_alloc) {
@@ -697,8 +630,7 @@ void turokHdRegisterTextureSets(const void *pIndexData, const void *rpTextureSet
     if (!p) return;
     n = ((uint32_t) p[0] << 24) | ((uint32_t) p[1] << 16) | ((uint32_t) p[2] << 8) | p[3];
     if (n == 0 || n > 32767) return;
-    if (!s_hd_crc_tab[1]) hd_crc_init();       /* the id is wanted with no texture pack too (grass_masks.pak) */
-    cart = hd_crc32(p, 4 + 4 * (n + 1));
+    cart = turokCrc32(p, 4 + 4 * (n + 1));
     s_hd_cart_id = cart;
 #if TUROK_DEV && !defined(PLATFORM_3DS)
     turok_grassbake_texsets(p, rpTextureSets);  /* the mask bake names textures by set (port/host/grass_bake.c) */
@@ -786,16 +718,6 @@ static TGfxTex hd_image(HdPack *pk, int i)
         buf = hd_slot_ptr(pk, sk);
         pk->state[i] = HD_IDLE;                   /* still pending (its slot is out) until hd_slot_put below */
         pk->creates++;
-    } else if (pk->state[i] == HD_IDLE && pk->fp_sync && pk->creates < pk->maxmake) {
-        uint32_t n;
-        int ok;
-        pk->creates++;
-        HD_UNLOCK();
-        /* the main thread's handle and slot: the reader never touches either */
-        ok = hd_load(pk, i, pk->fp_sync, pk->sync_buf, pk->scratch_sync, &n);
-        HD_LOCK();
-        if (ok) { buf = pk->sync_buf; pk->n_read++; }
-        else if (pk->state[i] == HD_IDLE) { pk->state[i] = HD_FAILED; pk->n_fail++; }
     } else if (pk->state[i] == HD_READY) {
         /* over this frame's allowance: released to its texture again at a later pump */
         if (!pk->fresh[i]) { pk->fresh[i] = 1; s_hd_ready_new = 1; }
@@ -859,13 +781,11 @@ void turokHdFrame(void)
     for (p = 0; p < PK_N; p++) s_pk[p].creates = 0;
     if (g_cfg_debug && hd_any_open() && s_hd_frame % 600 == 0) {   /* the device plan's pack counters (debug 1) */
         for (p = 0; p < PK_N; p++) {
-            char line[176];
             const HdPack *pk = &s_pk[p];
             if (!pk->fp) continue;
-            snprintf(line, sizeof line, "[hdtex] %s f=%u made=%u madeKB=%u read=%u fail=%u stale=%u pending=%d top=%d on=%d",
+            turokLog("[hdtex] %s f=%u made=%u madeKB=%u read=%u fail=%u stale=%u pending=%d top=%d on=%d",
                      pk->name, (unsigned) s_hd_frame, pk->n_made, (unsigned) (pk->made_bytes >> 10), pk->n_read, pk->n_fail,
                      pk->n_stale, pk->pending, s_hd_top_cap, p == PK_HD ? g_turok_hd_active : pk->cart_ok);
-            hd_log(line);
         }
     }
     if (!hd_any_open() || (!s_pk[PK_HD].pending && !s_pk[PK_BAKED].pending && !s_hd_ready_new

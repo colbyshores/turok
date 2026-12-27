@@ -13,9 +13,7 @@
  * arms are comparable and a divergence is a bug in one of them, not a design difference.
  *
  * ★ Two things are PLANNED rather than applied directly, because both are measurable without a GPU:
- * (a) the stage chain, so `c3d_mat_selftest()` can walk every TGfxCombine and report how many fit
- *     the 6 PICA stages and how many need the white-texture literal or collide on the single
- *     per-stage constant register; (b) blend/depth/cull/alpha-test, mirrored 1:1 from the GL
+ * (a) the stage chain; (b) blend/depth/cull/alpha-test, mirrored 1:1 from the GL
  *     backend's ground-truth `apply_render_state` (tgfx_gl.c:1228). The draw (3DS-3) then only
  *     has to call `c3d_mat_apply` and submit vertices.
  *
@@ -23,8 +21,7 @@
  * per-draw constants in one cycle — `(PRIM-ENV)*TEXEL0+ENV` is G_CC_ROB_SELFILLUM_PSEUDO, used by
  * half the world. That is inexpressible in one stage on PICA. The plan records the collision
  * (`const_collide`) instead of silently dropping one, and first-wins (the Fast3D route's own rule,
- * gfx_citro3d.cpp:621 `recConst`). `c3d_mat_selftest` counts them so the size of the problem is a
- * number, not a guess — the same discipline as the S1 texture-LOD finding. */
+ * gfx_citro3d.cpp:621 `recConst`). */
 
 /* PICA source operand classification for a raw N64 combiner selector.
  * ★ 3DS-3d adds C3D_S_FOG: the constant of the APPENDED fog stage is neither PRIM nor ENV — it is the
@@ -85,18 +82,10 @@ typedef struct {
     int a_x4;                        /* the alpha pipe's result times four */
     int const_collide;               /* two different constants wanted by one pipe in this stage */
     int const_collide_alpha;         /* same, for the alpha pipe (the mix split below splits RGB only) */
-    /* ★ 3DS-6 (iter 178) — an OPERAND the classifier could not name was SUBSTITUTED with the shade
-     * (the `default:` arm of c3d_plan_stage), which is a different event from a constant collision.
-     * `unsupported` has always counted only the collision, so every recorded `unsup=0` reads as "no
-     * operand was substituted" when it only ever meant "no constant collided" — the census field was
-     * narrower than its name. Counted separately and reported separately so recorded artifacts keep
-     * their meaning (iter 177 named this defect and deliberately did not redefine `unsupported`). */
-    int substituted;                 /* an unnamed selector was drawn as the shade colour */
 } C3dTevStage;
 
 typedef struct {
-    int          nstages, over_budget, unsupported;
-    int          subst;          /* stages whose operand was substituted (see C3dTevStage.substituted) */
+    int          nstages;
     int          fog;            /* 0 = none, 1 = per-vertex (PRIMARY.a), 2 = per-draw (CONSTANT.a) */
     int          fog_stage;      /* index of the appended fog stage, -1 when fog == 0 */
     /* ★ 3DS-3d — the fog is FROZEN with the plan, like the material. `fog_rgba` is the G_FOG colour
@@ -152,8 +141,8 @@ typedef struct {
      * flicker its transparent regions to a solid coloured quad. Mandarine's HLE blend always honours
      * alpha 0, so the rule can NEVER be falsified where it is written — it is the same hardware-only
      * class the Fast3D arm's torch-flame "yellow square" turned out to be (CLAUDE.md, commit
-     * `4510566`; `port/fast3d/gfx_citro3d.cpp:2616-2633`). `zero_cov` records that this plan carries
-     * the discard so `tgfx_c3d_hw_selftest` can assert it is on EVERY blended plan. */
+     * `4510566`; `port/fast3d/gfx_citro3d.cpp:2616-2633`). `zero_cov` says that this plan carries
+     * the discard. */
     int zero_cov;
     int water;   /* the water reflection stage is in this plan (c3d_fx_plan_water); 0 for every other plan */
     int blend_keep_a;   /* 1: the alpha pipe blends ZERO, ONE: the framebuffer's alpha is kept (the FX modes); 2: so is its
@@ -218,15 +207,12 @@ static void c3d_plan_stage(C3dTevStage *s, const unsigned char c[4], int alpha, 
                     srcc = GPU_CONSTANT;
                     if (cl == C3D_S_CZERO) op = alpha ? GPU_TEVOP_A_ONE_MINUS_SRC_ALPHA
                                                       : GPU_TEVOP_RGB_ONE_MINUS_SRC_COLOR;
-                    /* ONE constant register per stage: first-wins, and SAY SO. */
+                    /* One constant register per stage: the first wins, and the collision is noted for the split below. */
                     if (*fconst == C3D_S_UNSUP) { *fconst = cl; }
                     else if (*fconst != cl) { s->const_collide = 1; if (alpha) s->const_collide_alpha = 1; }
                     break;
                 default:
-                    /* NOISE/K4/K5/LOD/centre: not modelled. Draw as the shade colour rather than
-                     * as black, and SAY SO (`substituted`) instead of letting the constant-collision
-                     * counter stand in for it (iter 178 — `unsupported` never counted this). */
-                    s->substituted = 1;
+                    /* NOISE/K4/K5/LOD/centre: not modelled. Drawn as the shade colour rather than as black. */
                     srcc = GPU_PRIMARY_COLOR; break;
             }
             fsrc[i] = srcc; fop[i] = op;
@@ -326,10 +312,9 @@ static void c3d_plan_fog(C3dMatPlan *p, int mode)
     s->a_const    = C3D_S_UNSUP;
     p->fog_stage  = p->nstages++;
     p->fog        = mode;
-    if (p->nstages > 6) p->over_budget = 1;
 }
 
-/* The water reflection (turok_fx.h seam 2), for a TGFX_MF_WATER material only. The vertex program puts
+/* The water reflection (effects/fx_draw.h), for a TGFX_MF_WATER material only. The vertex program puts
  * the reflection weight in the shade colour, so a combiner stage that reads the shade RGB reads a stage
  * constant instead (C3D_S_WLIT: the draw's shade, which is constant across a flat water section and is
  * evaluated on the CPU at stage time), and one stage is added in front of the fog:
@@ -383,7 +368,7 @@ static void c3d_fx_plan_water(C3dMatPlan *p)
     p->water = 1;
 }
 
-/* The heat warp (turok_fx.h seam 6): ONE stage, whatever the material's combiner said. RGB = the scene copy
+/* The heat warp (effects/fx_draw.h): ONE stage, whatever the material's combiner said. RGB = the scene copy
  * (unit 0, projective) x the tint constant (PRIM: white, or the warm grade at fx_heat 3); alpha = the noise
  * gate (unit 1's alpha, the gate baked into the texture) x the vertex alpha. The GL twin is the native
  * program's u_fxh branch. Blend, depth and the zero-coverage discard stay the render mode's. */
@@ -401,11 +386,9 @@ static void c3d_fx_plan_heat(C3dMatPlan *p)
     s->a_src[2] = GPU_PREVIOUS;      s->a_op[2] = GPU_TEVOP_A_SRC_ALPHA;
     s->rgb_const = C3D_S_CPRIM; s->a_const = C3D_S_UNSUP;
     p->nstages = 1;
-    p->unsupported = 0;
-    p->subst = 0;
 }
 
-/* The shell grass (turok_fx.h seam 7): THREE stages, whatever the ground's combiner said (the stage constants are
+/* The shell grass (effects/fx_draw.h): THREE stages, whatever the ground's combiner said (the stage constants are
  * the material's ENV = 0.5 grey and PRIM = twice the ground combiner's colour, evaluated on the CPU at stage time):
  *   0  rgb = INTERPOLATE(TEXTURE0, CONSTANT, TEXTURE1.rgb): the noise's colour variation (stored at half) faded to
  *            0.5 by the ramp's rgb (the distance's colour fade; 1 near, 0 far)
@@ -453,8 +436,6 @@ static void c3d_fx_plan_grass(C3dMatPlan *p, int mask)
     s->a_op[0] = s->a_op[1] = s->a_op[2] = GPU_TEVOP_A_SRC_ALPHA;
     s->rgb_const = C3D_S_CPRIM; s->a_const = C3D_S_UNSUP;
     p->nstages = 3;
-    p->unsupported = 0;
-    p->subst = 0;
     p->blend = 0;
     p->zero_cov = 0;
     p->at_en = 1;
@@ -515,7 +496,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
              * stays here, its constant packing is independent), S1 = INTERPOLATE(A, PREVIOUS,
              * C). Restricted to A,B in {PRIM, ENV} with C non-constant (the CZERO operand
              * uses the ONE_MINUS op trick and keeps the old first-wins behaviour), and to a
-             * free stage slot; anything else keeps the counted first-wins fallback. */
+             * free stage slot; anything else keeps the first-wins fallback. */
             if (rgb_collide && !s->const_collide_alpha && rgb[1] == rgb[3] && p->nstages < 6) {
                 const int acls = c3d_cls_rgb(rgb[0]), bcls = c3d_cls_rgb(rgb[1]);
                 const int ccls = c3d_cls_rgb(rgb[2]);
@@ -542,12 +523,9 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
                     s->rgb_src[1] = GPU_PREVIOUS;  s->rgb_op[1] = GPU_TEVOP_RGB_SRC_COLOR;
                     s->rgb_src[2] = GPU_PREVIOUS;  s->rgb_op[2] = GPU_TEVOP_RGB_SRC_COLOR;
                     s->rgb_const  = bcls;
-                    s->const_collide = 0;
                 }
             }
         }
-        if (s->const_collide) p->unsupported++;
-        if (s->substituted)   p->subst++;
     }
     /* (the fog STAGE is appended after the render-mode block below: whether the factor may ride the
      * shade alpha depends on `blend`/`at_en`, i.e. on state this function resolves a few lines later —
@@ -615,7 +593,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
      * gets SRC_ALPHA/1-SRC_ALPHA above, so the native arm has no destination-multiply blend for the
      * discard to break. `G_MODULATE_EXT` is not in the material key at all (`gfx_pc.cpp:1981` reads it
      * from the geometry mode), so when the native arm learns modulate it must clear `zero_cov` for
-     * those draws and teach the selftest assertion the case. */
+     * those draws. */
     p->zero_cov = (p->blend && !p->at_en) ? 1 : 0;
     /* ★★★ 3DS-6 (iter 160) — THE ALPHA CUTOFF IS A NUMBER, and that number is the reference's.
      * `at_ref` used to be a 0/1 FLAG whose only meaning was "enable the test at DEFAULT ref 0", so a
@@ -633,8 +611,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
      * ★ HONEST SCOPE (iter 160, measured): this was ALSO tried as the explanation of 3DS-6's foliage
      * stripe and it is NOT — the device A/B moved 72 of 96 000 px for `mae` unchanged, and the census
      * shows why (`natatc cut=3 of 32`): the cutoff's population is 3 draws. The change is kept for the
-     * hardware rule, not for a parity win. See
-     * docs/gbi-free/findings/3ds6-the-texedge-cutoff-is-not-the-stripe-and-its-population-is-three-draws.md.
+     * hardware rule, not for a parity win.
      * The two inputs the reference branches on map 1:1 onto the two facts this planner already has, so
      * the cutoff is resolved here for the same reason every other plan field is (replay must be pure
      * playback):
@@ -650,9 +627,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
     /* ★ 3DS-6 (iter 129) — the fog factor's channel, decided with every fact in hand (see
      * c3d_plan_alpha_consumed). Mode 1 (per-vertex, riding PRIMARY.a) is the faithful one: it is the same
      * distance gradient the interpreter interpolates. Mode 2 (per-draw constant alpha) only exists for the
-     * draws that genuinely cannot spare the shade alpha. `c3d_plan_alpha_bad_channel` in the selftest
-     * counts the plans that would take mode 2 without needing it, so the sweep fails at boot if a future
-     * render mode or combiner re-opens this hole. */
+     * draws that genuinely cannot spare the shade alpha. */
     if (fog_mode && (c3d_sel_rgb_uses_shade_alpha(sel, ncyc)
                      || (c3d_plan_alpha_consumed(p) && c3d_sel_alpha_uses_shade(sel, ncyc))))
         fog_mode = 2;
@@ -675,7 +650,6 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
     }
     if (m->key.flags & TGFX_MF_WREFL) { c3d_fx_plan_wrefl(p, m->key.flags); fog_mode = 0; }
     c3d_plan_fog(p, fog_mode);
-    if (p->nstages > 6) p->over_budget = 1;
     /* ★ 3DS-6 (iter 130) — the wrap pair, resolved here for the same reason as everything else in this
      * plan: replay must not read live material state (see the C3dMatPlan.wrap_s comment). */
     p->wrap_s = c3d_wrap_of((m->key.flags & TGFX_MF_MIRROR_S) ? 1 : 0,
@@ -715,18 +689,16 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
     p->cull = (m->key.flags & TGFX_MF_CULL_BACK) ? GPU_CULL_BACK_CCW : GPU_CULL_NONE;
 }
 
-/* The water's reflection overlay (turok_fx.h seam 2b). The mirror: the reflection over the water by the Fresnel weight (the
+/* The water's reflection overlay (effects/fx_draw.h). The mirror: the reflection over the water by the Fresnel weight (the
  * vertex program's r4.x, read through A_SRC_R) times PRIM alpha (the strength and the group's fog fade); PRIM rgb
- * = the sky tint. Units: 0 = the mirror image (WR_MIRROR; the sky is in it), 1 = the sky plane (without the image), 2 = the
- * scene copy at the vertex's own point, shifted (WR_WARP).
+ * = the sky tint. Units: 0 = the mirror image (WR_MIRROR; the sky is in it), 1 = the sky plane (without the image).
  *   sky         s0 rgb = TEX1 * PRIM                                                       alpha = F * PRIM.a
  *   mirror      s0 rgb = TEX0                                                              alpha = F * PRIM.a
- *   + warp      last: rgb = lerp(PREV, TEX2, PREV.a) (the sky alone: TEX2 + PREV * PREV.a, added as fx_water 1
- *               adds it); alpha = PREV.a + (1 - PREV.a) = 1 (the shifted copy replaces the water's pixel)
  * The baked map (WR_BAKED, unit 0), over the sky the water draw already added; r4.y = F * strength * fade * the cell's share:
  *   map         s0 rgb = TEX1 * PRIM, alpha = TEX0.a * r4.y    s1 rgb = PREV * (1 - F)    s2 rgb = TEX0 - PREV
- *   + warp      last: rgb = lerp(TEX2, PREV, PREV.a); alpha = r4.z, the cell's share
- * At most four stages. The GL twin is the native program's u_fxw == 2 branch. Blend: TGFX_RM_FX_BLEND. */
+ * The wobble (WR_WARP, a draw of its own under the reflection): rgb = TEX0, the shifted scene copy; alpha = r4.x, the cell's
+ * share: the copy replaces the water's pixel.
+ * At most three stages. The GL twin is the native program's u_fxw == 2 branch. Blend: TGFX_RM_FX_BLEND. */
 static void c3d_tev_set(C3dTevStage *s, int rf, int r0, int o0, int r1, int o1, int r2, int o2,
                         int af, int a0, int p0, int a1, int p1, int a2, int p2)
 {
@@ -736,7 +708,7 @@ static void c3d_tev_set(C3dTevStage *s, int rf, int r0, int o0, int r1, int o1, 
     s->a_func = af; s->a_src[0] = a0; s->a_op[0] = p0; s->a_src[1] = a1; s->a_op[1] = p1; s->a_src[2] = a2; s->a_op[2] = p2;
     s->rgb_const = C3D_S_CPRIM; s->a_const = C3D_S_CPRIM;
 }
-/* A flame's light (turok_fx.h seam 9): the disc (unit 0) x the strip (unit 1), x the colour (PRIM). */
+/* A flame's light (effects/fx_draw.h): the disc (unit 0) x the strip (unit 1), x the colour (PRIM). */
 static void c3d_fx_plan_light(C3dMatPlan *p)
 {
     const int C = GPU_TEVOP_RGB_SRC_COLOR, Al = GPU_TEVOP_A_SRC_ALPHA;
@@ -747,18 +719,14 @@ static void c3d_fx_plan_light(C3dMatPlan *p)
                 GPU_REPLACE, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al);
     p->st[0].rgb_const = p->st[0].a_const = C3D_S_UNSUP;
     p->nstages = 2;
-    p->unsupported = 0;
-    p->subst = 0;
 }
-/* A shaped shadow (turok_fx.h seam 10, blend factors above): the outline (unit 0) x the strip (unit 1), gone where the
+/* A shaped shadow (effects/fx_draw.h, blend factors above): the outline (unit 0) x the strip (unit 1), gone where the
  * pixel lies farther along the way (the strip's alpha) than the light gets (the image's alpha), x its depth (PRIM). The
  * material's ENV alpha is the bias times four. `reach`: the draw that makes the image's alpha. */
 static void c3d_fx_plan_shade(C3dMatPlan *p, int reach)
 {
     const int C = GPU_TEVOP_RGB_SRC_COLOR, Al = GPU_TEVOP_A_SRC_ALPHA, P = GPU_PREVIOUS;
     int i;
-    p->unsupported = 0;
-    p->subst = 0;
     if (reach) {
         c3d_tev_set(&p->st[0], GPU_REPLACE, GPU_TEXTURE1, C, P, C, P, C, GPU_REPLACE, GPU_TEXTURE1, Al, P, Al, P, Al);
         p->st[0].rgb_const = p->st[0].a_const = C3D_S_UNSUP;
@@ -780,9 +748,16 @@ static void c3d_fx_plan_shade(C3dMatPlan *p, int reach)
 }
 static void c3d_fx_plan_wrefl(C3dMatPlan *p, uint32_t flags)
 {
-    const int mirror = (flags & TGFX_MF_WR_MIRROR) != 0, warp = (flags & TGFX_MF_WR_WARP) != 0;
+    const int mirror = (flags & TGFX_MF_WR_MIRROR) != 0;
     const int C = GPU_TEVOP_RGB_SRC_COLOR, Al = GPU_TEVOP_A_SRC_ALPHA;
-    int n = 0;
+    int n;
+    if (flags & TGFX_MF_WR_WARP) {
+        c3d_tev_set(&p->st[0], GPU_REPLACE, GPU_TEXTURE0, C, GPU_PREVIOUS, C, GPU_PREVIOUS, C,
+                    GPU_REPLACE, GPU_PRIMARY_COLOR, GPU_TEVOP_A_SRC_R, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al);
+        p->st[0].rgb_const = p->st[0].a_const = C3D_S_UNSUP;
+        p->nstages = 1;
+        return;
+    }
     if (flags & TGFX_MF_WR_BAKED) {
         c3d_tev_set(&p->st[0], GPU_MODULATE, GPU_TEXTURE1, C, GPU_CONSTANT, C, GPU_PREVIOUS, C,
                     GPU_MODULATE, GPU_TEXTURE0, Al, GPU_PRIMARY_COLOR, GPU_TEVOP_A_SRC_G, GPU_PREVIOUS, Al);
@@ -790,27 +765,11 @@ static void c3d_fx_plan_wrefl(C3dMatPlan *p, uint32_t flags)
                     GPU_REPLACE, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al);
         c3d_tev_set(&p->st[2], GPU_SUBTRACT, GPU_TEXTURE0, C, GPU_PREVIOUS, C, GPU_PREVIOUS, C,
                     GPU_REPLACE, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al);
-        c3d_tev_set(&p->st[3], GPU_INTERPOLATE, GPU_PREVIOUS, C, GPU_TEXTURE2, C, GPU_PREVIOUS, GPU_TEVOP_RGB_SRC_ALPHA,
-                    GPU_REPLACE, GPU_PRIMARY_COLOR, GPU_TEVOP_A_SRC_B, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al);
-        for (n = 1; n < 4; n++) p->st[n].rgb_const = p->st[n].a_const = C3D_S_UNSUP;
-        p->nstages = warp ? 4 : 3;
-        p->unsupported = 0;
-        p->subst = 0;
+        for (n = 1; n < 3; n++) p->st[n].rgb_const = p->st[n].a_const = C3D_S_UNSUP;
+        p->nstages = 3;
         return;
     }
-    c3d_tev_set(&p->st[n++], mirror ? GPU_REPLACE : GPU_MODULATE, mirror ? GPU_TEXTURE0 : GPU_TEXTURE1, C, GPU_CONSTANT, C, GPU_PREVIOUS, C,
+    c3d_tev_set(&p->st[0], mirror ? GPU_REPLACE : GPU_MODULATE, mirror ? GPU_TEXTURE0 : GPU_TEXTURE1, C, GPU_CONSTANT, C, GPU_PREVIOUS, C,
                 GPU_MODULATE, GPU_PRIMARY_COLOR, GPU_TEVOP_A_SRC_R, GPU_CONSTANT, Al, GPU_PREVIOUS, Al);
-    if (warp) {
-        if (!mirror)        /* the sky alone (fx_water 0/1 + warp): added over the shifted copy */
-            c3d_tev_set(&p->st[n], GPU_MULTIPLY_ADD, GPU_PREVIOUS, C, GPU_PREVIOUS, GPU_TEVOP_RGB_SRC_ALPHA, GPU_TEXTURE2, C,
-                        GPU_ADD, GPU_PREVIOUS, Al, GPU_PREVIOUS, GPU_TEVOP_A_ONE_MINUS_SRC_ALPHA, GPU_PREVIOUS, Al);
-        else                /* a reflection laid over the shifted copy by F */
-            c3d_tev_set(&p->st[n], GPU_INTERPOLATE, GPU_PREVIOUS, C, GPU_TEXTURE2, C, GPU_PREVIOUS, GPU_TEVOP_RGB_SRC_ALPHA,
-                        GPU_ADD, GPU_PREVIOUS, Al, GPU_PREVIOUS, GPU_TEVOP_A_ONE_MINUS_SRC_ALPHA, GPU_PREVIOUS, Al);
-        p->st[n].rgb_const = p->st[n].a_const = C3D_S_UNSUP;
-        n++;
-    }
-    p->nstages = n;
-    p->unsupported = 0;
-    p->subst = 0;
+    p->nstages = 1;
 }

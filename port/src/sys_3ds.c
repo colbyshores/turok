@@ -1,12 +1,11 @@
 /*
  * sys_3ds.c — Turok 3DS system layer: stack size, the on-device diagnostic log, framebuffer capture.
  *
- * The whole N64 boot (boot() -> mainproc()) runs INLINE on the single 3dsx main thread (the libultra
- * shim's osStartThread is a cooperative no-op), and the deep cart/asset loader chain overflows libctru's
- * default 32 KB stack -> heap free-list corruption / data-abort. Override __stacksize__ to 2 MB (both
+ * The game (mainproc()) runs on the 3dsx main thread, and the deep cart/asset loader chain overflows
+ * libctru's default 32 KB stack -> heap free-list corruption / data-abort. Override __stacksize__ to 2 MB (both
  * sibling 3DS ports do this).
  *
- * plat3dsBootLog is the on-hardware trace channel of developer builds (turok_dev.h; a .3dsx has no
+ * boot.log is the on-hardware trace channel of developer builds (turok_dev.h; a .3dsx has no
  * visible stdout): each line is flushed to sdmc:/3ds/turok/boot.log and sent to svcOutputDebugString
  * (Luma / Mandarine log). It is the equivalent of the PC build's stderr trace.
  */
@@ -18,10 +17,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "plat_3ds.h"
+#include "turok_config.h"
 #include "turok_dev.h"
-#if TUROK_DEV
-#include "net3ds_log.h"
-#endif
+#include "turok_log.h"
+#include "gfx_citro3d.h"
 
 /* 2 MB; overrides libctru's WEAK 32 KB default. */
 unsigned int __stacksize__ = 2 * 1024 * 1024;
@@ -159,37 +159,6 @@ void __system_allocateHeaps(void)   /* strong -> overrides libctru's weak defaul
     mappableInit(OS_MAP_AREA_BEGIN, OS_MAP_AREA_END);
 }
 
-/* DIAGNOSTIC __appInit (strong override of libctru's weak one) — pin the pre-main boot hang.
- * Mirrors libctru's exact order (srvInit/aptInit/hidInit/fsInit/archiveMountSdmc) but with clean
- * function boundaries to gdb-breakpoint (no JIT-block imprecision inside libctru), PLUS a throwaway
- * test thread right after srvInit to answer: does svcCreateThread work AT ALL in Turok's process,
- * independent of APT? (svcOutputDebugString is NOT surfaced by Mandarine pre-sdmc, so these traces are
- * for on-HW/Luma + gdb-breakpoint anchors only.) Gated TUROK_DIAG_APPINIT so it's easy to drop. */
-#ifdef TUROK_DIAG_APPINIT
-extern Result archiveMountSdmc(void);
-static void diag_trace(const char *s) { svcOutputDebugString(s, (int)strlen(s)); }
-static void diag_testthread(void *arg) { (void)arg; }   /* returns immediately */
-volatile Thread g_diag_testthread;   /* volatile so the result isn't optimised away (gdb reads it) */
-
-void __appInit(void)
-{
-    diag_trace("TUROK_APPINIT:start");
-    srvInit();                                   diag_trace("TUROK_APPINIT:srv");
-    /* THE KEY TEST: a plain thread, before APT. If this hangs/returns NULL, svcCreateThread is broken
-     * for Turok's process (memory/layout), independent of the APT event thread. */
-    g_diag_testthread = threadCreate(diag_testthread, 0, 4096, 0x30, -2, true);  /* <-- bp after: read g_diag_testthread.
-        FINDING (2026-06-21): this hangs in Mandarine for Turok's process — i.e. svcCreateThread hangs for ANY
-        thread, before APT, independent of heap size / BSS size / JIT / core_id. PD does the identical call and
-        boots ([New Thread 2]). On real HW/Luma this trace will show whether it's a Mandarine HLE limit or real. */
-    diag_trace("TUROK_APPINIT:testthread");
-    aptInit();                                   diag_trace("TUROK_APPINIT:apt");
-    hidInit();                                   diag_trace("TUROK_APPINIT:hid");
-    fsInit();                                    diag_trace("TUROK_APPINIT:fs");
-    archiveMountSdmc();                          diag_trace("TUROK_APPINIT:sdmc");
-    diag_trace("TUROK_APPINIT:done");
-}
-#endif /* TUROK_DIAG_APPINIT */
-
 #define TUROK_BOOTLOG_DIR  "sdmc:/3ds/turok"
 
 #if TUROK_DEV
@@ -201,7 +170,7 @@ void __appInit(void)
  * 4 KiB-resolution largest-block bisection, and linearSpaceFree for the GPU heap. Trial blocks
  * are freed immediately under newlib's recursive allocator lock, so other threads cannot race a
  * trial allocation. The probe is gated by the existing diagnostic switches (debug/memlog) and
- * plat3dsBootLog applies its own debug gate as a second guard. */
+ * turokLog applies its own debug gate as a second guard. */
 static unsigned int s_heapPeak;
 
 unsigned int plat3dsHeapLargestFree(void)
@@ -228,10 +197,8 @@ unsigned int plat3dsHeapLargestFree(void)
 
 void plat3dsHeapProbe(const char *tag)
 {
-    extern int g_cfg_debug, g_cfg_memlog;
     struct mallinfo mi;
     unsigned int used, big;
-    char b[224];
 
     if (!g_cfg_debug && !g_cfg_memlog) return;
     if (!tag) tag = "?";
@@ -239,12 +206,20 @@ void plat3dsHeapProbe(const char *tag)
     used = (unsigned int) mi.uordblks;
     if (used > s_heapPeak) s_heapPeak = used;
     big = plat3dsHeapLargestFree();
-    snprintf(b, sizeof b, "mem[%s]: cap=%u arena=%u used=%u free=%u big=%u peak=%u lin=%u",
+    turokLog("mem[%s]: cap=%u arena=%u used=%u free=%u big=%u peak=%u lin=%u",
              tag, (unsigned int) envGetHeapSize(), (unsigned int) mi.arena, used,
              (unsigned int) mi.fordblks, big, s_heapPeak, (unsigned int) linearSpaceFree());
-    plat3dsBootLog(b);
 }
 #endif /* TUROK_DEV */
+
+/* Asked once: the console does not change under a running game. */
+int plat3dsIsNew(void)
+{
+    static int s_new = -1;
+    if (s_new < 0) { bool n = false; APT_CheckNew3DS(&n); s_new = n ? 1 : 0; }
+    return s_new;
+}
+_Static_assert(ARM11_HZ == SYSCLOCK_ARM11, "plat_3ds.h: the system tick's rate");
 
 /* R1 (CLAUDE.md 9c): FPSCR is per thread. The first statement of a thread that computes with floats: flush-to-zero (bit 24)
  * and default-NaN (bit 25), this port's numerical mode, whatever the thread was given (a subnormal traps otherwise). */
@@ -277,42 +252,17 @@ static LightLock s_loglock;
 static int s_loginit = 0;
 static int s_logstarted = 0;
 
-void plat3dsBootLog(const char *msg)
+static void boot_log(const char *msg)
 {
     /* Off unless turok.dev.cfg sets `debug 1`; the BL() lines before turokConfigLoad are skipped. */
-    extern int g_cfg_debug;
     if (!g_cfg_debug) return;
     if (!msg) return;
-
-#if TUROK_DEV
-    /* ★ NET SINK (TUROK_NETLOG — see net3ds_log.h and the shared vault wire contract). When armed the
-     * SD is taken OFF this path entirely. That preserves the property the per-line fopen below exists
-     * for — the line has LEFT THE PROCESS before we return, so a data abort cannot lose the trail —
-     * while removing the ~1-4 ms SD stall per line. That stall is not hypothetical: the sibling
-     * Perfect Dark port twice mistook its own logging for a renderer/perf regression, and once for a
-     * bake problem, before measuring it.
-     *
-     * HONEST LIMITATION: this send happens on the CALLING thread, not a drain thread as in PD. A
-     * non-blocking sendto is microseconds, so it is a large improvement — but if this port ever logs
-     * per-draw the way PD does, adopt PD's async staging buffer + drain thread as well. Batching is
-     * what makes that cheap; per-line datagrams are merely cheap-ER.
-     *
-     * If the socket never armed, or nothing is listening, we fall through to exactly the old SD
-     * behaviour. The daemon is never required. */
-    if (net3dsNetActive()) {
-        char line[288];
-        int n = snprintf(line, sizeof(line), "%s\n", msg);
-        if (n > 0) net3dsNetText(line, n > (int)sizeof(line) - 1 ? (int)sizeof(line) - 1 : n);
-        net3dsNetTick();   /* HELLO/STAT heartbeat + host command pump */
-        return;
-    }
-#endif
 
     svcOutputDebugString(msg, (int)strlen(msg));   /* Luma3DS / Mandarine debug console */
     /* One handle stays open across frames and every line is flushed, so the bytes leave libc at once.
      * Closing the handle is the expensive SD transaction, so only plat3dsBootLogCommit closes it.
      * The audio-thread watchdog holds the lock only across a short fputs, so a hung main thread can
-     * still be reported. When the UDP sink is armed the SD is not touched at all.
+     * still be reported.
      * (vault: 30-architecture/patterns/3ds-sd-trace-io-cost-and-gate-frequency) */
     if (!s_loginit) { LightLock_Init(&s_loglock); s_loginit = 1; }
     LightLock_Lock(&s_loglock);
@@ -343,7 +293,6 @@ void plat3dsBootLogCommit(void)
  * the card when the process dies without exiting; a fault is recorded by the Luma crash dump. */
 void plat3dsBootLogFrame(void)
 {
-    extern int g_cfg_debug;
     static int atexit_done = 0;
     if (!g_cfg_debug) return;
     if (!s_loginit) return;
@@ -355,28 +304,13 @@ void plat3dsBootLogFrame(void)
 
 #endif /* TUROK_DEVLOG */
 
-#if TUROK_DEV
-/* Arm the UDP telemetry sink. Call from main() AFTER libctru init and after turokConfigLoad (so the
- * `debug` gate is known). MUST NOT be called earlier: socInit needs the heap and the soc:U service,
- * and on this platform creating anything before the C runtime is up is a documented crash class —
- * PD hit it exactly once, as a prefetch abort with the loader's path string in the program counter.
- * Failure is silent and harmless: net3dsNetActive() stays 0 and the SD path runs as before. */
-void plat3dsNetLogInit(void)
-{
-    extern int g_cfg_debug;
-    if (!g_cfg_debug) return;   /* same gate as plat3dsBootLog — a play build opens no socket */
-    net3dsNetInit("turok", "sdmc:/3ds/turok/netlog.txt", "built=" __DATE__ " " __TIME__);
-}
-#endif /* TUROK_DEV */
-
 #if TUROK_DEVLOG
-/* printf-style boot.log trace (debugging). Same `debug 1` gate (via plat3dsBootLog). */
 #include <stdarg.h>
-void plat3dsLogv(const char *fmt, ...)
+void turokLog(const char *fmt, ...)
 {
-    char buf[160];
+    char buf[400];
     va_list ap; va_start(ap, fmt); vsnprintf(buf, sizeof(buf), fmt, ap); va_end(ap);
-    plat3dsBootLog(buf);
+    boot_log(buf);
 }
 
 /* Frame-locked top-screen capture (GBI-free 3DS-6). Writes a plain P6 PPM to `path` and logs the
@@ -395,17 +329,15 @@ void plat3dsLogv(const char *fmt, ...)
  * `path` is fixed by turok_gfx.c (`sdmc:/3ds/turok/frame_capture.ppm`); the caller removes it before a run. */
 int plat3dsCaptureTopFB(const char *path)
 {
-    extern u8 *gfx_citro3d_frame_output(u16 *w, u16 *h);   /* gfx_citro3d.cpp */
     u16 w = 0, h = 0;
     u8 *fb;
     long nonblack = 0, i, n;
-    char b[160];
     char tmp[224];
     FILE *f;
 
     fb = gfx_citro3d_frame_output(&w, &h);
     if (!fb) {
-        plat3dsBootLog("[capture] FAILED: no frame output yet");
+        turokLog("[capture] FAILED: no frame output yet");
         return -1;
     }
     n = (long)w * h * 3;
@@ -416,8 +348,7 @@ int plat3dsCaptureTopFB(const char *path)
     snprintf(tmp, sizeof(tmp), "%s.tmp", path);
     f = fopen(tmp, "wb");
     if (!f) {
-        snprintf(b, sizeof(b), "[capture] FAILED: fopen('%s')", tmp);
-        plat3dsBootLog(b);
+        turokLog("[capture] FAILED: fopen('%s')", tmp);
         return -2;
     }
     fprintf(f, "P6\n%u %u\n255\n", (unsigned)w, (unsigned)h);
@@ -430,13 +361,11 @@ int plat3dsCaptureTopFB(const char *path)
     fclose(f);
     remove(path);                       /* rename() on FAT is not guaranteed to replace */
     if (rename(tmp, path) != 0) {
-        snprintf(b, sizeof(b), "[capture] FAILED: rename('%s' -> '%s')", tmp, path);
-        plat3dsBootLog(b);
+        turokLog("[capture] FAILED: rename('%s' -> '%s')", tmp, path);
         return -3;
     }
-    snprintf(b, sizeof(b), "[capture] frame-locked top-fb %ux%u nonblack=%ld -> %s",
+    turokLog("[capture] frame-locked top-fb %ux%u nonblack=%ld -> %s",
              (unsigned)w, (unsigned)h, nonblack, path);
-    plat3dsBootLog(b);
     return 0;
 }
 #endif /* TUROK_DEVLOG */
@@ -445,10 +374,4 @@ int plat3dsCaptureTopFB(const char *path)
  * port traces reference a global `stderr` symbol that newlib (macro) doesn't provide. */
 void *plat3dsRealStderr(void) { return (void *)stderr; }
 
-/* DIAGNOSTIC __appInit (libctru's EXACT order) + an SD trace AFTER sdmc mounts. This decides where the
- * pre-main hang is, since the SD log is the only readable channel and it needs sdmc:
- *   - "appInit: 5/5 OK" appears + "main: start" appears  -> it BOOTS.
- *   - "appInit: 5/5 OK" appears, "main: start" does NOT  -> hang is in init_array (a C++ global ctor:
- *     gfx_citro3d's std::unordered_map sShaderPool / the libstdc++ EH init) = the RENDERER.
- *   - NEITHER appears                                     -> hang is inside libctru __appInit. */
 #endif /* PLATFORM_3DS */

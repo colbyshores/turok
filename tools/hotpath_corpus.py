@@ -13,7 +13,7 @@ PROFILE is any of:
         zone   adj ms p90adj    cal    raw   calls us/call
          env    6.318  10.46   6.32   6.32     1.0  6318.0
     zones are mapped to functions through tools/contracts/hotpath_zones.json (zone -> file + function);
-  * `callgrind_annotate` output (host model, docs/perf/HOTPATH_AUDIT_2026-12.md method): lines
+  * `callgrind_annotate` output (host model): lines
         "  1,234,567 (12.3%)  /path/file.c:function [binary]"   (ranked by Ir; no call counts);
   * a TSV "function<TAB>ms_per_frame[<TAB>calls_per_frame]" for anything else.
 Rows are ranked by cost; the top N (--top) and every row with calls/frame >= --calls are candidates.

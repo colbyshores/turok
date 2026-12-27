@@ -15,8 +15,7 @@
 #   -D__LINE__=0               line shifts (removed code, moved comments) do
 #                              not change __LINE__ immediates
 #   -fmacro-prefix-map=ROOT/=  __FILE__ does not embed the checkout path
-#   SOURCE_DATE_EPOCH=0        __DATE__/__TIME__ (sys_3ds.c stamps the net
-#                              log) are the same in both builds
+#   SOURCE_DATE_EPOCH=0        __DATE__/__TIME__ are the same in both builds
 # They enter through VERIFY_CFLAGS, which only this script sets. Makefile.3ds
 # `release` and tools/build_port.sh (without TUROK_VERIFY_BUILD=1) refuse it,
 # so it can never ship.

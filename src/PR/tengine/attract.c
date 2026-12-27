@@ -166,18 +166,6 @@ void CAttractBuffer__ReadValue(CAttractBuffer *pThis)
 	pThis->m_pReadFunction(pThis) ;
 }
 
-UINT32 CAttractBuffer__GetValue(CAttractBuffer *pThis)
-{
-	return (pThis->m_pGetValueFunction(pThis)) ;
-}
-
-void CAttractBuffer__UpdateValue(CAttractBuffer *pThis)
-{
-	pThis->m_Value = CAttractBuffer__GetValue(pThis) ;
-	pThis->m_Frames = 0 ;
-}
-
-
 
 /////////////////////////////////////////////////////////////////////////////
 // Determine how many bytes are used in an UINT32
@@ -410,21 +398,12 @@ void CAttractDemo__ConstructPlay(UINT8 *pDemo)
 	 * (unpack.c) that random state could drive a decode overrun → SIGSEGV. Swap the header into host order
 	 * so the demo plays its intended recording. Read into locals (no in-place mutation) so a re-load can't
 	 * double-swap. */
-#ifdef PLATFORM_PORT
 	UINT16 hWarpID          = (UINT16)__builtin_bswap16((UINT16)pHeader->m_WarpID) ;
 	INT16  hTotalFrames     = (INT16)__builtin_bswap16((UINT16)pHeader->m_TotalFrames) ;
 	INT16  hButtonStartBit  = (INT16)__builtin_bswap16((UINT16)pHeader->m_ButtonStartBit) ;
 	INT16  hStickXStartBit  = (INT16)__builtin_bswap16((UINT16)pHeader->m_StickXStartBit) ;
 	INT16  hStickYStartBit  = (INT16)__builtin_bswap16((UINT16)pHeader->m_StickYStartBit) ;
 	INT16  hNextFieldsStart = (INT16)__builtin_bswap16((UINT16)pHeader->m_NextFieldsStartBit) ;
-#else
-	UINT16 hWarpID          = pHeader->m_WarpID ;
-	INT16  hTotalFrames     = pHeader->m_TotalFrames ;
-	INT16  hButtonStartBit  = pHeader->m_ButtonStartBit ;
-	INT16  hStickXStartBit  = pHeader->m_StickXStartBit ;
-	INT16  hStickYStartBit  = pHeader->m_StickYStartBit ;
-	INT16  hNextFieldsStart = pHeader->m_NextFieldsStartBit ;
-#endif
 
 	pThis->m_Active = FALSE ;
 	pThis->m_Record = FALSE ;

@@ -22,7 +22,7 @@
 #define TUROK_HWINSTR_H
 
 /* Compile-time "hardware instrumentation active" boolean. A call site that must behave differently in a
- * harness build (config.c: renderstub is honoured only here) tests THIS, never the raw TUROK_HW_HARNESS
+ * harness build (turok_dev.h) tests THIS, never the raw TUROK_HW_HARNESS
  * define, which tools/check_hwi_sites.sh permits only in this header. */
 #if defined(PLATFORM_3DS) && defined(TUROK_HW_HARNESS)
 #define TUROK_HW_INSTRUMENTED 1

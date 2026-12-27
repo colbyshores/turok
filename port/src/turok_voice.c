@@ -8,28 +8,24 @@
 #include "turok_voice.h"
 #include "turok_voicepack.h"
 
-#ifdef TUROK_VOICES
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "turok_audiodiag.h"
+#include "turok_log.h"
+#include "plat_3ds.h"
+#include "turok_config.h"
+#include "turok_host.h"
 #include "turok_german.h"
 
 #ifdef PLATFORM_3DS
-#include "turok_dev.h"
-extern const char *turokRomPath(void);          /* mounts romfs: as a side effect */
-extern void *linearAlloc(size_t size);          /* the pack must be DSP-visible (linear) memory */
-extern void  linearFree(void *p);
-#define VLOG(...) plat3dsLogv(__VA_ARGS__)
 #else
 #include <unistd.h>
 #include <limits.h>
 #include "turok_env.h"
-#define VLOG(...) (fprintf(stderr, __VA_ARGS__), fputc('\n', stderr))
 #endif
 
-extern int g_cfg_audio_voices;          /* the user's setting (initial value: TUROK_VOICE_DEFAULT) */
 
 /* Written once by turokVoiceSetup, before the synth runs; everyone else reads it through turokVoiceActive(). */
 int g_turokVoiceActive = 0;
@@ -119,21 +115,21 @@ void turokVoiceSetup(int outputRate)
 
     if (!g_cfg_audio_voices || g_turokVoiceActive) return;
     if (!(image = loadPack(path, sizeof path, &size))) {
-        VLOG("[voice] voices wanted (audio_voices) but no voice pack (voices.pak); using the software mixer");
+        turokLog("[voice] voices wanted (audio_voices) but no voice pack (voices.pak); using the software mixer");
         return;
     }
     if ((rc = turokVoicePackOpen(&s_pack, image, size)) != 0) {
-        VLOG("[voice] %s: malformed voice pack (%d); using the software mixer", path, rc);
+        turokLog("[voice] %s: malformed voice pack (%d); using the software mixer", path, rc);
         packFree(image);
         return;
     }
     if (turokVoiceInit(&s_pack, outputRate) != 0) {
-        VLOG("[voice] backend init failed; using the software mixer");
+        turokLog("[voice] backend init failed; using the software mixer");
         packFree(image);
         return;
     }
     g_turokVoiceActive = 1;
-    VLOG("[voice] %u samples (%u KB) from %s; the synthesizer drives voices through the %s backend",
+    turokLog("[voice] %u samples (%u KB) from %s; the synthesizer drives voices through the %s backend",
          s_pack.count, (unsigned)(size / 1024), path,
 #ifdef PLATFORM_3DS
          "ndsp"
@@ -174,10 +170,9 @@ void turokVoiceReport(void)
     __sync_synchronize();
     while (s_missReported < n && s_missReported < VMISS_LOG) {
         const long i = s_missReported++;
-        VLOG("[voice] wave not in the voice pack (bank %d offset 0x%x, %u samples): silent%s",
+        turokLog("[voice] wave not in the voice pack (bank %d offset 0x%x, %u samples): silent%s",
              s_miss[i].bank, s_miss[i].tblOffset, s_miss[i].nsamples,
              i == VMISS_LOG - 1 ? " (later misses are not logged)" : "");
     }
 }
 
-#endif /* TUROK_VOICES */

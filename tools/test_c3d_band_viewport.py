@@ -3,7 +3,7 @@
 
 Compiles on the host, with the GPU calls stubbed, the REAL band decomposition (port/src/common/05_frame.inc
 tgfx_frame_clear_bands), the REAL band staging + 2-D quad (port/src/c3d/11_dynamic_2d.inc
-c3d_stage_frame_clear_bands / c3d_2d_quad), the REAL HUD pixel->NDC (port/src/c3d/10_stereo_selftest.inc tgfx_hud_ndc),
+c3d_stage_frame_clear_bands / c3d_2d_fill), the REAL HUD pixel->NDC (port/src/c3d/10_lights_hud.inc tgfx_hud_ndc),
 the REAL dynamic clip-rect choice (c3d_dyn_clip) and the REAL applyViewport (port/fast3d/gfx_citro3d.cpp). The routing
 of each primitive to c3d_dyn_clip is checked against tgfx_draw_dyn_mvp's source.
 
@@ -67,7 +67,7 @@ for f in sorted(list((repo / "port/src/c3d").glob("*.inc")) + list((repo / "port
         if m and re.search(r"\b(320|240|TGFX_SCREEN_WD|TGFX_SCREEN_HT)\b", m.group(2)):
             fail.append(f"{rel}:{n}: restates N64 screen units in a clip rect: {line.strip()}")
 ons = src("src/PR/tengine/onscrn.c")
-ob = ons[ons.rindex("static int onbox_stage(Gfx **ppDLP"):]   # the definition (the first is a prototype)
+ob = ons[ons.rindex("static int onbox_stage("):]   # the definition (the first is a prototype)
 ob = ob[:ob.index("\n}\n")]
 if "tgfx_fill_rect_ndc(" not in ob or "tgfx_hud_ndc(" in ob:
     fail.append("onscrn.c onbox_stage does not build its fill rect with tgfx_fill_rect_ndc")
@@ -78,16 +78,14 @@ print(f"guard: 2-D transport routing + no restated rects  {'FAIL' if fail else '
 # ---------- 1-3. the real code on the host ----------
 bands = block("port/src/common/05_frame.inc", "int tgfx_frame_clear_bands(const TGfxFrameClear *c", "\n}\n")
 rgba8 = block("port/src/c3d/02_shader_init.inc", "static uint32_t c3d_fill5551_to_rgba8(uint32_t f)", "\n}\n")
-quad = block("port/src/c3d/11_dynamic_2d.inc", "static int s_2d_w = 320, s_2d_h = 240;", "void tgfx_2d_end(void)", False)
+quad = block("port/src/c3d/11_dynamic_2d.inc", "static void c3d_2d_fill(float x, float y", "/* ============================ render targets", False)
 fillr = block("port/src/common/07_stage_replay.inc", "void tgfx_fill_rect_ndc(float x1", "\n}\n")
 clip = block("port/src/c3d/11_dynamic_2d.inc", "static const int *c3d_dyn_clip(int screen_rect, int vp[4])", "\n}\n")
-_h = src("port/src/c3d/10_stereo_selftest.inc")
+_h = src("port/src/c3d/10_lights_hud.inc")
 _a = _h.index("static float s_ar_ofs, s_ar_scale = 1.0f, s_ar_ratio = 1.0f;")
 hud = _h[_a:_h.index("\n}\n", _h.index("void tgfx_hud_ndc(float px", _a)) + 3]
 cpp = src("port/fast3d/gfx_citro3d.cpp")
-remap = block("port/fast3d/gfx_citro3d.cpp", "static inline int remapLX(int v)", "static inline int remapLH(int v) { return v; }")
-applyvp = block("port/fast3d/gfx_citro3d.cpp", "static void applyViewport(const DrawCmd *cmd, int half) {", "#endif // VOID_DIAG_FULLSCREEN\n}")
-vdiag = re.search(r"#define VOID_DIAG_FULLSCREEN \d+", cpp).group(0)
+applyvp = block("port/fast3d/gfx_citro3d.cpp", "static void applyViewport(const DrawCmd *cmd) {", "\n}\n")
 
 prog = r'''
 #include <stdio.h>
@@ -100,13 +98,11 @@ prog = r'''
 typedef uint32_t u32;
 enum { GPU_SCISSOR_DISABLE = 0, GPU_SCISSOR_NORMAL = 3 };
 typedef struct { int16_t vpX, vpY, vpW, vpH, scX, scY, scW, scH; bool scissorOn; } DrawCmd;
-%VDIAG%
 int g_cfg_widescreen = 1; float g_turok_aspect = 400.0f / 240.0f;
 int g_tgfx_stage_screen;   /* the second screen's staging tag (turok_gfx.h): TOP unless a case sets it */
 static int sAa = 1; static u32 g_vp[4]; static int g_sc_mode; static u32 g_sc[4];
 static void C3D_SetViewport(u32 x, u32 y, u32 w, u32 h) { g_vp[0] = x; g_vp[1] = y; g_vp[2] = w; g_vp[3] = h; }
 static void C3D_SetScissor(int m, u32 l, u32 t, u32 r, u32 b) { g_sc_mode = m; g_sc[0] = l; g_sc[1] = t; g_sc[2] = r; g_sc[3] = b; }
-%REMAP%
 %APPLYVP%
 %BANDS%
 static int s_nat_ready = 1, s_dp_test = 1, s_dp_write = 1, s_cycle_2cyc = 1;
@@ -130,7 +126,7 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, con
     cmd.vpX = (int16_t) vp[0]; cmd.vpY = (int16_t) vp[1]; cmd.vpW = (int16_t) vp[2]; cmd.vpH = (int16_t) vp[3];
     cmd.scissorOn = (sc != NULL);   /* native_queue_impl: a NULL sc is "no scissor" */
     if (sc) { cmd.scX = (int16_t) sc[0]; cmd.scY = (int16_t) sc[1]; cmd.scW = (int16_t) sc[2]; cmd.scH = (int16_t) sc[3]; }
-    applyViewport(&cmd, 0);
+    applyViewport(&cmd);
     qx0[nq] = qx1[nq] = v[0].x; qy0[nq] = qy1[nq] = v[0].y;
     for (k = 1; k < 4; k++) {
         if (v[k].x < qx0[nq]) qx0[nq] = v[k].x; if (v[k].x > qx1[nq]) qx1[nq] = v[k].x;
@@ -231,7 +227,7 @@ int main(void)
     return fail;
 }
 '''
-for k, v in (("%QSR%", routes[0][1] if routes else "0"), ("%VDIAG%", vdiag), ("%REMAP%", remap), ("%APPLYVP%", applyvp), ("%BANDS%", bands), ("%RGBA8%", rgba8),
+for k, v in (("%QSR%", routes[0][1] if routes else "0"), ("%APPLYVP%", applyvp), ("%BANDS%", bands), ("%RGBA8%", rgba8),
              ("%HUD%", hud), ("%FILLR%", fillr), ("%CLIP%", clip), ("%QUAD%", quad)):
     prog = prog.replace(k, v)
 with tempfile.TemporaryDirectory() as d:

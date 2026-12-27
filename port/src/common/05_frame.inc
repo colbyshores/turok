@@ -1,23 +1,11 @@
 /* === 05_frame.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * The frame-clear intent and its bands, the culled-section exit level, the stage hash, the staged-list
- * rewind and tgfx_native_end_frame, the per-mesh isolation probes.
+ * The frame-clear intent and its bands, the stage hash, the staged-list
+ * rewind and tgfx_native_end_frame.
  * Not a header; the include order in the host file is load-bearing. */
-/* ================= S4: frame clear intent + executor contract =================
- * Storage + policy only; the GPU half is per-backend (`tgfx_frame_clear_apply`). Everything is
- * inert while `tgfx_frame_owned()` is 0, i.e. while Fast3D still executes the clear fill rects. */
-/* TUROK_GBI_DL is pinned 0 by every build (tools/build_port.sh, Makefile.3ds);
- * this TU takes no force-include, so it relies on the explicit define. There is
- * no fallback: the =1 interpreter the old default protected no longer exists. */
-
+/* ---- the frame clear ----
+ * Storage and policy; the GPU half is per backend (`tgfx_frame_clear_apply`). */
 static TGfxFrameClear s_fc;
 static int            s_fc_valid = 0;
-
-/* The native path owns the frame clear exactly when the build compiled the interpreter's fill rects
- * out (TUROK_GBI_DL=0), so ownership and the emit are one fact. */
-int tgfx_frame_owned(void)
-{
-    return TUROK_GBI_DL ? 0 : 1;
-}
 
 void tgfx_set_frame_clear(const TGfxFrameClear *c)
 {
@@ -68,97 +56,17 @@ int tgfx_frame_clear_bands(const TGfxFrameClear *c, TGfxClearBand *out, int max)
     return n;
 }
 
-/* Falsifiable without a GPU, a capture or a device ("a probe that cannot fail is not evidence",
- * 30-architecture/patterns/a-probe-that-cannot-fail-is-not-evidence.md): the band list must
- * cover every row exactly once, in top-to-bottom order, with the fog colour on the visible band.
- * TUROK_SELFTEST=frame */
-int tgfx_frameclear_selftest(void)
-{
-    static const struct { int top, bot, depth; int want_n; } cases[] = {
-        {    0, 240, 1, 1 },   /* plain full screen                        */
-        {   48, 192, 0, 3 },   /* cinematic letterbox (camera.c band)      */
-        {    0, 192, 1, 2 },   /* partial (only the bottom bar): fog + black */
-        {    0,   0, 1, 0 },   /* degenerate band -> nothing to fill       */
-        {  240, 240, 1, 0 },   /* inverted/degenerate                      */
-    };
-    int fails = 0, i;
-    const uint32_t fog = 0x6b9f0501u;   /* arbitrary non-zero, non-black fog colour */
-    for (i = 0; i < (int)(sizeof cases / sizeof cases[0]); i++) {
-        TGfxFrameClear c; TGfxClearBand b[4]; int n, j, row = 0;
-        c.fill5551 = fog; c.depth = cases[i].depth;
-        c.lb_top = cases[i].top; c.lb_bottom = cases[i].bot;
-        n = tgfx_frame_clear_bands(&c, b, 4);
-        if (n != cases[i].want_n) {
-            fprintf(stderr, "[frametest] case %d: %d bands, want %d\n", i, n, cases[i].want_n);
-            fails++; continue;
-        }
-        /* coverage: contiguous, ordered, in screen space, fog colour where visible */
-        for (j = 0; j < n; j++) {
-            if (b[j].y0 != row) { fprintf(stderr, "[frametest] case %d band %d: gap at row %d (y0=%d)\n", i, j, row, b[j].y0); fails++; }
-            if (b[j].y1 <= b[j].y0) { fprintf(stderr, "[frametest] case %d band %d: empty\n", i, j); fails++; }
-            if (b[j].x0 != 0 || b[j].x1 != TGFX_SCREEN_WD) { fprintf(stderr, "[frametest] case %d band %d: not full width\n", i, j); fails++; }
-            if (b[j].y1 > TGFX_SCREEN_HT) { fprintf(stderr, "[frametest] case %d band %d: past the screen\n", i, j); fails++; }
-            row = b[j].y1;
-        }
-        /* total coverage must reach the bottom of the screen (the letterbox is black, not a gap) */
-        if (n && row != TGFX_SCREEN_HT) {
-            fprintf(stderr, "[frametest] case %d: covers to %d, want %d\n", i, row, TGFX_SCREEN_HT);
-            fails++;
-        }
-        /* the fog band (the widest one) must carry the fog colour; the rest black */
-        for (j = 0; j < n; j++) {
-            int is_fog = (b[j].y0 == c.lb_top && b[j].y1 == c.lb_bottom);
-            uint32_t want = is_fog ? fog : 0u;
-            if (b[j].fill5551 != want) {
-                fprintf(stderr, "[frametest] case %d band %d: fill %08x want %08x\n", i, j,
-                        (unsigned)b[j].fill5551, (unsigned)want);
-                fails++;
-            }
-        }
-    }
-    fprintf(stderr, "[frametest] %d cases, %d failures: %s\n", (int)(sizeof cases / sizeof cases[0]),
-            fails, fails ? "FAIL" : "PASS");
-    return fails ? 1 : 0;
-}
-
-
 static unsigned s_frame_no;
 
-/* Frame ordinal for the PIXEL-WATCH probe (port/src/tgfx_gl.c pixwatch_draw). This is the
- * only place in the HAL that is guaranteed to run exactly once per replayed frame, so it is
- * where the frame number comes from: s_frame_no counts replays-completed frames and
- * is monotonic from 0. A probe that wants "the draw that painted pixel p of frame N" has to be
- * able to name the frame; without it every readback in the run would have to be logged. */
-unsigned tgfx_native_frame_no(void) { return s_frame_no; }
+/* Replayed frames so far: tgfx_native_end_frame, which runs once per frame, counts them. */
+uint32_t tgfx_native_frame_no(void) { return s_frame_no; }
 
 /* Residency class request for the next tgfx_tex_create (turok_gfx.h). */
 int g_tgfx_tex_evictable;
 
-/* The culled-section exit (tgfx_native_stage_culled): 0 = off, a culled section stages a record;
- * 1 = it stages none; 2 = nor does it compute the light coefficients (see NAT_OWED). */
-#ifndef TUROK_CULLEXIT
-#define TUROK_CULLEXIT 2
-#endif
+/* 1 while somebody reads the culled sections back as records: a WORLD-RETAIN capture (geometry.c). */
 static int s_keep_culled;
 void tgfx_native_keep_culled(int on) { s_keep_culled = on; }
-
-#if defined(PLATFORM_3DS)
-static inline int turok_cullexit_level(void) { return TUROK_CULLEXIT; }
-#else
-/* Off under the instruments that address the staged stream by record (the isolation probes) or read
- * the culled records: the hoisted-cull verifier and the banner dump. */
-static int s_cullexit = -1;
-static int turok_cullexit_level(void)
-{
-    if (s_cullexit < 0) {
-        s_cullexit = TUROK_CULLEXIT;
-        if (tgfx_native_debug_isolation_active() || turokEnv(TENV_P1VERIFY)
-            || turokEnv(TENV_BANNER_DUMP))   /* banner/: the dump lists culled sections too */
-            s_cullexit = 0;
-    }
-    return s_cullexit;
-}
-#endif
 
 #if !defined(PLATFORM_3DS)
 /* TUROK_STAGEHASH: 64-bit FNV-1a over everything the backends consume from the game for one frame.
@@ -278,7 +186,7 @@ int tgfx_native_staged_get(uint32_t idx1, TGfxMesh *m, TGfxMaterial *mat)
  * inside end_frame. Rewinding at start-of-frame would drop slots the second eye (or the GPU
  * work behind a SYNCDRAW fence) still references. Callers invoke this from turokGfxEndFrame
  * immediately after gfx_end_frame(). */
-static void turok_fx_end_frame(void);   /* common/08_fx.inc */
+void turok_fx_end_frame(void);   /* effects/fx.c */
 void tgfx_native_end_frame(void)
 {
     s_nat_pub_valid = 0;   /* the replay overwrote the backend's published lights */
@@ -286,22 +194,13 @@ void tgfx_native_end_frame(void)
     {   /* at most one line per 64 frames while stages are being refused; silent otherwise */
         static uint32_t said, said_frame;
         if (s_stage_refused != said && (said == 0 || s_frame_no - said_frame >= 64)) {
-#if defined(PLATFORM_3DS)
-            extern void plat3dsBootLog(const char *);
-#endif
-            char b[128];
             said = s_stage_refused; said_frame = s_frame_no;
-            snprintf(b, sizeof b, "[tgfx] frame %u: %u stages refused so far (draws cap %d, light cap %d)",
+            turokLog("[tgfx] frame %u: %u stages refused so far (draws cap %d, light cap %d)",
                      s_frame_no, (unsigned) said, s_native_cap, s_lightcap);
-#if defined(PLATFORM_3DS)
-            plat3dsBootLog(b);
-#else
-            fprintf(stderr, "%s\n", b);
-#endif
         }
     }
 #if !defined(PLATFORM_3DS)
-    {   /* TUROK_STAGEHASH: one line per replayed frame (docs/PERF_O3DS_60FPS_PLAN.md item 36). */
+    {   /* TUROK_STAGEHASH: one line per replayed frame (tools/stagehash_ab.sh). */
         static int s_sh = -1;
         if (s_sh < 0) s_sh = turokEnv(TENV_STAGEHASH) ? 1 : 0;
         if (s_sh)
@@ -311,7 +210,6 @@ void tgfx_native_end_frame(void)
     {   /* TUROK_DRAWSTATS: the load of the frame just replayed: staged draws, dynamic draws and their
          * vertices, and the vertices the mesh draws submit (meshverts: the 3DS harness ring's nverts less the
          * dynamic ones). */
-        extern int tgfx_mesh_draw_verts(TGfxMesh m);
         static int s_ds = -1;
         if (s_ds < 0) s_ds = turokEnv(TENV_DRAWSTATS) ? 1 : 0;
         if (s_ds && s_native_count) {
@@ -330,6 +228,7 @@ void tgfx_native_end_frame(void)
     s_frame_no++;
     s_native_count = 0;
     s_stage_gun = s_replay_gun = 0;
+    s_scene_copy_op = 0;
     s_replay_watermark = 0;     /* DL=0 finale: the next frame's tasks replay from draw 1 */
     /* the second screen: staging and the backend's queue both start the next frame on the top screen */
     g_tgfx_stage_screen = TGFX_SCREEN_TOP;
@@ -353,38 +252,3 @@ void tgfx_native_end_frame(void)
     tgfx_owner_flush();
 }
 
-/* Per-draw parity isolation (TUROK_NATIVE_ONLYMESH="185,195"): stage native draws ONLY for the
- * listed mesh handles and let every other section fall through to its `gSPDisplayList`, so the
- * interpreter renders the whole frame except the probed meshes. Diffing that frame against the
- * pure-interpreter frame isolates ONE mesh's native-vs-GBI rendering with everything else held
- * identical (PD `44_kill_the_gbi_log.md` per-subject instrumenting; gdx-3ds `gdx3ds_verify.h`).
- * Empty/unset = every section is native-capable (the normal S2 behaviour). */
-#if defined(PLATFORM_3DS)
-int tgfx_native_mesh_selected(TGfxMesh m) { (void) m; return 1; }   /* no environment: no filter */
-#else
-int tgfx_native_onlymesh_active(void);
-int tgfx_native_mesh_selected(TGfxMesh m)
-{
-    static char s_list[1024]; static int s_on = -1;
-    char buf[1024], *p;
-    if (s_on < 0) {
-        const char *v = turokEnv(TENV_NATIVE_ONLYMESH);
-        s_on = 0;
-        if (v && *v) { snprintf(s_list, sizeof s_list, "%s", v); s_on = 1; }
-    }
-    if (!s_on) return 1;
-    snprintf(buf, sizeof buf, "%s", s_list);
-    for (p = strtok(buf, ","); p; p = strtok(NULL, ","))
-        if (atoi(p) == (int) m) return 1;
-    return 0;
-}
-
-/* Is the ONLYMESH filter armed? Its `s_on` is a function-local static; the culled-exit gate needs to
- * know without re-reading the environment (see tgfx_native_debug_isolation_active). */
-int tgfx_native_onlymesh_active(void)
-{
-    static int cached = -1;
-    if (cached < 0) { const char *v = turokEnv(TENV_NATIVE_ONLYMESH); cached = (v && *v) ? 1 : 0; }
-    return cached;
-}
-#endif

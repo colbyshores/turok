@@ -3,7 +3,7 @@
  * Compiles the REAL reader / selection code (the .inc is #included below) twice by tools/test_hdtex_pool.sh:
  *   - PC mode: pthread reader, RGBA8 decode on the reader, top level 512;
  *   - fake-3DS mode (-DPLATFORM_3DS, the libctru calls below emulated with pthreads): chain as stored, top level 256
- *     (APT_CheckNew3DS answers Old 3DS), the pools from linearAlloc.
+ *     (plat3dsIsNew answers Old 3DS), the pools from linearAlloc.
  * It writes two synthetic packs (hd_textures.pak: ETC1/ETC1A4 chains up to 512; n64_textures.pak: the five native
  * formats), opens them, registers a fake cart index, then, with a COUNTING ALLOCATOR interposed on the whole process
  * (malloc/calloc/realloc/free of every thread, libc's own included), drives N frames of draws that never keep an
@@ -14,6 +14,7 @@
  * Usage: test_hdtex_pool <dir> [wrongcart]. Prints PASS/FAIL lines; exit 1 on failure. */
 #define _GNU_SOURCE
 #include <stdint.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,7 +52,7 @@ static void LightSemaphore_Init(LightSemaphore *s, int16_t c, int16_t m) { (void
 static void LightSemaphore_Acquire(LightSemaphore *s, int n) { while (n--) while (sem_wait(s) != 0) {} }
 static void LightSemaphore_Release(LightSemaphore *s, int n) { while (n--) sem_post(s); }
 static int  svcGetThreadPriority(s32 *p, int h) { (void) h; *p = 0x30; return 0; }
-static int  APT_CheckNew3DS(bool *n3ds) { *n3ds = false; return 0; }
+int plat3dsIsNew(void) { return 0; }
 typedef struct { void (*fn)(void *); void *arg; } FakeEntry;
 static pthread_t s_fake_thread; static FakeEntry s_fake_entry;
 static void *fake_tramp(void *a) { FakeEntry *e = (FakeEntry *) a; e->fn(e->arg); return NULL; }
@@ -65,9 +66,9 @@ static void threadJoin(Thread t, u64 ns) { (void) ns; pthread_join(*t, NULL); }
 static void threadFree(Thread t) { (void) t; }
 static void *linearAlloc(size_t n) { atomic_fetch_add(&g_nlinalloc, 1); return __libc_malloc(n); }
 static void  linearFree(void *p) { atomic_fetch_add(&g_nlinfree, 1); __libc_free(p); }
-void plat3dsBootLog(const char *msg) { fprintf(stderr, "%s\n", msg); }
+void turokLog(const char *fmt, ...) { va_list a; va_start(a, fmt); vfprintf(stderr, fmt, a); va_end(a); fputc('\n', stderr); }
 #else
-void plat3dsBootLog(const char *msg) { (void) msg; }
+void turokLog(const char *fmt, ...) { (void) fmt; }
 #endif
 
 /* ---- the engine and backend seams the .inc calls ----------------------------------------------------------- */
@@ -98,6 +99,7 @@ TGfxTex tgfx_tex_create_hd(const TGfxHdImage *im, uint64_t hash)
     return (TGfxTex) 1;
 }
 
+#include "../port/src/crc32.c"
 #include "../port/src/common/08_hdtex.inc"
 
 /* ---- synthetic packs ---------------------------------------------------------------------------------------- */
@@ -150,11 +152,11 @@ static uint8_t *write_pack(const char *name, const char *magic, const Spec *sp, 
         wr16(e, (uint32_t) sp[i].set); e[2] = (uint8_t) sp[i].bmp; e[3] = (uint8_t) sp[i].pal;
         wr16(e + 4, (uint32_t) sp[i].w); wr16(e + 6, (uint32_t) sp[i].h); e[8] = (uint8_t) sp[i].fmt;
         e[9] = (uint8_t) sp[i].levels; e[10] = (uint8_t) (3 + wl); e[11] = (uint8_t) (3 + hl);
-        wr32(e + 12, off); wr32(e + 16, size); wr32(e + 20, hd_crc32(f + off, size));
-        wr32(e + 24, tail ? hd_crc32(f + off + tail - 1, size - (tail - 1)) : 0u);
+        wr32(e + 12, off); wr32(e + 16, size); wr32(e + 20, turokCrc32(f + off, size));
+        wr32(e + 24, tail ? turokCrc32(f + off + tail - 1, size - (tail - 1)) : 0u);
         off += size;
     }
-    wr32(f + 28, hd_crc32(f + HD_HDR_BYTES, (uint32_t) n * HD_ENT_BYTES));
+    wr32(f + 28, turokCrc32(f + HD_HDR_BYTES, (uint32_t) n * HD_ENT_BYTES));
     snprintf(path, sizeof path, "%s/%s", s_dir, name);
     fp = fopen(path, "wb");
     if (!fp || fwrite(f, 1, total, fp) != total) { perror(path); exit(2); }
@@ -224,11 +226,10 @@ int main(int argc, char **argv)
     char line[256];
     if (argc < 2) { fprintf(stderr, "usage: %s <dir> [wrongcart]\n", argv[0]); return 2; }
     snprintf(s_dir, sizeof s_dir, "%s", argv[1]);
-    hd_crc_init();
     /* the fake cart's texture-set index: NSETS sets, 64 bytes apart (big-endian offsets, as the cart stores them) */
     index[0] = 0; index[1] = 0; index[2] = 0; index[3] = NSETS;
     for (s = 0; s <= NSETS; s++) { index[4 + 4 * s + 2] = (uint8_t) ((s * 64) >> 8); index[4 + 4 * s + 3] = (uint8_t) (s * 64); }
-    cart = hd_crc32(index, sizeof index);
+    cart = turokCrc32(index, sizeof index);
     for (i = 0; i < NBAKED; i++) {
         static const int dims[4][2] = { { 8, 8 }, { 16, 16 }, { 32, 32 }, { 64, 32 } };
         const int d = (int) (lcg(&seed) % 4u);

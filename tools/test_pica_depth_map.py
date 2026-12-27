@@ -87,7 +87,7 @@ for path, text in (("05_combiner_plan.inc", plan), ("06_material_apply.inc", app
         fail.append(f"{path} compares with GPU_LESS/GPU_LEQUAL, the unreversed convention")
 
 (near,) = re.search(r"float g_cfg_nearclip\s*= ([0-9.f]+);", config).groups()
-(ddmax,) = re.search(r"return cfg_is_new3ds\(\) \? ([0-9.f]+) : [0-9.f]+;", config).groups()
+(ddmax,) = re.search(r"return plat3dsIsNew\(\) \? ([0-9.f]+) : [0-9.f]+;", config).groups()
 near, ddmax = num(near), num(ddmax)
 print(f"map: stored = z/w * {SCALE:g} + {OFF:g} (decal +{DECAL:g}), compare {T_NEAR} / {T_NEAR_EQ}, clear {CLEAR:#x}; "
       f"viewmodel z/w * {VMS:g} + {VMO:g}; near {near:g}, draw distance up to {ddmax:g}x; {len(sites)} sites named")

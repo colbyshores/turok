@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sun lighting strength (fx_sunlight, turok_fx.h seam 5): the REAL port/src/common/09_sunlight.inc compiled on the host,
+"""Sun lighting strength (fx_sunlight, turok_fx.h seam 5): the REAL port/src/effects/fx_sunlight.c compiled on the host,
 the game hooks that call it (source scan), and the level census its sun rule rests on (the retail ROM).
 
 Classes guarded:
@@ -19,7 +19,7 @@ import os, re, struct, subprocess, sys, tempfile
 from pathlib import Path
 
 repo = Path(__file__).resolve().parent.parent
-src = repo / "port/src/common/09_sunlight.inc"
+src = repo / "port/src/effects/fx_sunlight.c"
 fail = 0
 
 
@@ -44,7 +44,7 @@ if m:
 cr = re.search(r"void CScene__CollisionReceived\(CScene \*pThis, CCacheEntry \*\*ppceTarget\)\n\{(.*?)\n\}", scene, re.S)
 ok(cr is not None and "CScene__SunlightCensus(pThis);" in cr.group(1), "the census runs when the collision arrives")
 li = re.search(r"void CScene__LevelInfoReceived\(.*?\n\}", scene, re.S)
-ok(li is not None and li.group(0).find("turok_sunlight_level(") < li.group(0).find("CScene__SetupRealTimeLight(pThis)"),
+ok(li is not None and li.group(0).find("turok_fx_level(") < li.group(0).find("CScene__SetupRealTimeLight(pThis)"),
    "the level latch runs before the real-time light is set up")
 rt = re.search(r"void CScene__SetupRealTimeLight\(CScene \*pThis\)\n\{(.*?)\n\}", scene, re.S)
 ok(rt is not None and "turok_sunlight_actor(thelight.a.l.col, thelight.a.l.colc, thelight.l[0].l.col, "
@@ -57,17 +57,17 @@ i_mesh = geom.find("pSunVerts ? (Vtx*) pSunVerts : newVertices")
 i_reset = geom.find("pSunVerts = NULL;")
 ok(0 < i_reset < i_prelit < i_hook < i_loop < i_mesh,
    "geometry.c: reset, PRELIT test, render copy, the game's own bake, then the mesh")
-ok("if (nParts < 3)\n\t\t\t\t\t\t\tpSunVerts = turok_sunlight_section" in geom,
-   "morph nodes (nParts >= 3) keep the game's colours")
+ok("if (nParts < MORPH_MIN_PARTS)\n\t\t\t\t\t\t\tpSunVerts = turok_sunlight_section" in geom,
+   "morph nodes (nParts >= MORPH_MIN_PARTS) keep the game's colours")
 calls = []
 for f in sorted((repo / "src/PR/tengine").glob("*.c")) + sorted((repo / "port/src").rglob("*.[ci]*")):
-    if f.name == "09_sunlight.inc":
+    if f.name == "fx_sunlight.c":
         continue
     for ln in f.read_text(errors="replace").split("\n"):
         mm = re.search(r"\bturok_sunlight_(\w+)\(", ln)
         if mm and not ln.lstrip().startswith(("/*", "*", "//")) and "void turok_sunlight" not in ln:
             calls.append((f.name, mm.group(1)))
-allowed = {("scene.c", "regions"), ("scene.c", "level"), ("scene.c", "actor"), ("geometry.c", "section"),
+allowed = {("scene.c", "regions"), ("fx.c", "level"), ("scene.c", "actor"), ("geometry.c", "section"),
            ("sun.c", "level_sunlit")}   # the last only reads the census (the light shafts' gate)
 ok(set(calls) == allowed, "the seam is called only from the three load-time hooks: %s" % sorted(set(calls)))
 
@@ -79,9 +79,8 @@ prog = r'''
 #include <stdlib.h>
 #include "turok_dev.h"
 int g_cfg_fx_sunlight, g_cfg_debug;
-void turok_fx_grass_level(int level) { (void) level; }   /* the ground detail's per-level hook (09_fxgrass.inc) */
-static void turok_fx_water_level(int l) { (void) l; }
-static void turok_fx_light_level(void) {}   /* the water reflection's level hook (09_fxwater.inc) */
+void turokLog(const char *fmt, ...) { (void) fmt; }
+#include "turok_fx.h"
 #include "%SRC%"
 static int fail;
 static void ok(int c, const char *w) { printf("%-78s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
@@ -105,20 +104,20 @@ int main(void) {
   mkvtx();
   /* off == absent */
   g_cfg_fx_sunlight = 0; turok_sunlight_regions(5470, 5770); turok_sunlight_level(8, A, D, DIR);
-  ok(!turok_sunlight_active() && turok_sunlight_section(vtx, 40, d) == NULL, "step 0: no render copy");
+  ok(!s_sunlight.active && turok_sunlight_section(vtx, 40, d) == NULL, "step 0: no render copy");
   memcpy(a, A, 3); memcpy(ac, A, 3); memcpy(dl, D, 3); memcpy(dc, D, 3); turok_sunlight_actor(a, ac, dl, dc);
   ok(!memcmp(a, A, 3) && !memcmp(ac, A, 3) && !memcmp(dl, D, 3) && !memcmp(dc, D, 3), "step 0: actor light untouched");
   g_cfg_fx_sunlight = 3; turok_sunlight_regions(0, 2835); turok_sunlight_level(13, A, D, DIR);
-  ok(!turok_sunlight_active() && turok_sunlight_section(vtx, 40, d) == NULL, "step 3, an interior (0 sun regions): off");
+  ok(!s_sunlight.active && turok_sunlight_section(vtx, 40, d) == NULL, "step 3, an interior (0 sun regions): off");
   turok_sunlight_level(12, A, D, DIR);
-  ok(!turok_sunlight_active(), "step 3, no fresh region census for the load: off");
+  ok(!s_sunlight.active, "step 3, no fresh region census for the load: off");
   ok(turok_sunlight_is_sunlit(1183, 6114) && !turok_sunlight_is_sunlit(14, 2238) && !turok_sunlight_is_sunlit(0, 0),
      "sun rule: 19 percent sunlit, 0.6 percent and an empty level not");
   /* each step on a sunlit level */
   for (s = 1; s <= 3; s++) {
     const uint8_t *cp; int pivot;
     g_cfg_fx_sunlight = s; turok_sunlight_regions(5470, 5770); turok_sunlight_level(100 + s, A, D, DIR);
-    ok(turok_sunlight_active(), "sunlit level: active");
+    ok(s_sunlight.active, "sunlit level: active");
     cp = (const uint8_t *) turok_sunlight_section(vtx, 40, d);
     ok(cp != NULL && !memcmp(vtx, orig, sizeof vtx), "the cached vertices are not written");
     good = cp != NULL;
@@ -165,9 +164,9 @@ int main(void) {
   /* latching */
   g_cfg_fx_sunlight = 2; turok_sunlight_regions(5470, 5770); turok_sunlight_level(500, A, D, DIR);
   g_cfg_fx_sunlight = 0; turok_sunlight_regions(5470, 5770); turok_sunlight_level(500, A, D, DIR);
-  ok(turok_sunlight_active(), "same level reloaded: the latched curve stays");
+  ok(s_sunlight.active, "same level reloaded: the latched curve stays");
   turok_sunlight_regions(5470, 5770); turok_sunlight_level(501, A, D, DIR);
-  ok(!turok_sunlight_active(), "a different level takes the new step");
+  ok(!s_sunlight.active, "a different level takes the new step");
   printf("\ntest_sunlight(c): %s\n", fail ? "FAIL" : "PASS");
   return fail;
 }
@@ -194,7 +193,7 @@ if not rom.is_file():
     print("sun rule census: no ROM at %s (set TUROK_ROM); skipped" % rom)
 else:
     sys.path.insert(0, str(repo / "tools"))
-    import section_census as sc
+    import cartblob as sc
     blob = rom.read_bytes()[sc.ROM_CART_OFFSET:sc.ROM_CART_OFFSET + sc.ROM_CART_SIZE]
     _, ro = sc.iset_header(blob)
     lb = ro[6]                                   # CART_ROOT_isLevels

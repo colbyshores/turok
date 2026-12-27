@@ -21,8 +21,8 @@
 # Loads the compiler merges into another line's code (CSE) are attributed to that line, not the site, so
 # a second pass scans the WHOLE body of every section that holds a call site: each multi-word / dual /
 # VFP / NEON access outside the call-site lines whose base is not provably sp-, pc- or global-derived
-# (straight-line tracking, reset at every branch target) is listed. Those accesses were triaged by hand
-# (docs/merge-evidence/perf-o3ds-60fps.md, "check_unaligned_stores full-body triage"); TRIAGED records,
+# (straight-line tracking, reset at every branch target) is listed. Those accesses were triaged by hand;
+# TRIAGED records,
 # per section, how many there are and a fingerprint of their (load/store, file, source text). Any change
 # fails the gate until the new list is triaged and TRIAGED updated (LIST=1 prints every access).
 # Triage of the current list (devkitARM GCC 15.2.0 -O2), none derived from a byte-parsed source:
@@ -35,8 +35,8 @@
 #     clip[cNextEdge] through a pointer set to sp+96 and stepped by 4, so 4-aligned), qRotY;
 #   C m_pEA->m_CollisionHeight (romstruc.c CalculateOrientationMatrix): the CEnemyAttributes array of a cart
 #     unindexed set, not one of the byte-parsed buffers above; the AI reads it with vldr everywhere.
-#   MapBtmRegion (the bottom-screen map's mesh build): the 10 are its local corner array c[3] (sp+12, stepped by
-#     12: the copy into it and the vldr of c[e], a and b), class B.
+#   MapBtmRegion (the bottom-screen map's mesh build): 10 are its local corner array c[3] (stepped by 12:
+#     the copy into it and the vldr of c[e], a and b), class B; one is the global s_mbYRef.
 # In every function the copied value is then read from its aligned local (_vc, _alignedCorner, _bnd,
 # _c0-_c2, vPoint, vCorner, _vca/_vcb, CLine__Construct's turok_rd_f32 locals), never from the source.
 # Exit 0 = safe, 1 = unsafe instruction (or site list / triage out of date), 2 = tooling missing.
@@ -61,7 +61,6 @@ src/PR/tengine/romstruc.c CGameRegion__GetGroundNormal
 src/PR/tengine/romstruc.c CGameRegion__GetGroundNormal
 src/PR/tengine/romstruc.c CGameRegion__GetGroundNormal
 src/PR/tengine/romstruc.c CGameRegion__GetGroundHeight
-src/PR/tengine/romstruc.c CGameRegion__GetGroundIntersection
 src/PR/tengine/romstruc.c CGameObjectInstance__CalculateOrientationMatrix
 src/PR/tengine/scene.c CScene__WarpPointsReceived
 src/PR/tengine/unicol.c CCollide__IntersectCylinder
@@ -74,12 +73,11 @@ src/PR/tengine/wradcol.c CWallRadiusCollision2__Recurse
 TRIAGED="
 CGeometry__Morph 0 da39a3ee5e
 CGeometry__MorphInc 0 da39a3ee5e
-DoDrawMap.part.0.isra.0 15 a0060ef076
-DoRevealMap 1 9e329ac751
-MapBtmRegion 10 f06fbbb12f
+DoDrawMap.part.0 13 a0d8a8dbb1
+DoRevealMap 2 9d88902275
+MapBtmRegion.isra.0 11 989cb15f6c
 CGameObjectInstance__CalculateOrientationMatrix 33 da0dbfe58f
 CGameRegion__GetGroundHeight 0 da39a3ee5e
-CGameRegion__GetGroundIntersection 2 aba2afa5c7
 CGameRegion__GetGroundNormal 2 31eca78eec
 CScene__WarpPointsReceived 2 06add41da5
 CCollide__IntersectCylinder 11 d8cc1fa917

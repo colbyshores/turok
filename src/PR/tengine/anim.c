@@ -9,6 +9,10 @@
 #include "tengine.h"
 #include "adpcm2.h"
 
+/* room for the four components of a node's rotations while they are put together; an animation too long for it
+ * takes the room from its own block */
+static u64	scratch_area[0x1000/sizeof(u64)];
+
 // CGameAnimateState implementation
 /////////////////////////////////////////////////////////////////////////////
 
@@ -22,9 +26,7 @@ void CGameAnimateState__Construct(CGameAnimateState *pThis)
 	pThis->m_nFrames 					 			= 0;
 	pThis->m_pceAnim 					 			= NULL;
 	pThis->m_CycleCompleted						= FALSE;
-#ifdef PLATFORM_PORT
 	pThis->m_fStep									= 0.0f;
-#endif
 }
 
 int CGameAnimateState__GetTransitionAnim(CGameAnimateState *pThis)
@@ -157,9 +159,7 @@ void CGameAnimateState__Advance(CGameAnimateState *pThis)
 
 	// increment frame counter
 	pThis->m_cFrame += frame_increment;
-#ifdef PLATFORM_PORT
-	pThis->m_fStep = frame_increment;		/* #07: the increment THIS state really advanced by (AI slow mode, freeze, 0 on a skipped tick) */
-#endif
+	pThis->m_fStep = frame_increment;		/* what this state really advanced by: AI in slow motion, frozen, or 0 on a skipped tick */
 
 	if (pThis->m_cFrame >= pThis->m_nFrames)
 	{
@@ -182,9 +182,7 @@ void CGameAnimateState__Advance(CGameAnimateState *pThis)
 			pThis->m_cFrame = ORDERBYTES(pTransition->m_nExitToFrame);
 
 		pThis->m_CycleCompleted = TRUE;
-#ifdef PLATFORM_PORT
-		pThis->m_fStep = 0.0f;				/* #07: wrapped to the exit-to frame: the previous pose is the clip END, never cur - step, so do not blend backwards across the loop */
-#endif
+		pThis->m_fStep = 0.0f;				/* wrapped: the pose before this one is the end of the clip, so there is nothing to blend from */
 
 		CIndexedSet__Destruct(&isAnim);
 		CIndexedSet__Destruct(&isTransitionTable);
@@ -283,15 +281,10 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 	nRotationSets = CUnindexedSet__GetBlockCount(&usRotationSets);
 	allocSize += FixAlignment(US_TOTAL_SIZE(US_TOTAL_SIZE(sizeof(CRotFrame), nFrames), nRotationSets), IS_ALIGNMENT);
 
-#ifdef PLATFORM_PORT
-	{ extern int fprintf(void*,const char*,...); extern void *stderr;
-	  if (nFrames < 0 || nFrames > 4096 || nTranslationSets < 0 || nTranslationSets > 4096
-	      || nRotationSets < 0 || nRotationSets > 4096) {
-	    fprintf(stderr, "[BT] DecompAnim ABORT — implausible block counts (would OOB)\n");
-	    return;
-	  } }
-#endif
-
+	/* damaged counts would overflow the allocation size below and write past the block */
+	if (nFrames < 0 || nFrames > 4096 || nTranslationSets < 0 || nTranslationSets > 4096
+		 || nRotationSets < 0 || nRotationSets > 4096)
+		return;
 
 	// transition table
 	pbTransitionTable = CIndexedSet__GetBlockAndSize(&isAnim, CART_ANIM_isTransitionTable, &transitionTableSize);
@@ -302,8 +295,8 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 
 	// allocate scratch area in animation block if global scratch area is too small
 	scratchAreaSize = nFrames*4*sizeof(short);
-	if (scratchAreaSize <= scratch_area_size)
-		pScratchArea = scratch_area;
+	if (scratchAreaSize <= (int) sizeof(scratch_area))
+		pScratchArea = (BYTE*) scratch_area;
 	else
 		allocSize += scratchAreaSize;
 
@@ -311,7 +304,7 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 	pBytes = CCacheEntry__AllocDataForReplacement(pThis->m_asCurrent.m_pceAnim, allocSize);
 	if (pBytes)
 	{
-		if (scratchAreaSize > scratch_area_size)
+		if (scratchAreaSize > (int) sizeof(scratch_area))
 			pScratchArea = pBytes + allocSize - scratchAreaSize;
 		
 		// isNewAnim
@@ -326,11 +319,9 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 		// usNewYRots
 		pbNewYRots = pBytes + offset;
 		memcpy(pbNewYRots, pbYRots, yRotsSize);
-#ifdef PLATFORM_PORT
 		{ CUnindexedSet _us; int _n,_i; WORD *_d; CUnindexedSet__ConstructFromRawData(&_us,pbNewYRots,FALSE);
 		  _n=CUnindexedSet__GetBlockCount(&_us); _d=(WORD*)CUnindexedSet__GetBasePtr(&_us);
 		  for(_i=0;_i<_n;_i++) _d[_i]=ORDERBYTES(_d[_i]); }	/* PORT: big-endian Y-rotation WORDs */
-#endif
 
 		offset += yRotsSize;
 		CIndexedSet__SetBlockCount(&isNewAnim, 1);
@@ -339,11 +330,9 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 		// usNewNodeAnimIndices
 		pbNewNodeAnimIndices = pBytes + offset;
 		memcpy(pbNewNodeAnimIndices, pbNodeAnimIndices, nodeAnimIndicesSize);
-#ifdef PLATFORM_PORT
 		{ CUnindexedSet _us; int _n,_i; CROMNodeIndex *_d; CUnindexedSet__ConstructFromRawData(&_us,pbNewNodeAnimIndices,FALSE);
 		  _n=CUnindexedSet__GetBlockCount(&_us); _d=(CROMNodeIndex*)CUnindexedSet__GetBasePtr(&_us);
 		  for(_i=0;_i<_n;_i++){ _d[_i].m_nTranslationSet=ORDERBYTES(_d[_i].m_nTranslationSet); _d[_i].m_nRotationSet=ORDERBYTES(_d[_i].m_nRotationSet); } }
-#endif
 
 		offset += nodeAnimIndicesSize;
 		CIndexedSet__SetBlockCount(&isNewAnim, 2);
@@ -352,12 +341,10 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 		// usNewInitialOrients
 		pbNewInitialOrients = pBytes + offset;
 		memcpy(pbNewInitialOrients, pbInitialOrients, initialOrientsSize);
-#ifdef PLATFORM_PORT
 		{ CUnindexedSet _us; int _n,_i; CROMInitialOrientation *_d; CUnindexedSet__ConstructFromRawData(&_us,pbNewInitialOrients,FALSE);
 		  _n=CUnindexedSet__GetBlockCount(&_us); _d=(CROMInitialOrientation*)CUnindexedSet__GetBasePtr(&_us);
 		  for(_i=0;_i<_n;_i++){ _d[_i].m_vPos.x=ORDERBYTES(_d[_i].m_vPos.x); _d[_i].m_vPos.y=ORDERBYTES(_d[_i].m_vPos.y); _d[_i].m_vPos.z=ORDERBYTES(_d[_i].m_vPos.z);
 		    _d[_i].m_RotX=ORDERBYTES(_d[_i].m_RotX); _d[_i].m_RotY=ORDERBYTES(_d[_i].m_RotY); _d[_i].m_RotZ=ORDERBYTES(_d[_i].m_RotZ); _d[_i].m_RotT=ORDERBYTES(_d[_i].m_RotT); } }
-#endif
 
 		offset += initialOrientsSize;
 		CIndexedSet__SetBlockCount(&isNewAnim, 3);
@@ -386,7 +373,6 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 			posFrames = (CPosFrame*) CUnindexedSet__GetBasePtr(&usTranslationSet);
 
 			pTransOffset = (CTranslationOffset*) pbTranslationSet;
-#ifdef PLATFORM_PORT
 			/* PORT: swap the CTranslationOffset header BEFORE the m_Compressed test (one-time, source blob).
 			 * A big-endian nonzero m_Compressed mis-routes compressed vs uncompressed. */
 			pTransOffset->m_Compressed = ORDERBYTES(pTransOffset->m_Compressed);
@@ -394,23 +380,18 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 			pTransOffset->m_vOffset.x  = ORDERBYTES(pTransOffset->m_vOffset.x);
 			pTransOffset->m_vOffset.y  = ORDERBYTES(pTransOffset->m_vOffset.y);
 			pTransOffset->m_vOffset.z  = ORDERBYTES(pTransOffset->m_vOffset.z);
-#endif
 			if (pTransOffset->m_Compressed)
 			{
 				rawBuffers[0] = (short*) (pScratchArea + 0*sizeof(short)*nFrames);
 				rawBuffers[1] = (short*) (pScratchArea + 1*sizeof(short)*nFrames);
 				rawBuffers[2] = (short*) (pScratchArea + 2*sizeof(short)*nFrames);
 
-#ifdef PLATFORM_PORT
-				{ extern int turok_adpcm_cap; turok_adpcm_cap = nFrames; }  /* bound decoder writes to the scratch */
-#endif
-				adpcmDecode(rawBuffers, ((BYTE*) pbTranslationSet) + sizeof(CTranslationOffset), 3);
+				adpcmDecode(rawBuffers, ((BYTE*) pbTranslationSet) + sizeof(CTranslationOffset), 3, nFrames);
 
 				for (cFrame=0; cFrame<nFrames; cFrame++)
 				{
 					pPosFrame = &posFrames[cFrame];
 
-#ifdef PLATFORM_PORT
 					/* PORT/ARM: pTransOffset is a byte-parsed asset buffer (unaligned); read its
 					 * float fields via integer ldr (turok_rd_f32) so ARM11 doesn't fault on vldr. */
 					{
@@ -419,20 +400,13 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 						pPosFrame->m_vPos.y = INT162FLOAT(rawBuffers[1][cFrame], _scale) + turok_rd_f32(&pTransOffset->m_vOffset.y);
 						pPosFrame->m_vPos.z = INT162FLOAT(rawBuffers[2][cFrame], _scale) + turok_rd_f32(&pTransOffset->m_vOffset.z);
 					}
-#else
-					pPosFrame->m_vPos.x = INT162FLOAT(rawBuffers[0][cFrame], pTransOffset->m_Scale) + pTransOffset->m_vOffset.x;
-					pPosFrame->m_vPos.y = INT162FLOAT(rawBuffers[1][cFrame], pTransOffset->m_Scale) + pTransOffset->m_vOffset.y;
-					pPosFrame->m_vPos.z = INT162FLOAT(rawBuffers[2][cFrame], pTransOffset->m_Scale) + pTransOffset->m_vOffset.z;
-#endif
 				}
 			}
 			else
 			{
 				memcpy(posFrames, ((BYTE*) pbTranslationSet) + sizeof(CTranslationOffset), nFrames*sizeof(CPosFrame));
-#ifdef PLATFORM_PORT
 				{ int _i; for(_i=0;_i<nFrames;_i++){ posFrames[_i].m_vPos.x=ORDERBYTES(posFrames[_i].m_vPos.x);
 				  posFrames[_i].m_vPos.y=ORDERBYTES(posFrames[_i].m_vPos.y); posFrames[_i].m_vPos.z=ORDERBYTES(posFrames[_i].m_vPos.z); } }	/* PORT: big-endian CPosFrame (uncompressed) */
-#endif
 			}
 
 			translationSetsOffset += newTranslationSetSize;
@@ -464,10 +438,7 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 			rawBuffers[2] = (short*) (pScratchArea + 2*sizeof(short)*nFrames);
 			rawBuffers[3] = (short*) (pScratchArea + 3*sizeof(short)*nFrames);
 
-#ifdef PLATFORM_PORT
-			{ extern int turok_adpcm_cap; turok_adpcm_cap = nFrames; }  /* bound decoder writes to the scratch */
-#endif
-			adpcmDecode(rawBuffers, (BYTE*) pbRotationSet, 4);
+			adpcmDecode(rawBuffers, (BYTE*) pbRotationSet, 4, nFrames);
 
 			CUnindexedSet__ConstructWithAllocatedBlock(&usRotationSet, pbNewRotationSet,
 																	 sizeof(CRotFrame), nFrames,
@@ -508,7 +479,6 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 
 		pbNewEvents = pBytes + offset;
 		CUnindexedSet__DeinterleaveCopy(&usEvents, pbNewEvents, FALSE);
-#ifdef PLATFORM_PORT
 		/* PORT: CROMEventEntry {u16 m_nFrame,m_nEvent; float m_Value; CVector3 m_vOffset} is big-endian;
 		 * DeinterleaveCopy only transposes byte planes (no swap). Swap the DATA (skip US header). */
 		{ CUnindexedSet _us; int _n,_i; CROMEventEntry *_d; CUnindexedSet__ConstructFromRawData(&_us,pbNewEvents,FALSE);
@@ -516,7 +486,6 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 		  for(_i=0;_i<_n;_i++){ _d[_i].m_nFrame=ORDERBYTES(_d[_i].m_nFrame); _d[_i].m_nEvent=ORDERBYTES(_d[_i].m_nEvent);
 		    _d[_i].m_Value=ORDERBYTES(_d[_i].m_Value); _d[_i].m_vOffset.x=ORDERBYTES(_d[_i].m_vOffset.x);
 		    _d[_i].m_vOffset.y=ORDERBYTES(_d[_i].m_vOffset.y); _d[_i].m_vOffset.z=ORDERBYTES(_d[_i].m_vOffset.z); } }
-#endif
 
 		offset += eventsSize;
 		CIndexedSet__SetBlockCount(&isNewAnim, 7);

@@ -13,8 +13,8 @@ bad = []
 files = sorted((root / "src/PR/tengine").glob("*.c")) + sorted(p for p in (root / "port").rglob("*") if p.suffix in (".c", ".inc", ".cpp"))
 FREE_OK = {"port/src/common/02_ownership.inc"}
 FREE_DIRS = ("port/src/gl/", "port/src/c3d/")
-UNOWNED_OK = {"port/src/common/09_fxgrass.inc": 2, "port/src/common/09_fxheat.inc": 1, "port/src/common/09_fxlight.inc": 1,
-              "port/src/common/09_fxshadow.inc": 1}      # ramps, noise, discs, strips: made once, kept for good
+UNOWNED_OK = {"port/src/effects/grass_mesh.c": 2, "port/src/effects/fx_heat.c": 1, "port/src/effects/fx_lights.c": 1,
+              "port/src/effects/fx_shadows.c": 1}      # ramps, noise, discs, strips: made once, kept for good
 def code(t):
     return re.sub(r"/\*.*?\*/|//[^\n]*", lambda m: "\n" * m.group(0).count("\n"), t, flags=re.S)
 for f in files:
@@ -22,7 +22,7 @@ for f in files:
     if rel not in FREE_OK and not rel.startswith(FREE_DIRS):
         for m in re.finditer(r"\btgfx_(mesh|tex)_release\s*\(", t):
             bad.append("%s:%d frees a %s by hand" % (rel, t.count("\n", 0, m.start()) + 1, m.group(1)))
-    n = len(re.findall(r"\bs_cur_owner\s*=\s*NULL", t))
+    n = len(re.findall(r"\bpinned_tex_create(?:_hd)?\s*\(|\bs_cur_owner\s*=\s*NULL", t))
     if rel not in FREE_OK and n != UNOWNED_OK.get(rel, 0):
         bad.append("%s: %d creates without an owner, %d known" % (rel, n, UNOWNED_OK.get(rel, 0)))
 print("\n".join(bad)); print("test_resource_owners: %s (%d files)" % ("FAIL" if bad else "PASS", len(files))); sys.exit(bool(bad))

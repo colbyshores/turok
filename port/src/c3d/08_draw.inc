@@ -65,8 +65,7 @@ static void c3d_native_mvp(C3D_Mtx *out, const float *mp, const C3D_Mtx *tf)
      * untouched and rows 0/1 are untouched, which is what keeps the shear term exact. */
     for (j = 0; j < 4; j++) g[2][j] = 0.5f * (g[2][j] - g[3][j]);
     /* out = tf * g: out row i, COMPONENT j (the one multiplying v[j]) = sum_m tf.r[i].m * g[m][j].
-     * Checked by tgfx_c3d_stereo_selftest — which caught this composition being written the other way
-     * round (sum_m tf.r[i].m * g[0][m]): symmetric for the identity `mp` the probes use, wrong for every
+     * The other way round (sum_m tf.r[i].m * g[0][m]) is symmetric for the identity `mp` the probes use, wrong for every
      * real matrix, i.e. undetectable by any probe that draws from an identity MVP. */
     {
         for (i = 0; i < 4; i++) {
@@ -85,9 +84,7 @@ static void c3d_native_mvp(C3D_Mtx *out, const float *mp, const C3D_Mtx *tf)
  * `r[2]` stays a pass-through because the PICA depth remap now happens to the interpreter's clip z on the
  * INPUT side of the compose (see the note above c3d_native_mvp) — so this constant matches the frame's own
  * `tf` row for row, and the two cannot drift.
- * ★ 3DS-3c: the ONLY callers now are `tgfx_c3d_apply_native_draw`'s `tfm == NULL` fallback and the
- * selftest below. The replay path is HANDED the frame's own `tf`, so a drift between this matrix and
- * buildTransform can never reach the GPU on the path that actually renders. */
+ * Its one caller is the per-draw fog factor (c3d_nat_fog_alpha); a draw is handed the frame's own `tf`. */
 static void c3d_native_tf_mono(C3D_Mtx *m)
 {
     Mtx_Zeros(m);
@@ -112,11 +109,8 @@ static void c3d_native_tf_mono(C3D_Mtx *m)
  * ★★ 3DS-6 — THE FOG UNIFORMS ARE IN THE SHADER'S OWN DEPTH UNITS, NOT THE PLAN'S. `fog_mul`/`fog_off`
  * arrive RAW (the N64's `fm`/`fo`, and the reference expression `clamp(zw*fm + fo, 0, 255)/255` is indexed
  * by the GL/N64-range `zw` in [-1,+1]). Since 3DS-6 the shader's `r0.z/r0.w` is PICA-range [-1,0] — the
- * range the hardware needs. WHICH side carries the compensation depends on the arm: the SHIPPED arm keeps
- * that range in the shader and folds the remap into this pair ((2*fm, fm+fo)), while the `fogwinv` lever
- * un-remaps in the shader to the raw clip z and therefore takes the raw pair (see the branch below). The
- * plan itself always carries the reference's units, so the selftest's CPU model of the reference expression
- * is unchanged. */
+ * range the hardware needs. The shader keeps that range and the remap is folded
+ * into this pair ((2*fm, fm+fo)). The plan itself carries the reference's units. */
 /* Uniform-block dedup: this ran 19 float vectors + 5 bool uniforms into the command
  * stream for EVERY native draw, including the 9 light vectors for draws whose plan
  * has lighting off. Consecutive draws overwhelmingly share uvx/tgv (same texture
@@ -139,7 +133,6 @@ static int   s_upl_bools = -1, s_upl_valid = 0;
  * (tgfx_c3d_native_draw_arrays) writes them itself instead of citro3d scanning 96 flags per shader
  * stage per draw. s_ublk is the float blocks in ascending register order, as citro3d's scan meets
  * them; bit i of s_unif_dirty is block i, C3D_UB_BOOL the bool register. */
-#define C3D_FX_ROWS 9
 enum { C3D_UB_MVP, C3D_UB_UVX, C3D_UB_TGV, C3D_UB_LIGHTS, C3D_UB_FOGV, C3D_UB_FX, C3D_UB_COUNT, C3D_UB_BOOL = C3D_UB_COUNT };
 static struct { uint8_t reg, n; } s_ublk[C3D_UB_COUNT];
 static uint8_t  s_ubit[C3D_UB_COUNT];   /* block kind -> its bit in s_unif_dirty */
@@ -223,15 +216,13 @@ static void c3d_native_upload(const float uvx[3][4], const float tgv[2][4],
     s_upl_valid = 1;
 }
 
-/* The effects' vertex uniforms (turok_fx.h seams 2, 2b, 6 and 7): the fx block and the water_en / heat_en /
- * grass_en / wrefl_en bools, deduplicated like the blocks above. `on` 0 = none, 1 = the water reflection, 2 = the
- * heat warp, 3 = the shell grass, 4 = the water's scene reflection overlay, 5 = the same from a baked map (heat_en,
- * grass_en and wrefl_en are read only under water_en, in that order; wbaked_en only under wrefl_en). Called for every native draw only while an effect draw has
- * run since the list began (s_upl_fx_on); a frame without one never reaches it. */
+/* The effects' vertex uniforms: the fx block and the bools that choose its program (C3D_FX_*, effects/c3d/fx_c3d.h), deduplicated like the
+ * blocks above. heat_en, grass_en and wrefl_en are read only under water_en, in that order; wbaked_en and wcopy_en only under wrefl_en. An
+ * ordinary draw comes here only while an effect's has run since the list began (s_upl_fx_on). */
 static float s_upl_fx[C3D_FX_ROWS][4];
 static int   s_upl_skin_at = -1, s_upl_skin_n;   /* the bones the fx registers hold (c3d_skin_upload): their place in the frame's pool */
 static int   s_upl_fx_valid, s_upl_fx_on, s_upl_fx_heat, s_upl_fx_grass, s_upl_fx_wrefl;
-static void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
+void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
 {
     if (on && (!s_upl_fx_valid || c3d_words_differ(s_upl_fx, fx, C3D_FX_ROWS * 4))) {
         C3D_FVec *a = &C3D_FVUnif[GPU_VERTEX_SHADER][s_nat_u.fx];
@@ -247,21 +238,22 @@ static void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
         s_unif_dirty |= 1u << C3D_UB_BOOL;
     }
     s_upl_fx_on = on;
-    if (on && (on == 2) != s_upl_fx_heat) {
-        c3d_bool_put(s_nat_u.heat_en, on == 2);
+    if (on && (on == C3D_FX_HEAT) != s_upl_fx_heat) {
+        c3d_bool_put(s_nat_u.heat_en, on == C3D_FX_HEAT);
         s_unif_dirty |= 1u << C3D_UB_BOOL;
-        s_upl_fx_heat = (on == 2);
+        s_upl_fx_heat = (on == C3D_FX_HEAT);
     }
-    if (on && (on == 3) != s_upl_fx_grass) {   /* 3 = the shell grass (water_en on, heat_en off, grass_en on) */
-        c3d_bool_put(s_nat_u.grass_en, on == 3);
+    if (on && (on == C3D_FX_SHELLS) != s_upl_fx_grass) {
+        c3d_bool_put(s_nat_u.grass_en, on == C3D_FX_SHELLS);
         s_unif_dirty |= 1u << C3D_UB_BOOL;
-        s_upl_fx_grass = (on == 3);
+        s_upl_fx_grass = (on == C3D_FX_SHELLS);
     }
-    if (on && (on >= 4 ? on : 0) != s_upl_fx_wrefl) {   /* 4, 5 = the water's scene reflection (seam 2b; grass_en off) */
-        c3d_bool_put(s_nat_u.wrefl_en, on >= 4);
-        c3d_bool_put(s_nat_u.wbaked_en, on == 5);
+    if (on && (on >= C3D_FX_MIRROR ? on : 0) != s_upl_fx_wrefl) {   /* the water's overlay */
+        c3d_bool_put(s_nat_u.wrefl_en, on >= C3D_FX_MIRROR);
+        c3d_bool_put(s_nat_u.wbaked_en, on == C3D_FX_CUBE);
+        c3d_bool_put(s_nat_u.wcopy_en, on == C3D_FX_WOBBLE);
         s_unif_dirty |= 1u << C3D_UB_BOOL;
-        s_upl_fx_wrefl = on >= 4 ? on : 0;
+        s_upl_fx_wrefl = on >= C3D_FX_MIRROR ? on : 0;
     }
 }
 
@@ -569,19 +561,22 @@ static inline int c3d_draw_is_native(u32 f)
  * framebuffer caches, so it is set here the same way.
  * A draw c3d_draw_is_native or c3d_state_emit refuses goes to citro3d whole, native uniforms
  * included: nothing has been written or changed for it at that point. */
-static int  c3d_fx_grass_pending(void);              /* c3d/12_fx.inc: a grass draw is applied and not drawn yet */
-static void c3d_fx_grass_draws(uint32_t first);      /* ... its shells and chunk runs, from the span at `first` */
-static void c3d_native_draw_one(uint32_t first, uint32_t count);
+void (*g_c3d_fx_draws)(uint32_t first);
 void tgfx_c3d_native_draw_arrays(uint32_t first, uint32_t count)
 {
-    if (c3d_fx_grass_pending()) { c3d_fx_grass_draws(first); return; }
+    if (g_c3d_fx_draws) {
+        void (*const draws)(uint32_t) = g_c3d_fx_draws;
+        g_c3d_fx_draws = NULL;
+        draws(first);
+        return;
+    }
     c3d_native_draw_one(first, count);
 }
 
-/* A draw packet only, for the second and later packets of one record (the shell grass): the state and the uniforms
+/* A draw packet only, for the second and later packets of one record (the shell grass, the water): the state and the uniforms
  * were written by the record's first packet, so C3D_DrawArrays's words follow directly. Through citro3d when the
  * buffer has no room for them (its own test then splits) or when citro3d has state pending. */
-static void c3d_native_draw_again(uint32_t first, uint32_t count)
+void c3d_native_draw_again(uint32_t first, uint32_t count)
 {
     const u32 f = *g_c3d_ctx.flags;
     if ((f & ~(u32) (C3DCTX_F_ACTIVE | C3DCTX_F_DRAWUSED)) || C3D_BoolUnifsDirty[GPU_VERTEX_SHADER] || s_unif_dirty
@@ -601,7 +596,8 @@ static void c3d_native_draw_again(uint32_t first, uint32_t count)
     *g_c3d_ctx.flags = f | C3DCTX_F_DRAWUSED;
 }
 
-static void c3d_native_draw_one(uint32_t first, uint32_t count)
+void c3d_native_draw_slow(uint32_t first, uint32_t count) { c3d_unif_to_citro(); C3D_DrawArrays(GPU_TRIANGLES, (int) first, (int) count); }
+void c3d_native_draw_one(uint32_t first, uint32_t count)
 {
     u32 f = *g_c3d_ctx.flags;
     u32 *p = NULL;
@@ -630,24 +626,3 @@ void tgfx_c3d_native_eye(float dz, float dw)
     if (s_nat_ready) C3D_FVUnifSet(GPU_VERTEX_SHADER, s_nat_u.eye, 0.0f, 0.0f, dz, dw);
 }
 
-/* ★ 3DS-3c REMOVED the direct-draw entry that used to live here (`c3d_native_draw_mesh`, which swapped
- * citro3d's GLOBAL AttrInfo/BufInfo mid-frame and drew a retained mesh with DrawElements). Every world
- * draw now goes through tgfx_draw_mesh_mvp -> the replay queue below, so this backend has exactly ONE
- * native draw path and it runs against the single attribute layout gfx_citro3d_init installs once. The
- * retained per-mesh C3D_BufInfo in C3dMesh is now unused by the draw (kept: it is what proved the PICA
- * attribute layout in 3DS-3, and `bi_ok` is still the readiness gate). */
-
-
-/* ★ GBI-free 3DS-3c — the backend's queue entry (defined in gfx_citro3d.cpp). `matIdx` names a
- * material this file retained for the frame (`c3d_native_stage_mat`), 0 = a probe with no material.
- * Declared HERE, above its first use, because the world record path below is what fills it. */
-extern int gfx_citro3d_native_queue(const void *v, int vf, int nverts, const float *mp,
-                                   uint32_t color, uint32_t flags, const void *tex, float us, float vs,
-                                   int vpX, int vpY, int vpW, int vpH, const int *sc, int matIdx);
-/* VBO-RETAIN: same, but the TGFX3DS_VF_MESH span is already resident at vertex index `first` of the
- * linear heap. */
-extern uint32_t gfx_citro3d_native_last_first(void);          /* the first vertex of the span the last queued draw reads */
-extern const void *gfx_citro3d_lin_ptr(uint32_t first);      /* the TGFX3DS_VF_MESH vertex at that index */
-extern int gfx_citro3d_native_queue_retained(uint32_t first, int nverts, const float *mp,
-                                   uint32_t color, uint32_t flags, const void *tex, float us, float vs,
-                                   int vpX, int vpY, int vpW, int vpH, const int *sc, int matIdx);

@@ -19,20 +19,13 @@
  *====================================================================*/
 
 #include "synthInternals.h"
-#ifdef PLATFORM_PORT
 static int g_allocParamCap;     /* pool size, for the exhaustion warning */
 int g_allocParamExhausted;      /* count of failed allocations */
 #ifdef PLATFORM_3DS
-#include "turok_dev.h"
-#endif
+#include "turok_log.h"
 #endif
 #include <assert.h>
 
-#ifdef AUD_PROFILE
-#include <os.h>
-extern u32 cnt_index, drvr_num, drvr_cnt, drvr_max, drvr_min, lastCnt[];
-extern u32 client_num, client_cnt, client_max, client_min;
-#endif
 
 #ifndef MIN
 #   define MIN(a,b) (((a)<(b))?(a):(b))
@@ -40,9 +33,7 @@ extern u32 client_num, client_cnt, client_max, client_min;
 
 static s32 __nextSampleTime(ALSynth *drvr, ALPlayer **client);
 
-#ifdef TUROK_VOICES
 s32 __alVoiceFrameBase;
-#endif
 
 /***********************************************************************
  * Synthesis driver public interfaces
@@ -60,13 +51,11 @@ void alSynNew(ALSynth *drvr, ALSynConfig *c)
     ALParam     *params;
     ALParam     *paramPtr;
     
-#ifdef TUROK_VOICES
     /* voice mode: physical voice i is voice-interface slot i (envmixer.vidx below), and the backends hold
      * TUROK_VOICE_MAX of them (voice_soft.c, voice_3ds.c); the game asks for MAX_VOICES*2, which
      * src/PR/tengine/audio.c asserts fits */
     if (c->maxPVoices > TUROK_VOICE_MAX)
         c->maxPVoices = TUROK_VOICE_MAX;
-#endif
     drvr->head            = NULL;
     drvr->numPVoices      = c->maxPVoices;
     drvr->curSamples      = 0;
@@ -132,9 +121,7 @@ void alSynNew(ALSynth *drvr, ALSynConfig *c)
         alEnvmixerParam(&pv->envmixer, AL_FILTER_SET_SOURCE, &pv->resampler);
 
         alAuxBusParam(drvr->auxBus, AL_FILTER_ADD_SOURCE, &pv->envmixer);
-#ifdef TUROK_VOICES
         pv->envmixer.vidx = i;
-#endif
         
         pv->channelKnob   = (ALFilter *)&pv->envmixer;
     }
@@ -145,9 +132,7 @@ void alSynNew(ALSynth *drvr, ALSynConfig *c)
      * build the parameter update list
      */
     params = alHeapAlloc(hp, c->maxUpdates, sizeof(ALParam));
-#ifdef PLATFORM_PORT
     g_allocParamCap = c->maxUpdates;
-#endif
     drvr->paramList = 0;
     for (i = 0; i < c->maxUpdates; i++) {
         paramPtr= &params[i];
@@ -175,9 +160,6 @@ Acmd *alAudioFrame(Acmd *cmdList, s32 *cmdLen, s16 *outBuf, s32 outLen)
     s16         *lOutBuf = outBuf;
     s32         sampleStart;
     
-#ifdef AUD_PROFILE
-    lastCnt[++cnt_index] = osGetCount();
-#endif
     
     if (drvr->head == 0) {
 	*cmdLen = 0;
@@ -191,9 +173,6 @@ Acmd *alAudioFrame(Acmd *cmdList, s32 *cmdLen, s16 *outBuf, s32 outLen)
      * executed "early".
      */
 
-#ifdef AUD_PROFILE
-    lastCnt[++cnt_index] = osGetCount();
-#endif
 
     for (drvr->paramSamples = __nextSampleTime(drvr, &client);
          drvr->paramSamples - drvr->curSamples < outLen;
@@ -203,13 +182,8 @@ Acmd *alAudioFrame(Acmd *cmdList, s32 *cmdLen, s16 *outBuf, s32 outLen)
             _timeToSamples(drvr, (*client->handler)(client));
     }
 
-#ifdef AUD_PROFILE
-    PROFILE_AUD(client_num, client_cnt, client_max, client_min);
-#endif
 
-#ifdef TUROK_VOICES
     __alVoiceFrameBase = drvr->curSamples;
-#endif
 
     /*
      * Now build the command list in small chunks
@@ -235,16 +209,11 @@ Acmd *alAudioFrame(Acmd *cmdList, s32 *cmdLen, s16 *outBuf, s32 outLen)
     }
     *cmdLen = (s32) (cmdlEnd - cmdList);
 
-#ifdef TUROK_VOICES
     if (AL_VOICE_MODE())
         __voiceFrameEnd(drvr);
-#endif
 
     _collectPVoices(drvr); /* collect free physical voices */
     
-#ifdef AUD_PROFILE
-    PROFILE_AUD(drvr_num, drvr_cnt, drvr_max, drvr_min);
-#endif
     return cmdlEnd;
 }
 
@@ -252,21 +221,13 @@ Acmd *alAudioFrame(Acmd *cmdList, s32 *cmdLen, s16 *outBuf, s32 outLen)
  * Synthesis driver private interfaces
  ***********************************************************************/
 
-#ifdef PLATFORM_PORT
 #include <stdio.h>
 /* Port: an exhausted pool makes callers silently drop updates (ALFailIf), so warn once and count. */
 static void allocParamWarn(void)
 {
-    char b[96];
     if (__sync_fetch_and_add(&g_allocParamExhausted, 1) != 0) return;
-    snprintf(b, sizeof b, "audio: ALParam pool exhausted (MAX_UPDATES=%d) - updates are being dropped", g_allocParamCap);
-#ifdef PLATFORM_3DS
-    plat3dsBootLog(b);
-#else
-    fprintf(stderr, "%s\n", b);
-#endif
+    turokLog("audio: ALParam pool exhausted (MAX_UPDATES=%d) - updates are being dropped", g_allocParamCap);
 }
-#endif
 
 ALParam *__allocParam() 
 {
@@ -278,9 +239,7 @@ ALParam *__allocParam()
         drvr->paramList = drvr->paramList->next;
         update->next = 0;
     }
-#ifdef PLATFORM_PORT
     else allocParamWarn();
-#endif
     return update;
 }
     
@@ -326,11 +285,6 @@ s32 _timeToSamples(ALSynth *synth, s32 micros)
     return tmp1;
 }
 
-ALMicroTime _samplesToTime(ALSynth *synth, s32 samples) 
-{
-    f32 tmp = (f32) samples * 1000000.0 / synth->outputRate;
-    return (ALMicroTime) tmp;
-}
 
 static s32 __nextSampleTime(ALSynth *drvr, ALPlayer **client) 
 {

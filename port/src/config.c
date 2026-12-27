@@ -16,26 +16,22 @@
 #include <limits.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "turok_binds.h"             /* PC-only key/mouse bind table + capture seam (empty on 3DS/N64) */
 #include "turok_padbinds.h"          /* 3DS+PC gamepad button-remap table + capture seam (empty on N64) */
-#include "turok_hwinstr.h"           /* TUROK_HW_INSTRUMENTED (never the raw harness define) */
+#include "turok_config.h"
 #include "turok_dev.h"               /* TUROK_DEV: the DEV rows and turok.dev.cfg exist */
+#include "turok_frame.h"
 #include "turok_voice.h"             /* TUROK_VOICE_DEFAULT: the platform default of cfg audio_voices */
 #include "turok_env.h"               /* TENV_FAR_SPLIT */
 #include "turok_fx.h"                /* the fx_* effect toggles */
 #include "turok_language.h"          /* TUROK_LANGUAGES */
 #include "turok_mapview.h"           /* MAPV_*: the bottom-screen map's zoom steps and styles */
-#ifdef PLATFORM_3DS
-#include <3ds.h>                     /* APT_CheckNew3DS: the draw-distance ceiling and the per-console
-                                      * defaults */
-#include <stdbool.h>
-#endif
+#include "plat_3ds.h"
+#include "input.h"                   /* g_turok_walk_mode, seeded from walk_default at load */
 
-extern char *getenv(const char *);
-extern int   atoi(const char *);
-extern int   g_turok_walk_mode;      /* input.c — seeded from walk_default at load */
 
 /* Live settings. Each has a row in s_keys below, which says whether it is a player key (saved to turok.cfg)
  * or a developer key (read from turok.dev.cfg, never saved). */
@@ -58,16 +54,6 @@ int   g_cfg_capture_frame = -1;      /* 3DS: render frame index at which turokGf
 int   g_cfg_fakeinput    = 0;        /* QA: synthetic controller input on 3DS, the cfg twin of PC
                                       * TUROK_FAKEINPUT. The modes are those of inputReadController (input.c).
                                       * 0 = real HID. */
-int   g_cfg_forcemap     = 0;        /* QA: 1 = hold the automap open so a capture has the map on screen.
-                                      * The 3DS harness injects no HID, so this is the only way the device
-                                      * arm stages the map. It forces the overlay only, never a rendering
-                                      * detail. */
-int   g_cfg_forcetint    = 0;        /* QA: force a full-screen tint every frame through
-                                      * CEngineApp__RenderTint, the same display position a damage flash,
-                                      * underwater or warp fade uses. The cfg twin of PC TUROK_QA_TINT, which
-                                      * the 3DS cannot read. Value "r,g,b,a" (0..255; a == 0 = inert), parsed
-                                      * into g_cfg_forcetint_rgba. */
-unsigned char g_cfg_forcetint_rgba[4] = { 0, 0, 0, 0 };
 int   g_cfg_fps          = -1;       /* present-rate cap (3DS, dev); -1 = not set: uncapped, or the player's
                                       * framecap30. 0 = uncapped/vsync, 30/60 = sleep-paced caps (A/B). A set
                                       * value overrides framecap30. */
@@ -84,54 +70,25 @@ int   g_cfg_realstep     = -1;       /* N64 field accounting: 1 = feed the real 
 int   g_cfg_tick         = 30;       /* logic tick rate (3DS); -1 = platform default (30 on 3DS), 0 = logic
                                       * every present, 30 = 30Hz logic + interp. The unlocked present rate
                                       * needs the 30Hz gate to keep game speed correct. */
-int   g_cfg_renderstub   = 0;        /* 3DS: 1 = suppress all GPU work (vertex and texture upload, draws)
-                                      * while the game logic keeps running. Profiling once with and once
-                                      * without it measures the renderer's cost and the game-sim floor.
-                                      * Forced back to 0 in a non-harness 3DS build so a stale cfg can never
-                                      * black the screen in normal play.
-                                      * (vault: turok/findings/3ds-render-stub-prof-instrument) */
 int   g_cfg_diagperf     = 0;        /* 1 = log present-interval summaries to boot.log (test consoles). */
-/* 3DS: 1 = the audio thread holds the synth lock only to build the frame (alAudioFrame) and releases it for
- * the mix (turokAudioMixer); 0 = the lock spans the whole audio frame, kept for A/B.
- * (vault: turok/findings/synth-lock-scope-was-the-3ds-frame-time-bottleneck) */
-int   g_cfg_synth_unlock_mix = 1;
 int   g_cfg_audio_voices = TUROK_VOICE_DEFAULT; /* 1 = the synthesizer drives voices from the DSP-ADPCM voice pack
                                       * (software backend on PC) instead of the Acmd mixer; needs the pack
                                       * (TUROK_VOICEPACK / voices.pak). */
 int   g_cfg_audio_prof   = 0;        /* 3DS: 1 = per-opcode mix timing in the [audio] line. */
-int   g_cfg_audio_core1_pct = 50;    /* Old 3DS: syscore share for the audio thread (APT_SetAppCpuTimeLimit,
-                                      * clamped 5..80). Default raised 30 -> 50 (#30): at 30% the software mixer got 46-72% of its
-                                      * audio frames out on time at warps 4002/8491 (138-142 underruns per 150 frames), 50% removed the
-                                      * underruns (87-96% on time, 0 starved) with no change in main-thread frame time; 80% starves the OS
-                                      * side (GPU bucket +6.7 ms, p99 +10 ms). With audio_voices 1 (voice pack, not the default) the same scenes ran 100% on time at 30%: see docs/perf. */
-int   g_cfg_amix_selftest = 0;       /* 3DS: 1 = test the optimized mixer against the original, bit for bit,
-                                      * at audio start; logs [amixtest]. */
-int   g_cfg_selftest     = 0;        /* 3DS: 1 = run the renderer self-tests at boot (also run whenever
-                                      * `debug 1`); implies `debug 1` so the results reach boot.log. */
-int   g_cfg_nocensus     = 0;        /* No-op. Nothing reads it; the variable and the `nocensus` key stay
-                                      * because the hardware-harness overlay assigns the variable. */
-#ifdef PLATFORM_3DS
-int   g_cfg_c3ddiet = 7;            /* Never saved. The diet bits of the vendored citro3d's submission diet
-                                     * (lib/citro3d/gdx/c3d_gdx.h, C3DGDX_DIET_MASK). 7 = the diet (default:
-                                     * the same command words as stock, less CPU per draw); 0 = the stock
-                                     * citro3d draw path. */
-#endif
 #ifdef TUROK_CMDDUMP
 int   g_cfg_gpuprobe = 0;           /* Never saved. 1 = write the left-eye GPU command list of render frame
                                      * `capture_frame` to sdmc:/3ds/turok/cmdlist_<n>.log. Exists only in a
                                      * build with Makefile.3ds CMDDUMP=1. */
 #endif
-int   g_cfg_linstress    = 0;        /* 3DS: N > 0 = run the two-thread linear-heap churn test for N
-                                      * seconds at boot (tgfx_linheap_stress) and log a CLEAN/CORRUPT
-                                      * verdict; 0 = off. */
-float g_cfg_stereo_z     = -1.0f;    /* 3DS stereo shear depth term by hand; -1 = from the camera (gfx_citro3d.cpp
-                                      * stereo_terms). On-device tuning, real-HW only. */
-float g_cfg_stereo_w     = -1.0f;    /* 3DS stereo shear convergence term by hand; -1 = from the camera. Raise =
-                                      * screen plane nearer. */
 float g_cfg_stereo_strength = 2.0f;  /* 3DS stereo depth: the distance between the eyes, 3.0 = as deep as ../forsaken
                                       * (the options menu's "3d depth max"); the screen's distance stays put. */
 int   g_cfg_stereo_deep  = 1;        /* 3DS: 1 = the eyes as far apart as in ../forsaken; 0 = the shallow 3D of the first
                                       * releases, which the title and the cutscenes always have (gfx_citro3d.cpp). */
+/* The game's own rows of the options screen, 0 .. 255 where it is a slider (options.c), and the title's skill row. */
+int   g_cfg_music_volume = 180, g_cfg_sfx_volume = 255, g_cfg_hud_opacity = 255, g_cfg_look_sensitivity = 100, g_cfg_move_sensitivity = 100;
+int   g_cfg_right_handed = 1;        /* 3DS: the button layout; the PC's keys have the right-handed one only */
+int   g_cfg_blood = 1;               /* BLOOD_*: 0 off, 1 red, 2 green */
+int   g_cfg_difficulty = 1;          /* 0 easy, 1 medium, 2 hard */
 int   g_cfg_crosshair = 0;           /* 1 = a crosshair where the shots go, 2 = a dot (onscrn.c COnScreen__StageCrosshair) */
 int   g_cfg_hud_bottom = 1;          /* 3DS: 1 = health, lives and ammo on the bottom screen instead of the top one */
 int   g_cfg_map_style    = 0;        /* 3DS bottom-screen map: 0 = outlines on black, 1 = the same over the floors
@@ -155,7 +112,7 @@ int   g_cfg_invert_look  = 1;        /* 3DS vertical look: 1 = inverted (push up
 /* PC live-window requests. The options menu (options.c) sets them when the player changes the resolution or
  * fullscreen row; the SDL2 backend (gfx_sdl2.cpp) applies them once per frame at the top of its event loop,
  * the game-thread frame boundary where Alt-Enter is safe. They live in this always-compiled file so options.c
- * links with every PC backend; the headless EGL/OSMesa builds never read them. */
+ * links with every PC backend; the headless EGL build never reads them. */
 int   g_turok_req_win_w      = 0;    /* >0 = set the windowed size to exactly this; -1 = DESKTOP. */
 int   g_turok_req_win_h      = 0;
 int   g_turok_req_fullscreen = -1;   /* -1 = no change; 0 = windowed; 1 = fullscreen. */
@@ -199,7 +156,7 @@ int   g_cfg_stagecull    = 1;        /* 3DS: answer the replay's stereo X and ne
 int   g_cfg_sectcull     = 1;        /* section frustum cull at native stage time (turok_native_mesh_culled;
                                       * exact, render-only): 1 = every mesh (default); 0 = off, every
                                       * section drawn. */
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 /* ── User-remappable input bindings (PC only) ──────────────────────────────────────────────────────────
  * The raw tokens, persisted in turok.cfg, are the source of truth. config.c is SDL-free, so it only stores
  * and serializes tokens; gfx_sdl2.cpp resolves them to SDL scancodes and buttons. See turok_binds.h. */
@@ -212,55 +169,43 @@ int  g_bind_capture_done   = 0;
 int  g_bind_capture_cancel = 0;
 char g_bind_capture_result[TUROK_BIND_TOKLEN];
 
-/* cfg key stem <-> action id (the file keys are `bind_<name>` primary, `bind_<name>2` alt). */
-static const struct { const char *name; int action; } s_bind_keys[] = {
-    {"forward",     BIND_FORWARD},  {"back",        BIND_BACK},
-    {"strafe_left", BIND_STRAFE_L}, {"strafe_right",BIND_STRAFE_R},
-    {"fire",        BIND_FIRE},     {"jump",        BIND_JUMP},
-    {"map",         BIND_MAP},      {"pause",       BIND_PAUSE},
-    {"weapon_next", BIND_WEAP_NEXT},{"weapon_prev", BIND_WEAP_PREV},
-    {"walk",        BIND_WALK},     {"quicksave",   BIND_QUICKSAVE},
-    {"quickload",   BIND_QUICKLOAD}, {"ammo_type",   BIND_AMMO},
+/* One row per action: the stem of its key in turok.cfg (`bind_<key>` the first binding, `bind_<key>2` the second), its
+ * label in the menu, and the two bindings it starts with. */
+static const struct { const char *key, *label, *def[TUROK_BIND_SLOTS]; } s_bind[BIND_MAX] = {
+    [BIND_FORWARD]   = { "forward",      "forward",   { "key:w",      "none" } },
+    [BIND_BACK]      = { "back",         "back ",     { "key:s",      "none" } },  /* the space tells it from the menus' "back" (turok_language.c) */
+    [BIND_STRAFE_L]  = { "strafe_left",  "strafe l",  { "key:a",      "none" } },
+    [BIND_STRAFE_R]  = { "strafe_right", "strafe r",  { "key:d",      "none" } },
+    [BIND_FIRE]      = { "fire",         "fire",      { "mouse1",     "key:left_ctrl" } },
+    [BIND_JUMP]      = { "jump",         "jump",      { "mouse3",     "key:space" } },
+    [BIND_MAP]       = { "map",          "map",       { "key:tab",    "key:m" } },
+    [BIND_PAUSE]     = { "pause",        "pause",     { "key:return", "none" } },
+    [BIND_WEAP_NEXT] = { "weapon_next",  "weap next", { "wheelup",    "none" } },
+    [BIND_WEAP_PREV] = { "weapon_prev",  "weap prev", { "wheeldown",  "none" } },
+    [BIND_WALK]      = { "walk",         "walk",      { "key:e",      "none" } },
+    [BIND_QUICKSAVE] = { "quicksave",    "quicksave", { "key:f5",     "none" } },
+    [BIND_QUICKLOAD] = { "quickload",    "quickload", { "key:f9",     "none" } },
+    [BIND_AMMO]      = { "ammo_type",    "ammo type", { "key:q",      "none" } },
 };
-#define N_BIND_KEYS ((int)(sizeof s_bind_keys / sizeof s_bind_keys[0]))
+
+static void bind_set(int action, int slot, const char *token)
+{
+    strncpy(g_cfg_bind[action][slot], token, TUROK_BIND_TOKLEN - 1);
+    g_cfg_bind[action][slot][TUROK_BIND_TOKLEN - 1] = 0;
+}
 
 /* Reset the whole table to the stock PC scheme. */
 void turokBindsSetDefaults(void)
 {
-    static const char *def[BIND_MAX][2] = {
-        {"key:w","none"},   {"key:s","none"},   {"key:a","none"},   {"key:d","none"},
-        {"mouse1","key:left_ctrl"}, {"mouse3","key:space"}, {"key:tab","key:m"}, {"key:return","none"},
-        {"wheelup","none"}, {"wheeldown","none"},
-        {"key:e","none"},   {"key:f5","none"},  {"key:f9","none"},
-        {"key:q","none"},
-    };
     int a, s;
     for (a = 0; a < BIND_MAX; a++)
-        for (s = 0; s < TUROK_BIND_SLOTS; s++) {
-            strncpy(g_cfg_bind[a][s], def[a][s], TUROK_BIND_TOKLEN - 1);
-            g_cfg_bind[a][s][TUROK_BIND_TOKLEN - 1] = 0;
-        }
+        for (s = 0; s < TUROK_BIND_SLOTS; s++)
+            bind_set(a, s, s_bind[a].def[s]);
 }
 
 const char *turokBindActionLabel(int action)
 {
-    switch (action) {
-        case BIND_FORWARD:   return "forward";
-        case BIND_BACK:      return "back ";    /* the space tells it from the menus' "back" (turok_language.c) */
-        case BIND_STRAFE_L:  return "strafe l";
-        case BIND_STRAFE_R:  return "strafe r";
-        case BIND_FIRE:      return "fire";
-        case BIND_JUMP:      return "jump";
-        case BIND_MAP:       return "map";
-        case BIND_PAUSE:     return "pause";
-        case BIND_WEAP_NEXT: return "weap next";
-        case BIND_WEAP_PREV: return "weap prev";
-        case BIND_WALK:      return "walk";
-        case BIND_QUICKSAVE: return "quicksave";
-        case BIND_QUICKLOAD: return "quickload";
-        case BIND_AMMO:      return "ammo type";
-    }
-    return "?";
+    return (action >= 0 && action < BIND_MAX) ? s_bind[action].label : "?";
 }
 
 /* Token -> menu display name (LARGE_FONT-safe: lowercase letters + digits + space; anything else -> space,
@@ -282,33 +227,20 @@ void turokBindDisplayName(const char *token, char *out, int outsz)
     if (o == 0) { strncpy(out, "none", outsz - 1); out[outsz - 1] = 0; }
 }
 
-/* Parse a `bind_<name>[2] <token>` line into g_cfg_bind. */
+/* Take a `bind_<key>[2] <token>` line into g_cfg_bind. */
 static void turokConfigParseBind(const char *bkey, const char *bval)
 {
-    char name[48];
-    int  i, L;
-    strncpy(name, bkey + 5, sizeof name - 1);   /* skip "bind_" */
-    name[sizeof name - 1] = 0;
-    for (i = 0; i < N_BIND_KEYS; i++)
-        if (!strcmp(name, s_bind_keys[i].name)) {
-            strncpy(g_cfg_bind[s_bind_keys[i].action][0], bval, TUROK_BIND_TOKLEN - 1);
-            g_cfg_bind[s_bind_keys[i].action][0][TUROK_BIND_TOKLEN - 1] = 0;
-            return;
-        }
-    L = (int)strlen(name);
-    if (L > 1 && name[L - 1] == '2') {          /* alt slot: `bind_<name>2` */
-        name[L - 1] = 0;
-        for (i = 0; i < N_BIND_KEYS; i++)
-            if (!strcmp(name, s_bind_keys[i].name)) {
-                strncpy(g_cfg_bind[s_bind_keys[i].action][1], bval, TUROK_BIND_TOKLEN - 1);
-                g_cfg_bind[s_bind_keys[i].action][1][TUROK_BIND_TOKLEN - 1] = 0;
-                return;
-            }
+    const char *key = bkey + 5;                     /* skip "bind_" */
+    int a;
+    for (a = 0; a < BIND_MAX; a++) {
+        const size_t n = strlen(s_bind[a].key);
+        if (strncmp(key, s_bind[a].key, n)) continue;
+        if (!key[n])                  { bind_set(a, 0, bval); return; }
+        if (!strcmp(key + n, "2"))    { bind_set(a, 1, bval); return; }
     }
 }
-#endif  /* PLATFORM_PORT && !PLATFORM_3DS */
+#endif  /* !PLATFORM_3DS */
 
-#ifdef PLATFORM_PORT
 /* ── Gamepad button remap (3DS + PC controller) ────────────────────────────────────────────────────────
  * Shared by both platforms (see turok_padbinds.h). config.c stores and serializes the action->button table;
  * the backends (input_3ds.c, gfx_sdl2.cpp) map PADBTN_* to their native buttons and apply the actions. */
@@ -321,59 +253,47 @@ int g_padbind_capture_done   = 0;
 int g_padbind_capture_cancel = 0;
 int g_padbind_capture_result = 0;
 
-/* PADBTN_* <-> cfg/display strings (indexed by the PADBTN enum). Tokens are the whitespace-free words
- * written to turok.cfg; names are the friendlier menu labels (LARGE_FONT-safe: lowercase
- * letters/digits/space only). */
-static const char *s_padbtn_token[PADBTN_MAX] = {
-    "none", "a", "b", "x", "y", "l", "r", "zl", "zr", "start", "select",
-    "dup", "ddown", "dleft", "dright"
-};
-static const char *s_padbtn_name[PADBTN_MAX] = {
-    "none", "a", "b", "x", "y", "l", "r", "zl", "zr", "start", "select",
-    "dpad up", "dpad down", "dpad left", "dpad right"
-};
-
-/* PADACT_* -> cfg key stem (`pad_<key>`) + short menu label. Indexed by the PADACT enum. */
-static const struct { const char *key; const char *label; } s_padact[PADACT_MAX] = {
-    {"forward",     "forward"},   {"back",        "back "},
-    {"strafe_left", "strafe l"},  {"strafe_right","strafe r"},
-    {"fire",        "fire"},      {"jump",        "jump"},
-    {"map",         "map"},       {"walk",        "walk"},
-    {"weapon_next", "weap next"}, {"weapon_prev", "weap prev"},
-    {"ammo_type",   "ammo type"},
+/* One row per button: its word in turok.cfg and its name in the menu (the large font has lowercase letters, digits and
+ * the space). */
+static const struct { const char *token, *name; } s_padbtn[PADBTN_MAX] = {
+    [PADBTN_NONE]  = { "none",  "none" },
+    [PADBTN_A]     = { "a",     "a" },         [PADBTN_B]      = { "b",      "b" },
+    [PADBTN_X]     = { "x",     "x" },         [PADBTN_Y]      = { "y",      "y" },
+    [PADBTN_L]     = { "l",     "l" },         [PADBTN_R]      = { "r",      "r" },
+    [PADBTN_ZL]    = { "zl",    "zl" },        [PADBTN_ZR]     = { "zr",     "zr" },
+    [PADBTN_START] = { "start", "start" },     [PADBTN_SELECT] = { "select", "select" },
+    [PADBTN_DUP]   = { "dup",   "dpad up" },   [PADBTN_DDOWN]  = { "ddown",  "dpad down" },
+    [PADBTN_DLEFT] = { "dleft", "dpad left" }, [PADBTN_DRIGHT] = { "dright", "dpad right" },
 };
 
-/* Reset the pad table to the per-platform stock scheme. 3DS puts digital movement on the face buttons
- * (Circle Pad = look); the PC controller puts it on the D-pad (left stick = analog move). */
+/* One row per action: the stem of its key in turok.cfg (`pad_<key>`), its label in the menu, and the button it starts on.
+ * The 3DS moves with the face buttons (the Circle Pad looks) and walks and changes ammo with the free ones of the D-pad;
+ * the PC controller moves with the D-pad (the left stick does so too), fires with the right trigger and changes weapons
+ * with the shoulders. */
+#ifdef PLATFORM_3DS
+#define PAD_DEF(n3ds, pc) PADBTN_##n3ds
+#else
+#define PAD_DEF(n3ds, pc) PADBTN_##pc
+#endif
+static const struct { const char *key, *label; int def; } s_padact[PADACT_MAX] = {
+    [PADACT_FORWARD]   = { "forward",      "forward",   PAD_DEF(X,      DUP) },
+    [PADACT_BACK]      = { "back",         "back ",     PAD_DEF(B,      DDOWN) },
+    [PADACT_STRAFE_L]  = { "strafe_left",  "strafe l",  PAD_DEF(Y,      DLEFT) },
+    [PADACT_STRAFE_R]  = { "strafe_right", "strafe r",  PAD_DEF(A,      DRIGHT) },
+    [PADACT_FIRE]      = { "fire",         "fire",      PAD_DEF(R,      ZR) },
+    [PADACT_JUMP]      = { "jump",         "jump",      PAD_DEF(L,      A) },
+    [PADACT_MAP]       = { "map",          "map",       PAD_DEF(SELECT, SELECT) },
+    [PADACT_WALK]      = { "walk",         "walk",      PAD_DEF(DLEFT,  X) },
+    [PADACT_WEAP_NEXT] = { "weapon_next",  "weap next", PAD_DEF(DUP,    R) },
+    [PADACT_WEAP_PREV] = { "weapon_prev",  "weap prev", PAD_DEF(DDOWN,  L) },
+    [PADACT_AMMO]      = { "ammo_type",    "ammo type", PAD_DEF(DRIGHT, Y) },
+};
+
+/* Reset the pad table to the platform's stock scheme. */
 void turokPadSetDefaults(void)
 {
-#ifdef PLATFORM_3DS
-    g_cfg_padbind[PADACT_FORWARD]   = PADBTN_X;      /* face-button diamond: X=fwd B=back Y=strafeL
-                                                      * A=strafeR */
-    g_cfg_padbind[PADACT_BACK]      = PADBTN_B;
-    g_cfg_padbind[PADACT_STRAFE_L]  = PADBTN_Y;
-    g_cfg_padbind[PADACT_STRAFE_R]  = PADBTN_A;
-    g_cfg_padbind[PADACT_FIRE]      = PADBTN_R;
-    g_cfg_padbind[PADACT_JUMP]      = PADBTN_L;
-    g_cfg_padbind[PADACT_MAP]       = PADBTN_SELECT; /* opens and closes the bottom-screen map */
-    g_cfg_padbind[PADACT_WALK]      = PADBTN_DLEFT;  /* a free button on the Old 3DS (the D-pad's up/down
-                                                      * cycle the weapons) */
-    g_cfg_padbind[PADACT_WEAP_NEXT] = PADBTN_DUP;
-    g_cfg_padbind[PADACT_WEAP_PREV] = PADBTN_DDOWN;
-    g_cfg_padbind[PADACT_AMMO]      = PADBTN_DRIGHT;
-#else /* PC controller */
-    g_cfg_padbind[PADACT_FORWARD]   = PADBTN_DUP;    /* D-pad movement; left stick is the analog move stick */
-    g_cfg_padbind[PADACT_BACK]      = PADBTN_DDOWN;
-    g_cfg_padbind[PADACT_STRAFE_L]  = PADBTN_DLEFT;
-    g_cfg_padbind[PADACT_STRAFE_R]  = PADBTN_DRIGHT;
-    g_cfg_padbind[PADACT_FIRE]      = PADBTN_ZR;     /* right trigger */
-    g_cfg_padbind[PADACT_JUMP]      = PADBTN_A;
-    g_cfg_padbind[PADACT_MAP]       = PADBTN_SELECT; /* Back/Select */
-    g_cfg_padbind[PADACT_WALK]      = PADBTN_X;
-    g_cfg_padbind[PADACT_WEAP_NEXT] = PADBTN_R;      /* shoulders cycle weapons */
-    g_cfg_padbind[PADACT_WEAP_PREV] = PADBTN_L;
-    g_cfg_padbind[PADACT_AMMO]      = PADBTN_Y;
-#endif
+    int a;
+    for (a = 0; a < PADACT_MAX; a++) g_cfg_padbind[a] = s_padact[a].def;
 }
 
 const char *turokPadActionLabel(int action)
@@ -382,7 +302,7 @@ const char *turokPadActionLabel(int action)
 }
 const char *turokPadButtonName(int padbtn)
 {
-    return (padbtn >= 0 && padbtn < PADBTN_MAX) ? s_padbtn_name[padbtn] : "none";
+    return (padbtn >= 0 && padbtn < PADBTN_MAX) ? s_padbtn[padbtn].name : "none";
 }
 
 /* Parse a `pad_<action> <buttontoken>` line into g_cfg_padbind. Unknown token -> unbound. */
@@ -393,24 +313,13 @@ static void turokConfigParsePad(const char *pkey, const char *pval)
     for (a = 0; a < PADACT_MAX; a++)
         if (!strcmp(name, s_padact[a].key)) {
             for (b = 0; b < PADBTN_MAX; b++)
-                if (!strcmp(pval, s_padbtn_token[b])) { g_cfg_padbind[a] = b; return; }
+                if (!strcmp(pval, s_padbtn[b].token)) { g_cfg_padbind[a] = b; return; }
             g_cfg_padbind[a] = PADBTN_NONE;
             return;
         }
 }
-#endif  /* PLATFORM_PORT */
 
-#ifdef PLATFORM_3DS
-/* 1 on a New 3DS, 0 on an Old 3DS. Asked once and cached: the console does not change under a running game. */
-static int cfg_is_new3ds(void)
-{
-    static int s_new3ds = -1;
-    if (s_new3ds < 0) { bool n = false; APT_CheckNew3DS(&n); s_new3ds = n ? 1 : 0; }
-    return s_new3ds;
-}
-#endif
-
-/* Draw-distance ceiling: the top of the options-menu slider. PC 3x; Old 3DS 2x; New 3DS 4x. The player picks
+/* Draw-distance ceiling: the top of the options-menu slider. PC 4x; Old 3DS 2x; New 3DS 4x. The player picks
  * the value; the default is per console (cfg_console_defaults: PC 1x, Old 3DS 2x, New 3DS 4x). On the 3DS the
  * slider moves only the scenery-only VISUAL far clip while gameplay stays stock (turok_far_split()/
  * turok_gameplay_drawdist()). The ceiling is per console, not per save: a card written on a New 3DS at 4x loads
@@ -418,7 +327,7 @@ static int cfg_is_new3ds(void)
 float turok_drawdist_max(void)
 {
 #ifdef PLATFORM_3DS
-    return cfg_is_new3ds() ? 4.0f : 2.0f;
+    return plat3dsIsNew() ? 4.0f : 2.0f;
 #else
     return 4.0f;
 #endif
@@ -476,8 +385,8 @@ float turok_gameplay_drawdist(void)
 /* ---- the key table ----
  * One row per `key value` setting. PLAYER rows are what turokConfigSave writes to turok.cfg. DEV rows are
  * instruments and A/B levers: they are read from turok.dev.cfg (a DEV row in turok.cfg is still honoured,
- * with a warning) and never written; a shipped build compiles them out. Binds (`bind_*`, `pad_*`) and the
- * string key `forcetint` are parsed separately. */
+ * with a warning) and never written; a shipped build compiles them out. Binds (`bind_*`, `pad_*`) are parsed
+ * separately. */
 enum { CK_BOOL, CK_INT, CK_CLAMP, CK_F2, CK_F4 };   /* CK_CLAMP: int clamped to [lo, hi]; CK_F2/F4: float,
                                                      * saved with 2/4 decimals */
 enum { CC_PLAYER, CC_DEV };
@@ -503,16 +412,20 @@ int   g_cfg_model_lod_max = 3;
 float g_cfg_model_lod_close = 0.05f, g_cfg_model_lod_mid = 0.05f;
 int   g_cfg_model_lod_max = 32;
 #endif
-int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_rays, g_cfg_fx_lights;
-int g_cfg_fx_heat;         /* 0 off .. 3 high (the heat warp tiers, turok_fx.h) */
-int g_cfg_fx_water_warp;  /* 0 off, 1 the water surface wobbles (refraction warp), 2 + sun glints */
-int g_cfg_fx_warp_r = 100;   /* DEV: the surface warp's radius, % of the half-pixel distance (09_fxwater.inc) */
-int g_cfg_fx_heat_force;   /* DEV: the scene copy taken every frame, nothing drawn (cost arm H0) */
-/* DEV capture poses (tmove.c reads them once the level has a player): qa_weapon = an AI_OBJECT_WEAPON_* to arm;
+int g_cfg_fx_water;        /* TURFX_WATER_*: what the water reflects */
+int g_cfg_fx_water_warp;   /* 0 off, 1 the water surface wobbles (refraction through the scene copy), 2 + sun glints */
+int g_cfg_fx_glow;         /* 0 off, 1 halos around bright emitters, 2 the wider, softer halo tier */
+int g_cfg_fx_lights;       /* 0 off, 1 flames light the world round them; needs fx_glow */
+int g_cfg_fx_rays;         /* 0 off, 1 the sun's light shafts */
+int g_cfg_fx_shadows;      /* 0 round (the N64's), 1 stretched away from the sun, 2 the enemy's own shape */
+int g_cfg_fx_sunlight;     /* 0 the N64's lighting, 1 .. TURFX_SUNLIGHT_MAX a stronger sun, baked at level load */
+int g_cfg_fx_heat;         /* 0 off, 1 warp patches over flames and embers, 2 + the heat curtains on the lava shores,
+                            * 3 + the heat sheets over the lava and a warm grade */
+int g_cfg_fx_grass;        /* 0 off, 1 four shells of grass over the grassy ground, swaying */
+/* DEV capture poses (qa_dev.c reads them once the level has a player): qa_weapon = an AI_OBJECT_WEAPON_* to arm;
  * qa_pos 1 = stand at (qa_pos_x, qa_pos_z) facing qa_pos_yaw (radians), set to 2 once done. */
 int   g_cfg_qa_weapon, g_cfg_qa_pos;
 float g_cfg_qa_pos_x, g_cfg_qa_pos_z, g_cfg_qa_pos_yaw;
-int g_cfg_fx_grass;        /* shell grass (turok_fx.h seam 7) */
 
 static const CfgKey s_keys[] = {
     /* player settings, in file order */
@@ -535,6 +448,14 @@ static const CfgKey s_keys[] = {
     { "stereo_strength",   CK_F4,   CC_PLAYER, CP_3DS, &g_cfg_stereo_strength },
     { "stereo_deep",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_stereo_deep },
     { "hud_bottom",        CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_hud_bottom },
+    { "music_volume",      CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_music_volume, 0, 255 },
+    { "sfx_volume",        CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_sfx_volume, 0, 255 },
+    { "hud_opacity",       CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_hud_opacity, 0, 255 },
+    { "look_sensitivity",  CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_look_sensitivity, 0, 255 },
+    { "move_sensitivity",  CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_move_sensitivity, 0, 255 },
+    { "right_handed",      CK_BOOL,  CC_PLAYER, CP_3DS, &g_cfg_right_handed },
+    { "blood",             CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_blood, 0, 2 },
+    { "difficulty",        CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_difficulty, 0, 2 },
     { "crosshair",         CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_crosshair, 0, 2 },
     { "map_style",         CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_map_style, 0, MAPV_STYLE_COUNT - 1 },
     { "map_zoom",          CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_map_zoom,  0, MAPV_ZOOM_STEPS - 1 },
@@ -562,65 +483,39 @@ static const CfgKey s_keys[] = {
     { "fx_sunlight",       CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_sunlight, 0, 3 },   /* applied at the next level load */
     { "fx_heat",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_heat,    0, 3 },
     { "fx_ground",         CK_BOOL,  CC_PLAYER, CP_ALL, &g_cfg_fx_grass },   /* "ground detail" (was fx_grass) */
-    { "fx_water_warp",     CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_water_warp, 0, 2 },
+    { "fx_water_warp",     CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_water_warp, 0, TURFX_WARP_MAX },
 #if TUROK_DEV
     /* run control and harness */
     { "debug",             CK_BOOL, CC_DEV, 0, &g_cfg_debug },
     { "warp",              CK_INT,  CC_DEV, 0, &g_cfg_warp },
     { "fakeinput",         CK_INT,  CC_DEV, 0, &g_cfg_fakeinput },
     { "capture_frame",     CK_INT,  CC_DEV, 0, &g_cfg_capture_frame },
-    { "forcemap",          CK_BOOL, CC_DEV, 0, &g_cfg_forcemap },
     { "fps",               CK_INT,  CC_DEV, 0, &g_cfg_fps },
     { "tick",              CK_INT,  CC_DEV, 0, &g_cfg_tick },
     { "realstep",          CK_INT,  CC_DEV, 0, &g_cfg_realstep },
     /* instruments */
     { "actor_skin",        CK_BOOL, CC_DEV, 0, &g_cfg_actor_skin },
-    { "renderstub",        CK_BOOL, CC_DEV, 0, &g_cfg_renderstub },
     { "diagperf",          CK_BOOL, CC_DEV, 0, &g_cfg_diagperf },
     { "memlog",            CK_BOOL, CC_DEV, 0, &g_cfg_memlog },
-    { "nocensus",          CK_BOOL, CC_DEV, 0, &g_cfg_nocensus },
-    { "selftest",          CK_BOOL, CC_DEV, 0, &g_cfg_selftest },
-    { "linstress",         CK_INT,  CC_DEV, 0, &g_cfg_linstress },
-#ifdef PLATFORM_3DS
-    { "c3ddiet",           CK_INT,  CC_DEV, 0, &g_cfg_c3ddiet },
-#endif
 #ifdef TUROK_CMDDUMP
     { "gpuprobe",          CK_BOOL, CC_DEV, 0, &g_cfg_gpuprobe },
 #endif
     /* audio */
     { "audio_3ds",         CK_BOOL, CC_DEV, 0, &g_cfg_audio_3ds },
-    { "synth_unlock_mix",  CK_BOOL, CC_DEV, 0, &g_cfg_synth_unlock_mix },
     { "audio_prof",        CK_BOOL, CC_DEV, 0, &g_cfg_audio_prof },
-    { "audio_core1_pct",   CK_INT,  CC_DEV, 0, &g_cfg_audio_core1_pct },
-    { "amix_selftest",     CK_BOOL, CC_DEV, 0, &g_cfg_amix_selftest },
-    /* stereo tuning terms (the menu exposes stereo_strength only) */
-    { "stereo_z",          CK_F4,   CC_DEV, 0, &g_cfg_stereo_z },
-    { "stereo_w",          CK_F4,   CC_DEV, 0, &g_cfg_stereo_w },
     /* native renderer levers */
     { "sectcull",          CK_BOOL,  CC_DEV, 0, &g_cfg_sectcull },
     { "stagecull",         CK_BOOL,  CC_DEV, 0, &g_cfg_stagecull },
-    /* graphics effects: measurement arms */
-    { "fx_heat_force",     CK_BOOL,  CC_DEV, 0, &g_cfg_fx_heat_force },
     /* capture poses (tools/heat_capture_check.sh) */
     { "qa_weapon",         CK_INT,   CC_DEV, 0, &g_cfg_qa_weapon },
     { "qa_pos",            CK_BOOL,  CC_DEV, 0, &g_cfg_qa_pos },
     { "qa_pos_x",          CK_F2,    CC_DEV, 0, &g_cfg_qa_pos_x },
     { "qa_pos_z",          CK_F2,    CC_DEV, 0, &g_cfg_qa_pos_z },
     { "qa_pos_yaw",        CK_F4,    CC_DEV, 0, &g_cfg_qa_pos_yaw },
-    { "fx_warp_r",         CK_CLAMP, CC_DEV, 0, &g_cfg_fx_warp_r, 10, 200 },
 #endif
 };
 #define N_KEYS ((int)(sizeof s_keys / sizeof s_keys[0]))
 
-/* Keys whose levers are gone. An old card that still carries one is ignored, with one log line per key. */
-static const char *const s_retired[] = {
-    "mpflip", "nativepoint", "bake", "fogclamp", "bake_textures", "bake_mesh", "bake_swz",
-    "linlock", "natcull", "nativemip", "nativefog", "nativefogpre", "nativefogscale", "nativefogwinv",
-    "nativeuvbias", "nativestagepass", "nativeshade", "nativeshadeprev", "nativeaprimshade", "nativefogref",
-    "native", "drawdistmax", "natfog", "nodecull", "map_bottom",
-    "bottom_backlight",
-};
-#define N_RETIRED ((int)(sizeof s_retired / sizeof s_retired[0]))
 /* Renamed keys: the old name is still read (as the new one) and never written; the next save writes the new name. */
 static const char *const s_renamed[][2] = {
     { "fx_grass", "fx_ground" },     /* the shell grass ships as the "ground detail" row (2026-12-19) */
@@ -703,7 +598,9 @@ static int s_cfg_has_hdtex;   /* the player file has an `hdtex` row, so 2.2.0 or
  * with one log line telling the player to move it. Unknown keys are ignored. */
 static void cfg_parse_file(const char *path, int is_dev)
 {
-    static unsigned char warned[N_KEYS], warned_retired[N_RETIRED];
+#if TUROK_DEV
+    static unsigned char warned[N_KEYS];
+#endif
     FILE *f = fopen(path, "r");
     char  line[160], key[64], sval[64];
     double val;
@@ -719,37 +616,10 @@ static void cfg_parse_file(const char *path, int is_dev)
             continue;
         /* Bind lines carry STRING values, so they are consumed before the numeric parse (which would skip
          * them). */
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
         if (!strncmp(key, "bind_", 5)) { turokConfigParseBind(key, sval); continue; }
 #endif
-#ifdef PLATFORM_PORT
         if (!strncmp(key, "pad_", 4))  { turokConfigParsePad(key, sval); continue; }
-#endif
-#if TUROK_DEV
-        if (!strcmp(key, "forcetint")) {              /* "r,g,b,a" */
-            int v[4] = { 0, 0, 0, 0 };
-            const char *q = sval;
-            for (i = 0; i < 4 && *q; i++) {
-                v[i] = atoi(q);
-                while (*q && *q != ',') q++;
-                if (*q == ',') q++;
-            }
-            for (i = 0; i < 4; i++)
-                g_cfg_forcetint_rgba[i] = (unsigned char) v[i];
-            g_cfg_forcetint = g_cfg_forcetint_rgba[3] ? 1 : 0;
-            continue;
-        }
-#endif
-        for (i = 0; i < N_RETIRED; i++) {
-            if (!strcmp(key, s_retired[i])) {
-                if (!warned_retired[i])
-                    fprintf(stderr, "[config] retired key '%s' ignored\n", key);
-                warned_retired[i] = 1;
-                break;
-            }
-        }
-        if (i < N_RETIRED)
-            continue;
         for (i = 0; i < N_RENAMED; i++)
             if (!strcmp(key, s_renamed[i][0])) { snprintf(key, sizeof key, "%s", s_renamed[i][1]); break; }
         for (i = 0; i < N_KEYS && strcmp(key, s_keys[i].name); i++)
@@ -791,7 +661,7 @@ static void cfg_parse_file(const char *path, int is_dev)
 static void cfg_console_defaults(void)
 {
 #ifdef PLATFORM_3DS
-    const int n3ds = cfg_is_new3ds();
+    const int n3ds = plat3dsIsNew();
     g_cfg_drawdist      = n3ds ? 4.0f : 2.0f;           /* each console's turok_drawdist_max() */
     g_cfg_framecap30    = 1;
     g_cfg_hdtex         = 1;
@@ -823,14 +693,12 @@ static void cfg_upgrade_old_file(void)
 void turokConfigLoad(void)
 {
     cfg_console_defaults();           /* per-console defaults first, so any saved key overrides them */
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
     turokBindsSetDefaults();          /* stock scheme first, so cfg `bind_*` lines override + an absent file =
                                        * defaults */
 #endif
-#ifdef PLATFORM_PORT
     turokPadSetDefaults();            /* gamepad remap: stock scheme first, so cfg `pad_*` override + absent =
                                        * defaults */
-#endif
 
     cfg_parse_file(cfg_path(), 0);
 #ifdef PLATFORM_3DS
@@ -840,14 +708,6 @@ void turokConfigLoad(void)
     cfg_parse_file(dev_cfg_path(), 1);
 #endif
 
-#if defined(PLATFORM_3DS) && !TUROK_HW_INSTRUMENTED
-    /* renderstub suppresses every draw, so a value left over from a profiling session (or copied in
-     * by hand) turns normal play into a black screen with the game still running. It is a
-     * harness-only instrument now: the play build always renders. */
-    g_cfg_renderstub = 0;
-#endif
-
-#ifdef PLATFORM_PORT
     /* Self-heal an unusable pad-bind table: if EVERY action is unbound, nothing but the
      * hard-wired START works. Restore stock for the session (a single deliberate NONE, e.g.
      * the 3DS default MAP=none, is preserved). Do not rewrite the file here. */
@@ -859,12 +719,6 @@ void turokConfigLoad(void)
         }
         if (!any) { turokPadSetDefaults(); g_cfg_padbind_dirty = 1; }
     }
-#endif
-
-#if TUROK_DEV
-    if (g_cfg_selftest)
-        g_cfg_debug = 1;                  /* the self-test results are boot.log lines */
-#endif
 
     /* Snap the draw distance to its 0.5 steps and clamp it to this console's ceiling (turok_drawdist_sanitize). */
     g_cfg_drawdist = turok_drawdist_sanitize(g_cfg_drawdist);
@@ -876,7 +730,7 @@ void turokConfigLoad(void)
     g_turok_walk_mode = g_cfg_walk_default;   /* seed the run/walk toggle from the saved default */
     fprintf(stderr, "[config] loaded '%s' (sens=%.2f invert=%d walk=%d win=%dx%d)\n",
             cfg_path(), g_cfg_mouse_sens, g_cfg_mouse_invert, g_cfg_walk_default, g_cfg_win_w, g_cfg_win_h);
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
     fprintf(stderr, "[input] %d binds active, fire=%s forward=%s jump=%s\n",
             (int)BIND_MAX, g_cfg_bind[BIND_FIRE][0], g_cfg_bind[BIND_FORWARD][0], g_cfg_bind[BIND_JUMP][0]);
 #endif
@@ -903,25 +757,23 @@ void turokConfigSave(void)
         else if (k->type == CK_F4)  fprintf(f, "%s %.4f\n", k->name, *(float *)k->ptr);
         else                        fprintf(f, "%s %d\n",   k->name, *(int *)k->ptr);
     }
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
     {   int i;
         fprintf(f, "# input bindings — key:<sdl name>, mouse1..5, wheelup/wheeldown, none\n");
-        for (i = 0; i < N_BIND_KEYS; i++) {
-            fprintf(f, "bind_%s %s\n",  s_bind_keys[i].name, g_cfg_bind[s_bind_keys[i].action][0]);
-            fprintf(f, "bind_%s2 %s\n", s_bind_keys[i].name, g_cfg_bind[s_bind_keys[i].action][1]);
+        for (i = 0; i < BIND_MAX; i++) {
+            fprintf(f, "bind_%s %s\n",  s_bind[i].key, g_cfg_bind[i][0]);
+            fprintf(f, "bind_%s2 %s\n", s_bind[i].key, g_cfg_bind[i][1]);
         }
     }
 #endif
-#ifdef PLATFORM_PORT
     {   int i;
         fprintf(f, "# gamepad button binds — a b x y l r zl zr start select dup ddown dleft dright none\n");
         for (i = 0; i < PADACT_MAX; i++) {
             int b = g_cfg_padbind[i];
             if (b < 0 || b >= PADBTN_MAX) b = PADBTN_NONE;
-            fprintf(f, "pad_%s %s\n", s_padact[i].key, s_padbtn_token[b]);
+            fprintf(f, "pad_%s %s\n", s_padact[i].key, s_padbtn[b].token);
         }
     }
-#endif
     fclose(f);
     fprintf(stderr, "[config] saved '%s' (win=%dx%d fullscreen=%d drawdist=%.2f)\n",
             cfg_path(), g_cfg_win_w, g_cfg_win_h, g_cfg_fullscreen, g_cfg_drawdist);

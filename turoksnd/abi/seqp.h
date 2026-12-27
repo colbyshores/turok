@@ -33,5 +33,4 @@ void		__seqpReleaseVoice(ALSeqPlayer *seqp, ALVoice *voice,
 
 void            __seqpStopOsc(ALSeqPlayer *seqp, ALVoiceState *vs);
 
-void		__postNextSeqEvent(ALSeqPlayer *seqp);			/* sct 11/7/95 */
 

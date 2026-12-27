@@ -15,15 +15,14 @@ results here over the whole input domain mean the rewrite only removed or reorde
 Uniforms are matched by name.
 
 BOOL COVERAGE. By default every bool uniform the two programs share is enumerated as an exhaustive
-product -- all 12 of tgfx_native.v.pica's (uv_quant, texgen_en, light_en, fog_en, fogwinv,
-shade_white, eye3d, light_more, water_en, heat_en, grass_en, wrefl_en), i.e. the 7 base bools, the
+product -- all 10 of tgfx_native.v.pica's (uv_quant, texgen_en, light_en, fog_en,
+eye3d, light_more, water_en, heat_en, grass_en, wrefl_en), i.e. the 5 base bools, the
 4 fx bools and light_more -- so the heat / shell-grass / water-reflection paths are actually
 executed, not only the plain path. light_more is enumerated like any other bool and the light
 registers are steered to match it (light_more true => 2..4 directional lights present, false => 0..1),
 because an absent light adds exactly 0 to the shade and its registers are zero, as the backend
-uploads them. With --samples unset, every combination gets 12 samples, so the shipped pair is
-compared over 4096 combinations x 49152 samples = 737280 mapped output component comparisons.
---base-bools-only restores the narrow pre-2026-12 sweep (the 7 base bools only, light_more driven by
+uploads them. With --samples unset, every combination gets 12 samples.
+--base-bools-only restores the narrow pre-2026-12 sweep (the base bools only, light_more driven by
 the sampled light count, 20000 samples) -- kept for reproducing that older claim, NOT for gating a
 rewrite of the fx paths: it never executes them.
 
@@ -204,7 +203,7 @@ class Shader:
 # The 7 bools the pre-2026-12 sweep enumerated. They are NOT enough to prove a rewrite of the fx
 # paths: water_en / heat_en / grass_en / wrefl_en stay false, so the heat, shell-grass and
 # water-reflection blocks never execute and a rewrite of them is untested.
-BASE_BOOLS = ("uv_quant", "texgen_en", "light_en", "fog_en", "fogwinv", "shade_white", "eye3d")
+BASE_BOOLS = ("uv_quant", "texgen_en", "light_en", "fog_en", "eye3d")
 FX_BOOLS = ("water_en", "heat_en", "grass_en", "wrefl_en")
 # light_more is enumerated with them (and the light registers steered to match) rather than driven
 # from the sample, so both of its values are crossed with every fx combination.

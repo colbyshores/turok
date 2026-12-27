@@ -1,5 +1,5 @@
-/* test_evtq.c -- host test of the libaudio players' event queues (turoksnd/abi sndplayer.c, csplayer.c,
- * seqplayer.c); run by tools/test_evtq.sh.
+/* test_evtq.c -- host test of the libaudio players' event queues (turoksnd/abi sndplayer.c, csplayer.c);
+ * run by tools/test_evtq.sh.
  *
  * A player's voice handler loops until it reads an event with a delta, and the one event that always has
  * one is its own API event, which comes back every frameTime. The application posts into the same queue
@@ -108,7 +108,6 @@ static void run(const char *name, ALPlayer *node, ALEventQueue *q, int apiType, 
 
 static ALSndPlayer s_sndp;
 static ALCSPlayer  s_csp;
-static ALSeqPlayer s_seqp;
 static void post_sndp(void) { alSndpSetSound(&s_sndp, 0); alSndpSetVol(&s_sndp, 1000); }
 static void post_sndp_ctl(void)   /* slot 1 has no sound: a play and a stop both return in the handler */
 {
@@ -117,7 +116,6 @@ static void post_sndp_ctl(void)   /* slot 1 has no sound: a play and a stop both
 	if (n++ & 1) alSndpStop(&s_sndp); else alSndpPlay(&s_sndp);
 }
 static void post_csp(void)  { alCSPSetVol(&s_csp, 1000); }
-static void post_seqp(void) { alSeqpSetVol(&s_seqp, 1000); }
 
 /* 4-6: the sound player's coalescing, on a 2-sound player with a MAX_EVENTS2-item queue. */
 static ALSndPlayer s_sndp2;
@@ -271,12 +269,12 @@ static void coalesce(ALHeap *hp)
 
 int main(void)
 {
+	ALSeqpConfig qc;
 	static u8 heapBuf[1 << 16];
 	static ALGlobals globals;
 	static ALSound sound;
 	ALHeap hp;
 	ALSndpConfig sc;
-	ALSeqpConfig qc;
 
 	signal(SIGALRM, on_alarm);
 	alGlobals = &globals;
@@ -296,13 +294,10 @@ int main(void)
 	alCSPNew(&s_csp, &qc);
 	run("compact sequence player", &s_csp.node, &s_csp.evtq, AL_SEQP_API_EVT, post_csp);
 
-	alSeqpNew(&s_seqp, &qc);
-	run("sequence player", &s_seqp.node, &s_seqp.evtq, AL_SEQP_API_EVT, post_seqp);
-
 	coalesce(&hp);
 
 	if (fails) { fprintf(stderr, "test_evtq: %d check(s) failed\n", fails); return 1; }
-	printf("test_evtq: PASS (3 players, 200 rounds each, up to %d posts into a %d-item queue; "
+	printf("test_evtq: PASS (2 players, 200 rounds each, up to %d posts into a %d-item queue; "
 	       "sound player coalescing: %lu coalesced, %lu dropped)\n",
 	       3 * MAX_EVENTS, MAX_EVENTS, g_alSndpCoalesced, g_alEvtqDropped);
 	return 0;

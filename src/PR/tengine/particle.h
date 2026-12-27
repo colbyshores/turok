@@ -15,9 +15,7 @@
 #define	PARTICLE_HASHITWALL		(1 << 2)
 #define	PARTICLE_PERMANENT 		(1 << 3)	// Can't be deleted if set
 #define	PARTICLE_DELETE	 		(1 << 4)	// Deallocate as soon as possible
-#ifdef PLATFORM_PORT
 #define	PARTICLE_PLAYERSHOT		(1 << 5)	// It left the weapon in the player's hand (drawing only, TGFX_MF_SHOT)
-#endif
 
 typedef struct CParticle_t
 {
@@ -60,7 +58,7 @@ extern	CParticle			*p_particle_glare;
 
 void		CParticle__Construct				(CParticle *pThis);
 
-void		CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache);
+void		CParticle__Draw(CParticle *pThis, CCartCache *pCache);
 
 void		CParticle__Delete							(CParticle *pThis);
 void		CParticle__Spawn							(CParticle *pThis, int nType, BOOL Blood);
@@ -77,7 +75,6 @@ void		CParticle__InstanceCollision			(CParticle *pThis);
 void		CParticle__EveryFrame					(CParticle *pThis);
 void		CParticle__EndLife						(CParticle *pThis);
 void		CParticle__Done							(CParticle *pThis);
-BOOL		CParticle__IsInAntiGrav					(CParticle *pThis);
 BOOL		CParticle__IsInWater						(CParticle *pThis);
 #define	CParticle__DoSoundEffect(pThis, nSoundType, Looping, pvPos) CScene__DoSoundEffect(&GetApp()->m_Scene, nSoundType, Looping, pThis, pvPos, 0)
 
@@ -118,14 +115,9 @@ void			CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSo
 														  CVector3 vBaseVelocity, CQuatern qRotateDirection,
 														  CVector3 vPos, CGameRegion *pRegion, int nEdge /*=PARTICLE_NOEDGE*/, BOOL Blood);
 void			CParticleSystem__DeallocateParticle(CParticleSystem *pThis, CParticle *pParticle);
-void			CParticleSystem__DeallocateAllParticles(CParticleSystem *pThis);
-void			CParticleSystem__Draw(CParticleSystem *pThis, Gfx **ppDLP);
-#ifdef PLATFORM_PORT
+void			CParticleSystem__Draw(CParticleSystem *pThis);
 void			CParticleSystem__FarEmitterConsider(CGameStaticInstance *pStat);
-void			CParticleSystem__DrawFarEmitters(CParticleSystem *pThis, Gfx **ppDLP);
-#endif
-void			CParticleSystem__DetonateGrenade(CParticleSystem *pThis);
-void			CParticleSystem__DetonateAllGrenades(CParticleSystem *pThis);
+void			CParticleSystem__DrawFarEmitters(CParticleSystem *pThis);
 
 /////////////////////////////////////////////////////////////////////////////
 #endif // _INC_PARTICLE

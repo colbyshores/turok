@@ -67,11 +67,6 @@ void alCSeqNextEvent(ALCSeq *seq,ALEvent *evt)
     u32     firstTrack;
     u32     lastTicks = seq->lastDeltaTicks;
 
-#ifdef _DEBUG
-    /* sct 1/17/96 - Warn if we are beyond the end of sequence. */
-    if (!seq->validTracks)
-	__osError(ERR_ALSEQOVERRUN, 0);
-#endif
     
 
     for(i = 0; i < 16 ; i++)
@@ -199,10 +194,6 @@ static u32 __alCSeqGetTrackEvent(ALCSeq *seq, u32 track, ALEvent *event)
             event->type = AL_CSP_LOOPEND;
         }
 
-#ifdef _DEBUG        
-        else
-            __osError(ERR_ALSEQMETA, 1, type);
-#endif
         
     }
     else
@@ -216,10 +207,6 @@ static u32 __alCSeqGetTrackEvent(ALCSeq *seq, u32 track, ALEvent *event)
         }
         else     /* running status */
         {
-#ifdef _DEBUG
-            if(seq->lastStatus[track] == 0)
-                __osError(ERR_ALCSEQZEROSTATUS, 1, track);
-#endif
             event->msg.midi.status = seq->lastStatus[track];
             event->msg.midi.byte1 = status;
         }
@@ -231,10 +218,6 @@ static u32 __alCSeqGetTrackEvent(ALCSeq *seq, u32 track, ALEvent *event)
             if((event->msg.midi.status & 0xf0) == AL_MIDI_NoteOn)
             {
                 event->msg.midi.duration = __readVarLen(seq,track);
-#ifdef _DEBUG                
-                if(event->msg.midi.byte2 == 0)
-                    __osError( ERR_ALCSEQZEROVEL, 1, track);
-#endif                
             }
         }
         else
@@ -243,91 +226,6 @@ static u32 __alCSeqGetTrackEvent(ALCSeq *seq, u32 track, ALEvent *event)
     return TRUE;
 }
 
-f32 alCSeqTicksToSec(ALCSeq *seq, s32 ticks, u32 tempo)
-{
-    return ((f32) (((f32)(ticks) * (f32)(tempo)) /
-                     ((f32)(seq->base->division) * 1000000.0)));
-}
-
-u32 alCSeqSecToTicks(ALCSeq *seq, f32 sec, u32 tempo)
-{
-    return (u32)(((sec * 1000000.0) * seq->base->division) / tempo);
-}
-
-
-s32 alCSeqGetTicks(ALCSeq *seq)
-{
-    return seq->lastTicks; 
-}
-
-
-void alCSeqNewMarker(ALCSeq *seq, ALCSeqMarker *m, u32 ticks)
-{
-    ALEvent     evt;
-    ALCSeq      tempSeq;
-    s32         i;
-    
-
-    alCSeqNew(&tempSeq, (u8*)seq->base);
-    
-    do {
-        m->validTracks    = tempSeq.validTracks;
-        m->lastTicks      = tempSeq.lastTicks;
-        m->lastDeltaTicks = tempSeq.lastDeltaTicks;
-        
-        for(i=0;i<16;i++)
-        {
-            m->curLoc[i]        = tempSeq.curLoc[i];
-            m->curBUPtr[i]      = tempSeq.curBUPtr[i];
-            m->curBULen[i]      = tempSeq.curBULen[i];
-            m->lastStatus[i]    = tempSeq.lastStatus[i];
-            m->evtDeltaTicks[i] = tempSeq.evtDeltaTicks[i];
-        }
-        
-        alCSeqNextEvent(&tempSeq, &evt);
-        
-        if (evt.type == AL_SEQ_END_EVT)
-            break;
-        
-    } while (tempSeq.lastTicks < ticks);
-
-}
-
-void alCSeqSetLoc(ALCSeq *seq, ALCSeqMarker *m)
-{
-    s32     i;
-    
-    seq->validTracks    = m->validTracks;
-    seq->lastTicks      = m->lastTicks;
-    seq->lastDeltaTicks = m->lastDeltaTicks;
-
-    for(i=0;i<16;i++)
-    {
-        seq->curLoc[i]        = m->curLoc[i];
-        seq->curBUPtr[i]      = m->curBUPtr[i];
-        seq->curBULen[i]      = m->curBULen[i];
-        seq->lastStatus[i]    = m->lastStatus[i];
-        seq->evtDeltaTicks[i] = m->evtDeltaTicks[i];
-    }
-}
-
-void alCSeqGetLoc(ALCSeq *seq, ALCSeqMarker *m)
-{
-    s32     i;
-    
-    m->validTracks    = seq->validTracks;
-    m->lastTicks      = seq->lastTicks;
-    m->lastDeltaTicks = seq->lastDeltaTicks;
-
-    for(i=0;i<16;i++)
-    {
-        m->curLoc[i]        = seq->curLoc[i];
-        m->curBUPtr[i]      = seq->curBUPtr[i];
-        m->curBULen[i]      = seq->curBULen[i];
-        m->lastStatus[i]    = seq->lastStatus[i];
-        m->evtDeltaTicks[i] = seq->evtDeltaTicks[i];
-    }
-}
 
 /* non-aligned byte reading routines */
 static u8 __getTrackByte(ALCSeq *seq,u32 track)

@@ -18,18 +18,6 @@ typedef struct {
     int        refs;   /* PD-revision 4: owners sharing this content hash (dedup) */
     /* PD-revision 3: object-space AABB for the near-plane straddle test. */
     float      mn[3], mx[3];
-    /* 3DS-3: the GPU's view of this mesh. `bi` is built ONCE, at create, and never edited
-     * afterwards — vault `citro3d-bufinfo-edits-after-the-first-draw-are-never-sent`: a BufInfo
-     * mutated after it has been submitted keeps the OLD configuration on the GPU, silently.
-     * Note the current draw does NOT submit `bi`; it expands `verts` on the CPU each frame
-     * (tgfx_c3d.c, the draw's per-vertex peek/poke). `verts` is therefore written through by
-     * tgfx_mesh_update_verts() for morph destinations, while `bi` stays build-once. If the
-     * BufInfo draw is ever revived, that write-through needs a GSPGPU_FlushDataCache (the ARM
-     * D-cache is not coherent with PICA DMA; create has the same latent gap today).
-     * `bi_ok` being 0 means the linearAlloc failed: the draw then skips this mesh rather than
-     * submitting a BufInfo that points at nothing (a silent GPU hang class). */
-    C3D_BufInfo bi;
-    int        bi_ok;
     C3dPlanMemo pm;    /* the plan of this mesh's previous draw */
 } C3dMesh;
 static C3dMesh *s_meshes; static int s_nmesh, s_capmesh;
@@ -51,9 +39,6 @@ static uint32_t s_str_gen = 1;   /* the streaming buffer's frame; a mesh's str_g
                                    * ~6.7 MB and starved texture uploads (objects vanished); the timedemo win
                                    * needs ~0.5 MB. Past the cap a mesh takes the streaming path. */
 #define C3D_RET_IDLE_AGE   120u   /* frames undrawn before a span yields to a refused mesh */
-extern int g_cfg_debug;
-extern int g_cfg_selftest;
-extern uint32_t gfx_citro3d_lin_first(const void *p);
 /* The two layouts the GPU reads native vertices in (TGFX3DS_VF_MESH, TGFX3DS_VF_DYN) are these structs. */
 _Static_assert(sizeof(TGfxVtxN64) == 16 && offsetof(TGfxVtxN64, flag) == 6 && offsetof(TGfxVtxN64, s) == 8 &&
                offsetof(TGfxVtxN64, cn) == 12, "TGFX3DS_VF_MESH layout");
@@ -68,12 +53,10 @@ static int s_ret_want;   /* a mesh was refused a span since the last frame bound
 static uint32_t c3d_ret_bytes(void) { return tgfx_resid_total(TGFX_RK_SPAN, TGFX_HEAP_GPU) + s_ret_retire_b; }
 
 static void c3d_ret_log(const char *why) {
-    char b[200];
-    snprintf(b, sizeof b, "[tgfx3ds] vboretain %s: live=%u meshes %uKB peak=%uKB refused=%u failed=%u linFreeKB=%u",
+    turokLog("[tgfx3ds] vboretain %s: live=%u meshes %uKB peak=%uKB refused=%u failed=%u linFreeKB=%u",
              why, (unsigned)s_nretire + (unsigned)tgfx_resid_live(TGFX_RK_SPAN), (unsigned)(c3d_ret_bytes() >> 10),
              (unsigned)(s_ret_peak_b >> 10),
              (unsigned)s_ret_refused, (unsigned)s_ret_fail, (unsigned)(linearSpaceFree() >> 10));
-    plat3dsBootLog(b);
 }
 static int c3d_retire_reserve(int extra);
 static TGfxVtxN64 *c3d_exp_alloc_lin(C3dMesh *m, int ni) {
@@ -181,7 +164,6 @@ static uint32_t s_tex_hold;   /* the frame-hold generation; defined with C3D_FRA
 /* Textures outrank retained expansions: on a texture-upload OOM, queue every retained span for release
  * (freed after the next C3D_FrameBegin, so nothing in flight is touched). Those meshes fall back to the
  * streaming path on their next draw; the texture retries a few frames later into the freed space. */
-extern int turokGfxRenderFrame(void);
 static void c3d_ret_shed(void) {
     static int s_shed_rf = -1;
     int i, rf = turokGfxRenderFrame();
@@ -194,10 +176,8 @@ static void c3d_ret_shed(void) {
 }
 static C3dTex  *s_textures; static int s_ntex, s_captex;
 /* TEXLOOKUP-O1: content-hash registry index (tgfx_hashidx.h; 8 KB heads + 13 B/slot, grown with
- * the slot table). Linked at the one create point where a slot becomes used, unlinked at release,
- * reset at shutdown. s_texidx_bad latches on an insert OOM; lookups then fall back to the scan. */
+ * the slot table). Linked at the one create point where a slot becomes used, unlinked at release. */
 static TGfxHashIdx s_texidx;
-static int s_texidx_bad;
 
 /* ============================ texture residency ============================
  * LRU eviction of GPU images, by budget and under linear-heap pressure. Each slot's class (pinned or
@@ -220,19 +200,13 @@ static int s_texidx_bad;
  * budget and this reserve (the pressure low-water mark plus mesh sources and staging). */
 #define C3D_TEXPOOL_RESERVE_KB 8192u
 #define C3D_TEXPOOL_MIN_BUDGET_KB 4096u
-#ifdef TUROK_TEXPOOL_STRESS
-#define C3D_TEXPOOL_PROOF 1           /* the residency regression build (Makefile.3ds TEXPOOL_STRESS=1) */
-#define C3D_TEXPOOL_MEMW_EVERY 30u    /* the proof run reads the eviction count before its capture frame */
-#else
 #define C3D_TEXPOOL_MEMW_EVERY 600u   /* frames between [memw] lines (debug 1) */
-#endif
 static uint32_t s_texpool_frame = C3D_TEXPOOL_MIN_AGE;   /* the replaying frame; advanced at frame reset */
 #define C3D_TEXPOOL_NEXT (s_texpool_frame + 1u)          /* the replay a build-phase use feeds */
 static uint32_t s_texpool_budget;     /* bytes; set at the first frame boundary */
 static unsigned s_texpool_ev_oom;     /* evictions made to admit an upload that did not fit */
 static unsigned s_texpool_oom;        /* uploads that failed after eviction ran out of candidates */
 static unsigned s_texpool_untex;      /* replayed draws skipped because their texture has no image */
-extern int turokGfxRenderFrame(void);
 
 static uint32_t c3d_texpool_price(int pw, int ph, int bpp) {
     return (uint32_t) (pw * ph * bpp);
@@ -300,20 +274,6 @@ static void c3d_tex_free_image(C3dTex *t) {
     if (t->held == s_tex_hold) c3d_tex_retire(t);
     else C3D_TexDelete(&t->tex);
 }
-#ifdef C3D_TEXPOOL_PROOF
-/* Proof builds only: while s_texpool_touch_on, drop an evictable image at its first build-phase use of
- * the frame, so every use re-uploads through the hydrate branch. The previous replay may still be
- * reading it on the GPU, so the image goes through the retire list. */
-static int s_texpool_touch_on;
-static void c3d_texpool_stress_touch(C3dTex *t) {
-    const int slot = c3d_tex_slot(t);
-    if (!s_texpool_touch_on) return;
-    if (!t->ok || tgfx_resid_class(TGFX_RK_TEX, slot) != TGFX_RC_EVICTABLE
-        || tgfx_resid_last_use(TGFX_RK_TEX, slot) == C3D_TEXPOOL_NEXT) return;
-    c3d_tex_retire(t);
-    c3d_texpool_drop(t);
-}
-#endif
 /* C3D_TexInit (with `max_level` mip levels below the base), evicting least-recently-used images until the
  * allocation succeeds. */
 static int c3d_texpool_admit(C3D_Tex *tex, int pw, int ph, GPU_TEXCOLOR fmt, int max_level, size_t need) {
@@ -338,11 +298,10 @@ static int c3d_texpool_admit(C3D_Tex *tex, int pw, int ph, GPU_TEXCOLOR fmt, int
 static void c3d_texpool_memw(void) {
     int i, live = 0, gpu = 0, own_live = 0, own_cap = 0;
     TGfxResStats rs;
-    char b[400];
     for (i = 0; i < s_ntex; i++) if (s_textures[i].used) { live++; if (s_textures[i].ok) gpu++; }
     tgfx_resid_stats(&rs);
     tgfx_owner_stats(&own_live, &own_cap);
-    snprintf(b, sizeof b, "[memw] f=%d linFreeKB=%u liveTex=%d gpuTex=%d texKB=%u retKB=%u texOOM=%u "
+    turokLog("[memw] f=%d linFreeKB=%u liveTex=%d gpuTex=%d texKB=%u retKB=%u texOOM=%u "
              "evicted=%u evOOM=%u untex=%u liveMesh=%d regFail=%u mainUsedKB=%u mainBigKB=%u "
              "texBudKB=%u meshKB=%u lvl=%u ledger=%d texPkKB=%u meshPkKB=%u texRet=%u",
              turokGfxRenderFrame(), (unsigned) (linearSpaceFree() >> 10),
@@ -356,16 +315,12 @@ static void c3d_texpool_memw(void) {
              rs.levels, own_live,
              (unsigned) (rs.peak[TGFX_RK_TEX][TGFX_HEAP_GPU] >> 10),
              (unsigned) (rs.peak[TGFX_RK_MESH][TGFX_HEAP_GPU] >> 10), s_tex_retire_n);
-    plat3dsBootLog(b);
 }
 #endif
 /* Frame boundary (after C3D_FrameBegin(SYNCDRAW): the GPU is idle). Images past the texture budget and,
  * under linear pressure, images idle for C3D_TEXPOOL_IDLE_AGE frames are evicted oldest first, so uploads
- * rarely have to evict mid-frame. TUROK_TEXPOOL_STRESS instead evicts every evictable image not used this
- * frame and re-uploads every used one on its first use: its output must equal a normal build's, which
- * proves rehydration exact. */
+ * rarely have to evict mid-frame. */
 static void c3d_texpool_frame(void) {
-    extern int g_cfg_debug;
     const int *c;
     int n, k;
     s_texpool_frame++;
@@ -376,13 +331,6 @@ static void c3d_texpool_frame(void) {
         const uint64_t floor = (uint64_t) C3D_TEXPOOL_MIN_BUDGET_KB << 10;
         s_texpool_budget = (uint32_t) (room > keep + floor ? room - keep : floor);
     }
-#ifdef TUROK_TEXPOOL_STRESS
-    { static int s_said;
-      if (!s_said++) plat3dsBootLog("[texpool] STRESS build: every evictable image evicted each frame"); }
-    s_texpool_touch_on = 1;
-    n = tgfx_resid_lru(TGFX_RK_TEX, TGFX_HEAP_GPU, 1u, &c);
-    for (k = 0; k < n; k++) c3d_texpool_evict_slot(c[k]);
-#else
     tgfx_resid_trim(TGFX_RK_TEX, TGFX_HEAP_GPU, s_texpool_budget, C3D_TEXPOOL_IDLE_AGE,
                     C3D_TEXPOOL_FRAME_MAX, c3d_texpool_evict_slot);
     if ((size_t) linearSpaceFree() < ((size_t) C3D_TEXPOOL_LOW_KB << 10)) {
@@ -391,7 +339,6 @@ static void c3d_texpool_frame(void) {
                     && (size_t) linearSpaceFree() < ((size_t) C3D_TEXPOOL_HIGH_KB << 10); k++)
             c3d_texpool_evict_slot(c[k]);
     }
-#endif
 #if TUROK_DEV
     if (g_cfg_debug && (s_texpool_frame % C3D_TEXPOOL_MEMW_EVERY) == 0) c3d_texpool_memw();
 #endif
@@ -409,14 +356,4 @@ static void c3d_ret_reclaim(void) {
     tgfx_resid_trim(TGFX_RK_SPAN, TGFX_HEAP_GPU, 0u, C3D_RET_IDLE_AGE, INT_MAX, c3d_span_evict);
 }
 
-/* CPU-side transform state (unused until the native C3D draw lands; kept so the HAL
- * transform contract is honoured from day one). */
-static float s_proj[16];
-static float s_mvstack[32][16];
-static int   s_mvdepth;
-static int   s_inited;
-
-static void mat_identity(float *m) {
-    memset(m, 0, 16 * sizeof(float));
-    m[0] = m[5] = m[10] = m[15] = 1.0f;
-}
+static int s_inited;

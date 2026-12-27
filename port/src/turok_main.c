@@ -1,13 +1,7 @@
 /* turok_main.c — host entry point and boot driver.
  *
- * On the N64 the game boots through libultra threads:
- *     boot()      -> CEngineApp__Boot : OS/app init, creates+starts idleThread
- *     idle()      -> CEngineApp__Idle : osViBlack, PI manager, creates+starts mainThread, becomes idle
- *     mainproc()  -> CEngineApp__Main : the per-frame game loop (never returns)
- *
- * os_shim is single-threaded and cooperative: osStartThread is a no-op, so each wrapper returns after its
- * setup. main() runs the chain by hand, romdataInit(); boot(); mainproc(NULL), and skips idle() (see main).
- * CEngineApp__Main loops forever; after TUROK_MAX_FRAMES a longjmp from the per-frame osViSwapBuffer hook
+ * main() loads the ROM's data, opens the picture and the sound, and calls the game: mainproc(NULL) ->
+ * CEngineApp__Main, which loops forever; after TUROK_MAX_FRAMES a longjmp from the per-frame osViSwapBuffer hook
  * ends a bounded run.
  */
 #include <stdio.h>
@@ -21,39 +15,28 @@
 #include <signal.h>
 #include <execinfo.h>
 #include <fcntl.h>
+#include "../tools/memcpy_guard.h"
 #endif
+#include "plat_3ds.h"
 
-/* game boot-chain entry wrappers (tengine.c) */
-extern void boot(void);
-extern void idle(void *);
-extern void mainproc(void *);
-
-/* romdata seam */
-extern int romdataInit(void);
-
-/* video seam (turok_gfx.c) */
-extern void turokGfxInit(int w, int h);
-extern int  turokGfxSavePng(const char *path);
-
-/* host audio layer (audio.c): the sink and the dedicated audio thread */
-extern int  audioInit(void);
-extern void audioThreadStart(void);
-extern void audioThreadStop(void);
-extern void audioClose(void);        /* flush/close the sink (finalize the WAV header) */
+#include "turok_audio.h"
+#include "turok_config.h"
+#include "turok_log.h"
+#include "turok_german.h"
+#include "turok_hdtex.h"
+#include "turok_host.h"
+#include "turok_models.h"
 
 static jmp_buf  g_escape;
 static long     g_frame      = 0;
 static long     g_max_frames = 0;          /* 0 = run unbounded */
-static long     g_capture_frame = -1;      /* -1 = no capture */
-static const char *g_capture_path = "turok_frame.png";
 
 /* Called from os_shim's osViSwapBuffer once per presented frame. */
-void turokVideoSwap(void *frameBuf)
+void turokVideoSwap(void)
 {
-    (void)frameBuf;
     g_frame++;
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
-    { extern void audioLockstepFrame(void); audioLockstepFrame(); }   /* TUROK_AUDIO_LOCKSTEP (default off) */
+#if !defined(PLATFORM_3DS)
+    audioLockstepFrame();                  /* TUROK_AUDIO_LOCKSTEP (default off) */
 #endif
     if (g_frame <= 8 || (g_frame % 60) == 0)
         fprintf(stderr, "[turok] frame %ld\n", g_frame);
@@ -64,7 +47,7 @@ void turokVideoSwap(void *frameBuf)
 }
 
 #ifdef PLATFORM_3DS
-static void turok_watchdog_start(void) {}   /* 3DS: on-device triage is plat3dsBootLog */
+static void turok_watchdog_start(void) {}   /* 3DS: on-device triage is boot.log */
 static void turok_crash_capture_install(void) {}  /* 3DS: Luma crash dumps handle fatal faults */
 #else
 /* Crash capture: a fatal-signal handler for the release build, so a player's crash leaves a report.
@@ -80,9 +63,6 @@ static void turok_crash_capture_install(void) {}  /* 3DS: Luma crash dumps handl
  * a re-entrancy flag survives a crash during the report. glibc backtrace() is not strictly
  * async-signal-safe but is the practical standard. */
 static pthread_t s_wd_main;                     /* the MAIN thread (recorded at install) */
-extern volatile const char *g_turok_phase;      /* os_shim.c freeze/crash phase breadcrumb */
-extern int  audioThreadActive(void);            /* audio.c */
-extern void audioThreadSignal(int sig);         /* audio.c: pthread_kill the audio thread */
 
 static volatile int          g_crash_fd = -1;   /* the crash-log fd during a fault (shared with SIGUSR2) */
 static volatile sig_atomic_t g_in_crash = 0;    /* re-entrancy guard (crash during crash) */
@@ -150,6 +130,13 @@ static void crash_handler(int sig, siginfo_t *si, void *uc) {
                     : "NON-MAIN (audio/music thread or a worker) <-- fault is OFF the main thread");
     cw_both("\ng_frame:    "); cw_dec(*(volatile long *)&g_frame);
     cw_both("\nphase:      "); cw_both(g_turok_phase ? (const char *)g_turok_phase : "?");
+    if (&turokLastCopy) {
+        cw_both("\nlast copy:  "); cw_both(turokLastCopy.fn ? turokLastCopy.fn : "none");
+        cw_both(" caller="); cw_hex((unsigned long)turokLastCopy.caller);
+        cw_both(" dst=");    cw_hex((unsigned long)turokLastCopy.dst);
+        cw_both(" src=");    cw_hex((unsigned long)turokLastCopy.src);
+        cw_both(" n=");      cw_dec((long)turokLastCopy.bytes);
+    }
     cw_both("\nbinary:     addr2line against your build, e.g. /tmp/turok_sdl/turok\n");
     cw_both("\n[BT] --- FAULTING thread backtrace ---\n");
     crash_backtrace_both();
@@ -166,10 +153,6 @@ static void crash_handler(int sig, siginfo_t *si, void *uc) {
     _exit(134);
 }
 
-/* memcpy_guard.c (debug/asan builds only) installs its OWN SIGSEGV handler via a constructor. Don't
- * double-install SIGSEGV in that case — declare its wrap symbol weak and detect its presence. */
-extern void *__wrap_memcpy(void *, const void *, size_t) __attribute__((weak));
-
 static void turok_crash_capture_install(void) {
     /* dedicated alt stack so a stack-overflow SIGSEGV can still run the handler.
      * Fixed 128 KB: SIGSTKSZ is not a compile-time constant on current glibc. */
@@ -184,8 +167,7 @@ static void turok_crash_capture_install(void) {
 
     struct sigaction sa; memset(&sa, 0, sizeof sa);
     sa.sa_sigaction = crash_handler; sa.sa_flags = SA_SIGINFO | SA_ONSTACK; sigemptyset(&sa.sa_mask);
-    int guard = (&__wrap_memcpy != 0);   /* debug/asan build: memcpy_guard owns SIGSEGV */
-    if (!guard) sigaction(SIGSEGV, &sa, NULL);
+    sigaction(SIGSEGV, &sa, NULL);
     sigaction(SIGABRT, &sa, NULL);
     sigaction(SIGBUS,  &sa, NULL);
     sigaction(SIGFPE,  &sa, NULL);
@@ -196,8 +178,7 @@ static void turok_crash_capture_install(void) {
     su.sa_handler = crash_audio_bt; su.sa_flags = SA_RESTART; sigemptyset(&su.sa_mask);
     sigaction(SIGUSR2, &su, NULL);
 
-    fprintf(stderr, "[crash] fatal-signal capture armed%s -> %s\n",
-            guard ? " (SIGSEGV left to memcpy_guard)" : "", g_crashlog_path);
+    fprintf(stderr, "[crash] fatal-signal capture armed -> %s\n", g_crashlog_path);
 }
 
 /* TUROK_WATCHDOG=1: catch a freeze that leaves no crash dump, where ptrace_scope blocks a gdb attach.
@@ -224,7 +205,6 @@ static void *wd_thread(void *a) {
         if (cur == last) {
             if (++stuck >= 6) {
                 /* backtrace the AUDIO thread first (it usually holds the synth lock), then MAIN + exit. */
-                extern void audioThreadSignal(int sig);
                 struct timespec p; p.tv_sec = 0; p.tv_nsec = 300000000L;  /* 300ms for the audio report */
                 audioThreadSignal(SIGUSR2);
                 nanosleep(&p, NULL);
@@ -245,115 +225,73 @@ static void turok_watchdog_start(void) {
 }
 #endif  /* !PLATFORM_3DS (watchdog) */
 
-/* 3DS boot-milestone trace to sdmc:/3ds/turok/boot.log (the on-device debugging channel; a no-op on PC). */
-#ifdef PLATFORM_3DS
-#include "turok_dev.h"
-#define BL(s) plat3dsBootLog(s)
-#else
-#define BL(s) ((void)0)
-#endif
-
 int main(int argc, char **argv)
 {
 #ifndef PLATFORM_3DS
     const char *mf = getenv("TUROK_MAX_FRAMES");
-    const char *cf = getenv("TUROK_CAPTURE_FRAME");
-    const char *cp = getenv("TUROK_CAPTURE_PATH");
 #endif
     (void)argc; (void)argv;
-#ifndef PLATFORM_3DS
-    /* TUROK_AMIX_SELFTEST=<frames>: the optimized mixer against the original, bit for bit
-     * (turok_amixer_selftest.c); prints PASS/FAIL and exits with the mismatch count. */
-    { const char *st = getenv("TUROK_AMIX_SELFTEST");
-      if (st) { extern int turokAudioMixerSelftest(int frames, unsigned seed);
-        int fr = atoi(st) > 0 ? atoi(st) : 400, bad = 0, s;
-        for (s = 1; s <= 8; s++) bad += turokAudioMixerSelftest(fr, 0x9E3779B9u * (unsigned) s);
-        fprintf(stderr, "[amixtest] %d seeds x %d frames x 6 voices: %d mismatching frame(s) -> %s\n",
-                8, fr, bad, bad ? "FAIL" : "PASS");
-        return bad ? 1 : 0; } }
-#endif
 
     /* Unbuffered stderr: a buffered release build loses the last, most diagnostic lines on a crash. */
 #ifdef PLATFORM_3DS
-    /* Point the game's global `stderr` symbol (stderr_3ds.c) at the real newlib stream before boot():
+    /* Point the game's global `stderr` symbol (stderr_3ds.c) at the real newlib stream first:
      * the port's traces fprintf(stderr, ...) through it. */
-    { extern void turok3dsSetStderr(void *); extern void *plat3dsRealStderr(void);
-      turok3dsSetStderr(plat3dsRealStderr()); }
+    turok3dsSetStderr(plat3dsRealStderr());
     /* Create sdmc:/3ds/turok before anything writes there (saves, settings). The CIA bundles the ROM in
      * RomFS, so the folder may not exist on a fresh install, and fopen("w") does not create it. */
-    { extern void plat3dsEnsureDataDir(void); plat3dsEnsureDataDir(); }
+    plat3dsEnsureDataDir();
 #endif
     setvbuf(stderr, NULL, _IONBF, 0);
-    BL("main: start");
-    { extern void turokConfigLoad(void); turokConfigLoad(); }   /* load turok.cfg before gfx/input init */
+    turokLog("[turok] start");
+    turokConfigLoad();               /* load turok.cfg before gfx/input init */
 #ifdef PLATFORM_3DS
     /* First boot on a fresh SD card: no turok.cfg exists yet. Write the defaults so the file is there to
      * edit by hand; an existing file is never touched. PC keeps "no file means defaults". */
-    { extern void turokConfigSave(void);
-      FILE *cf = fopen("sdmc:/3ds/turok/turok.cfg", "r");
+    { FILE *cf = fopen("sdmc:/3ds/turok/turok.cfg", "r");
       if (cf) { fclose(cf); }
       else {
         turokConfigSave();
       } }
 #endif
-#ifdef PLATFORM_3DS
-    /* Optional two-thread linear-heap churn (`linstress <seconds>`), run before anything else allocates
-     * and before the audio thread claims the syscore on an Old 3DS, which would leave the side thread
-     * no contention to test. (vault: turok/findings/3ds5b-linear-heap-lock-belongs-to-the-allocator) */
-#if TUROK_DEV
-    { extern int g_cfg_linstress; extern void tgfx_linheap_stress(int);
-      if (g_cfg_linstress > 0) tgfx_linheap_stress(g_cfg_linstress); }
-#endif
-#endif
     turok_crash_capture_install();   /* always-on in release: catch a fatal fault -> turok_crash.log */
     turok_watchdog_start();          /* opt-in (TUROK_WATCHDOG=1): catch a freeze/spin */
 #ifndef PLATFORM_3DS
     if (mf) g_max_frames = strtol(mf, NULL, 10);
-    if (cf) g_capture_frame = strtol(cf, NULL, 10);
-    if (cp) g_capture_path = cp;
 #endif
 
-    fprintf(stderr, "[turok] M2 host boot — max_frames=%ld capture_frame=%ld\n",
-            g_max_frames, g_capture_frame);
+    fprintf(stderr, "[turok] host boot, max_frames=%ld\n", g_max_frames);
 
-    BL("main: -> romdataInit");
+    turokLog("[turok] -> romdataInit");
     if (romdataInit() != 0) {
-        BL("main: romdataInit FAILED (no ROM on sdmc:/3ds/turok/?)");
+        turokLog("[turok] romdataInit FAILED (no ROM on sdmc:/3ds/turok/?)");
         return 1;
     }
-    BL("main: romdataInit ok -> turokGfxInit");
+    turokLog("[turok] romdataInit ok -> turokGfxInit");
     { int _gw = 320, _gh = 240;
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
-      /* Headless (EGL/OSMesa) render resolution: TUROK_WIN_W/H allow a widescreen capture (the SDL2
+#if !defined(PLATFORM_3DS)
+      /* Headless (EGL) render resolution: TUROK_WIN_W/H allow a widescreen capture (the SDL2
        * window uses g_cfg_win_w/h). Default 320x240. */
       { const char *ew = getenv("TUROK_WIN_W"), *eh = getenv("TUROK_WIN_H");
         if (ew && *ew) _gw = atoi(ew); if (eh && *eh) _gh = atoi(eh);
         if (_gw < 64) _gw = 320; if (_gh < 64) _gh = 240; }
 #endif
       turokGfxInit(_gw, _gh); }
-    BL("main: turokGfxInit done");
-    { extern void turokGermanInit(void); turokGermanInit(); }   /* the German version's pack, if installed (after the cart image) */
-    { extern void turokModelsInit(void); turokModelsInit(); }   /* the pack of new models, if installed */
-    { extern void turokHdInit(void); turokHdInit(); }   /* HD texture pack, if installed (after config + RomFS) */
+    turokLog("[turok] turokGfxInit done");
+    turokGermanInit();               /* the German version's pack, if installed (after the cart image) */
+    turokModelsInit();               /* the pack of new models, if installed */
+    turokHdInit();                   /* HD texture pack, if installed (after config + RomFS) */
 
     if (setjmp(g_escape) == 0) {
-        /* boot() = CEngineApp__Boot (OS/app init). idle() is skipped: on the N64 the idle thread
-         * does a little setup, then spins forever as the lowest-priority thread while the scheduler
-         * runs mainThread, and its setup (osViBlack, osCreatePiManager, fault thread) is a no-op
-         * here. mainproc runs directly; the frame pump in osRecvMesg drives CEngineApp__Main. */
-        fprintf(stderr, "[turok] -> boot()\n");
-        BL("main: -> boot()");
-        boot();
-        BL("main: boot() done -> audioInit");
+        turokLog("[turok] -> audioInit");
         audioInit();          /* open the host audio device on the main thread, then ... */
-        BL("main: audioInit done -> audioThreadStart");
-        audioThreadStart();   /* ... start the dedicated audio thread (post OS/app init) */
-        BL("main: audioThreadStart done -> mainproc");
-        fprintf(stderr, "[turok] -> mainproc() (idle bypassed)\n");
+        turokLog("[turok] audioInit done -> audioThreadStart");
+        audioThreadStart();   /* ... start the dedicated audio thread */
+        turokLog("[turok] audioThreadStart done -> mainproc");
         mainproc(NULL);  /* CEngineApp__Main — game loop (escapes via turokVideoSwap longjmp) */
         fprintf(stderr, "[turok] mainproc returned (unexpected)\n");
     }
 
+    turokOptionsQuit();   /* the options screen was open: keep what the player set */
     audioThreadStop();    /* signal + join the audio thread before exit (no more pushes after) */
     audioClose();         /* then flush/close the device or finalize the WAV header */
     fprintf(stderr, "[turok] exited cleanly after %ld frame(s)\n", g_frame);

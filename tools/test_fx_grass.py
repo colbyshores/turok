@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shell grass (turok_fx.h seam 7): the REAL port/src/common/09_fxgrass.inc compiled on the host with stubbed
+"""Shell grass (turok_fx.h seam 7): the REAL port/src/effects/ grass_mesh.c, grass_masks.c and fx_ground.c compiled on the host with stubbed
 neighbours (the mesh/texture creates, the stage entry, the game's water scan), plus source scans of every hook.
 
 Classes guarded:
@@ -35,14 +35,14 @@ import subprocess, sys, tempfile, re
 from pathlib import Path
 
 repo = Path(__file__).resolve().parent.parent
-inc = repo / "port/src/common/09_fxgrass.inc"
-src = inc.read_text()
+fxdir = repo / "port/src/effects"
+src = "".join((fxdir / n).read_text() for n in ("grass.h", "grass_mesh.c", "grass_masks.c", "fx_ground.c"))
 stage = (repo / "port/src/common/07_stage_replay.inc").read_text()
 geo = (repo / "src/PR/tengine/geometry.c").read_text()
 tex = (repo / "src/PR/tengine/textload.c").read_text()
 scene = (repo / "src/PR/tengine/scene.c").read_text()
 sun = (repo / "src/PR/tengine/sun.c").read_text()
-opts = (repo / "src/PR/tengine/options.c").read_text()
+opts = (repo / "src/PR/tengine/menu_effects.c").read_text()
 
 fail = 0
 def ok(c, what):
@@ -56,25 +56,25 @@ ok(re.search(r"if \(g_cfg_fx_grass && !hashSalt\)\s*\n\s*turok_fx_grass_section\
 ok(len(re.findall(r"turok_fx_grass_section\(", geo)) == 1, "geometry.c: one section-build hook")
 ok(re.search(r"if \(g_cfg_fx_grass\)[^\n]*\n\s*turok_fx_grass_tex_note\(", tex) is not None,
    "textload.c: the texture note only under fx_grass")
-ok(re.search(r"if \(g_cfg_fx_grass\)\s*\n\s*turok_fx_stage_grass\(\);", scene) is not None
-   and scene.index("turok_fx_stage_grass();") > scene.index("CScene__DrawEnvironment(pThis, ppDLP);")
-   and scene.index("turok_fx_stage_grass();") < scene.index("CScene__DrawTransparentInstances(pThis, ppDLP);"),
+ok(re.search(r"if \(g_cfg_fx_grass\b[^\n]*\n\s*turok_fx_stage_grass\(\);", scene) is not None
+   and scene.index("turok_fx_stage_grass();") > scene.index("CScene__DrawEnvironment(pThis);")
+   and scene.index("turok_fx_stage_grass();") < scene.index("CScene__DrawTransparentInstances(pThis);"),
    "scene.c: the stage point is after the environment, before the transparent ones")
-calls = [l for l in re.findall(r"^.*turok_fx_grass_collect\(.*$", stage, re.M) if "static void" not in l]
-ok(len(calls) == 2 and all(l.strip().startswith("if (g_cfg_fx_grass) turok_fx_grass_collect(") for l in calls),
+hooks = (fxdir / "fx.h").read_text()
+ok(stage.count("turok_fx_world_draw(d, ") == 2 and "    if (g_cfg_fx_grass) turok_fx_grass_collect(d, mv);" in hooks,
    "both visible-mesh stage paths collect only under fx_grass")
-ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_GRASS) {" in stage,
-   "the replay reaches the grass side table only for a flagged record")
-ok("if (!(g_cfg_fx_grass | s_fxg_ncand | s_fxg_ndraw)) return;" in src, "the frame boundary does nothing while off")
+ok("if (s_native_draws[idx - 1].mat.key.flags & TURFX_DRAW_FLAGS) {" in stage and "#define TURFX_DRAW_FLAGS (TGFX_MF_GRASS |" in hooks,
+   "the replay reaches the ground detail's table only for a flagged record")
+ok("if (!(g_cfg_fx_grass | s_ground.ncand | s_ground.ndraw)) return;" in src, "the frame boundary does nothing while off")
 ok(re.search(r"void turok_fx_stage_grass\(void\)\s*\{.*?if \(!g_cfg_fx_grass\) return;", src, re.S) is not None,
    "the stage returns first thing while off")
 water = sun[sun.index("int turok_fx_game_water_boxes("):]
 water = water[:water.index("\n}\n")]
 ok("fxgame_lava_regions(" in water and "GetData(" not in water.replace("GetDataPtr(", ""),
    "sun.c: the water scan peeks the collision (GetDataPtr), never GetData")
-ok("GetData" not in src, "09_fxgrass.inc touches no cart-cache entry")
-ok("g_cfg_fx_grass   = !g_cfg_fx_grass" in opts and "text_fx_cost_plus" in opts,
-   "options.c: the EFFECTS row is on/off, with the cpu+gpu hint")
+ok("GetData" not in src, "the ground detail's files touches no cart-cache entry")
+ok("{MENU_SETTING(g_cfg_fx_grass, text_fx_grass), .cost = MENU_COST_BOTH}" in opts,
+   "menu_effects.c: the EFFECTS row is on/off, with the cpu+gpu hint")
 pica = (repo / "port/fast3d/shaders/tgfx_native.v.pica").read_text()
 glp = (repo / "port/src/gl/02_program.inc").read_text()
 gblk = pica[pica.index("ifu grass_en"):pica.index("ifu wrefl_en")]   # the grass block (the water overlay is its else)
@@ -92,8 +92,8 @@ ok("fxgg(1.7857143, -0.26785714" in pica and "(0.85 - gd) * 1.7857143" in glp an
 cfgc = (repo / "port/src/config.c").read_text()
 ok('{ "fx_ground",' in cfgc and '{ "fx_grass", "fx_ground" }' in cfgc and '"fx_grass",          CK_' not in cfgc,
    "config.c: the key is fx_ground (\"ground detail\"); the old fx_grass is read as it, never written")
-ok(all(('{"ground detail %s"}' % w) in opts for w in ("off", "on")) and '{"grass ' not in opts,
-   "options.c: the EFFECTS row reads ground detail off / on")
+ok('{"ground detail off", "ground detail on"}' in opts and '"grass ' not in opts,
+   "menu_effects.c: the EFFECTS row reads ground detail off / on")
 hostbake = (repo / "port/host/grass_bake.c").read_text()
 code_inc = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
 ok(src.count("fopen(") == 1 and "fwrite(" not in src and "\"wb\"" in hostbake and "TENV_GRASS_BAKE" in hostbake,
@@ -104,28 +104,27 @@ ok(all(re.search(r"#if TUROK_DEV && !defined\(PLATFORM_3DS\)\s*\n[^#]*" + re.esc
 mk3 = (repo / "Makefile.3ds").read_text()
 ok("port/host" not in mk3, "the 3DS build never compiles port/host")
 code = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
-ok(re.search(r"(?<![\w.])\d+\.\d*(?:[eE][-+]?\d+)?(?![fF\w.])", code) is None, "no double literal in 09_fxgrass.inc (9c R4)")
+ok(re.search(r"(?<![\w.])\d+\.\d*(?:[eE][-+]?\d+)?(?![fF\w.])", code) is None, "no double literal in the ground detail's files (9c R4)")
 
 prog = r'''
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
-#include "turok_fx.h"
+#include "../src/effects/fx.h"
 #define TUROK_DEV 0
 int g_cfg_fx_grass, g_cfg_fx_heat, g_cfg_debug;
-static const void *s_cur_owner;
 TurokFxFrame g_turok_fx;
 const unsigned char g_turok_cc_selectors[TGFX_CC_COUNT][16] = {
     [TGFX_CC_MODULATERGB] = { 1, 31, 4, 31,  7, 7, 7, 1,  0, 0, 0, 0,  0, 0, 0, 0 },   /* TEXEL0 * SHADE */
     [TGFX_CC_PRIMITIVE]   = { 31, 31, 31, 3,  7, 7, 7, 3,  0, 0, 0, 0,  0, 0, 0, 0 },  /* PRIM */
 };
-static void turok_fx_view_now(void) { g_turok_fx.view_valid = 1; }
+void turok_fx_view_now(void) { g_turok_fx.view_valid = 1; }
 static TGfxDrawState s_fs;
 uint32_t turokHdCartId(void) { return 0xC0FFEEu; }
 static int s_target_h = 240;
 void tgfx_target_size(int *w, int *h) { *w = s_target_h * 5 / 3; *h = s_target_h; }
-static uint32_t hd_crc32(const uint8_t *p, uint32_t n) { uint32_t c = 0xFFFFFFFFu, k; while (n--) { c ^= *p++; for (k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); } return ~c; }
+uint32_t turokCrc32(const uint8_t *p, size_t n) { uint32_t c = 0xFFFFFFFFu, k; while (n--) { c ^= *p++; for (k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); } return ~c; }
 const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_fs; }
 static uint64_t s_hash[64]; static int s_nmesh = 0;
 static TGfxVtxN64 s_lastv[8192]; static uint16_t s_lasti[8192]; static int s_lastnv, s_lastni;
@@ -156,11 +155,16 @@ void tgfx_tex_release(TGfxTex t) { (void) t; s_released++; }
 static int s_pack_present;   /* the optional mask pack: absent = today's behaviour */
 static const char *s_pack_path = "/nonexistent";
 int turokFindDataFile(const char *name, char *out, size_t n) { (void) name; if (!s_pack_present) return 0; snprintf(out, n, "%s", s_pack_path); return 1; }
+void turokLog(const char *fmt, ...) { (void) fmt; }
 static int s_staged; static TGfxMaterial s_staged_mat;
-static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp)
+uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx)
 { (void) m; (void) st; (void) mp; s_staged_mat = *mat; return (uint32_t) (++s_staged + 1000); }
 #include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
-#include "%INC%"
+#include "%E%/fx.h"
+#include "%E%/grass_mesh.c"
+#include "%E%/grass_masks.c"
+#include "%E%/fx_ground.c"
+#include "../../tools/fx_rec_stub.h"
 static int fail;
 static void ok(int c, const char *w) { printf("%-74s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 static TGfxVtxN64 V(int x, int y, int z, int s, int t, int r) { TGfxVtxN64 v; memset(&v, 0, sizeof v);
@@ -245,7 +249,7 @@ int main(void) {
     g_cfg_fx_grass = 1;
     turok_fx_grass_section(5, 0x1234, v, 5, idx, 9, 1021, (const void *) 0x8000);
     ok(memcmp(snap, v, sizeof v) == 0, "the handed vertices are never written");
-    { const FxgMesh *e = fxg_slot(5, 0);
+    { const FxgMesh *e = fxg_mesh_of(5);
       ok(e && e->grass != TGFX_NULL && e->nck > 1 && e->nck <= TURFX_GRASS_CK_MAX, "a grass set's floor gets a shell mesh, cut into chunks");
       for (i = 0; i + 2 < s_lastni; i += 3) {
         a_out += tri_area_xz(&s_lastv[s_lasti[i]], &s_lastv[s_lasti[i + 1]], &s_lastv[s_lasti[i + 2]]);
@@ -272,14 +276,14 @@ int main(void) {
   { TGfxVtxN64 v[3]; uint16_t idx[3] = { 0, 1, 2 }; const int before = s_nmesh;
     v[0] = V(0,0,0,0,0,0); v[1] = V(100,0,0,0,0,0); v[2] = V(0,0,100,0,0,0);
     turok_fx_grass_section(6, 0x99, v, 3, idx, 3, 777, (const void *) 0x9000);
-    ok(s_nmesh == before && !fxg_slot(6, 0), "a set that is not grass gets nothing"); }
+    ok(s_nmesh == before && !fxg_mesh_of(6), "a set that is not grass gets nothing"); }
   /* ---- identities: the texture note ---- */
   turok_fx_grass_tex_note(50, (const void *) 0x8000, 0);
-  ok(s_fxg_ntex == 1 && s_fxg_tex[0] == 50, "set 1021 bitmap 0 (grass) tags its texture");
+  ok(s_gmesh.ntex == 1 && s_gmesh.tex[0] == 50, "set 1021 bitmap 0 (grass) tags its texture");
   turok_fx_grass_tex_note(51, (const void *) 0x8000, 1);
-  ok(s_fxg_ntex == 1, "set 1021 bitmap 1 (dirt) does not");
+  ok(s_gmesh.ntex == 1, "set 1021 bitmap 1 (dirt) does not");
   turok_fx_grass_tex_note(50, (const void *) 0x9000, 0);
-  ok(s_fxg_ntex == 0, "a handle re-published for another identity loses its tag");
+  ok(s_gmesh.ntex == 0, "a handle re-published for another identity loses its tag");
   turok_fx_grass_tex_note(50, (const void *) 0x8000, 0);
   /* ---- the noise first (texture 0), then the ramp (texture 1) ---- */
   turok_fx_grass_noise_tex();
@@ -332,32 +336,32 @@ int main(void) {
       if (!(s_fxg_look.band[k] < s_fxg_look.band[k - 1])) mono = 0; }
     ok(mono, "lift, shade and reference rise with the shell; the bands shrink (the stage stops at the first one missed)"); }
   /* ---- the stage: off, then on ---- */
-  { TGfxMaterial m; float mp[16], mv[16]; const FxgMesh *e = fxg_slot(5, 0);
+  { TGfxMaterial m; float mp[16], mv[16]; const FxgMesh *e = fxg_mesh_of(5);
     memset(&m, 0, sizeof m); m.tex = 50; m.key.combine = TGFX_CC_MODULATERGB; m.key.flags = TGFX_MF_FOG;
     for (i = 0; i < 16; i++) mp[i] = mv[i] = (i % 5 == 0) ? 1.0f : 0.0f;
     g_cfg_fx_grass = 0; s_staged = 0;
     turok_fx_stage_grass();
     ok(s_staged == 0, "fx_grass 0: the stage does nothing");
     g_cfg_fx_grass = 1;
-    turok_fx_grass_collect(5, &m, mp, mv, 0);
-    ok(s_fxg_ncand == 1, "a grass-textured staged section is a candidate");
-    { TGfxMaterial m2 = m; m2.tex = 51; turok_fx_grass_collect(5, &m2, mp, mv, 0);
-      ok(s_fxg_ncand == 1, "the same mesh drawn with a non-grass texture is not"); }
+    turok_fx_grass_collect(5, &m, mp, mv);
+    ok(s_ground.ncand == 1, "a grass-textured staged section is a candidate");
+    { TGfxMaterial m2 = m; m2.tex = 51; turok_fx_grass_collect(5, &m2, mp, mv);
+      ok(s_ground.ncand == 1, "the same mesh drawn with a non-grass texture is not"); }
     /* the piece as it is placed: a slab on its side or its back has no floor, for the grass, the flames' light and the shadows */
     { static const float up[6][3] = { {1,0,0}, {0,0,-1}, {0,-1,0}, {.8f,.6f,0}, {0,.8f,.6f}, {0,.35f,0} }; int bad = 0, u;
       for (u = 0; u < 6; u++) {
-        float t[16]; const int lies = u > 3, was = s_fxg_ncand;
+        float t[16]; const int lies = u > 3, was = s_ground.ncand;
         memcpy(t, mv, sizeof t); memcpy(t + 4, up[u], sizeof up[u]);
-        turok_fx_grass_collect(5, &m, mp, t, 0);
-        bad += (s_fxg_ncand - was != lies) + ((turok_fx_grass_floor(5, t) != TGFX_NULL) != lies);
-        s_fxg_ncand = was; }
+        turok_fx_grass_collect(5, &m, mp, t);
+        bad += (s_ground.ncand - was != lies) + ((turok_fx_grass_floor(5, t) != TGFX_NULL) != lies);
+        s_ground.ncand = was; }
       ok(!bad, "only a piece that lies within 45 degrees of flat has a floor"); }
     g_turok_fx.eye[0] = -480.0f; g_turok_fx.eye[1] = 60.0f; g_turok_fx.eye[2] = -480.0f;
     turok_fx_stage_grass();
-    ok(s_staged == 1 && s_fxg_ndraw == 1, "one record for the section, whatever its shells");
+    ok(s_staged == 1 && s_ground.ndraw == 1, "one record for the section, whatever its shells");
     ok((s_staged_mat.key.flags & TGFX_MF_GRASS) && s_staged_mat.tex == s_fxg_noise, "the record is a grass draw on the noise");
-    if (s_fxg_ndraw == 1 && e) {
-      const TurokFxGrassDraw *d = &s_fxg_draw[0].d; int mono = 1, seen = 0;
+    if (s_ground.ndraw == 1 && e) {
+      const TurokFxGrassDraw *d = &s_ground.draw[0]; int mono = 1, seen = 0;
       float dist[TURFX_GRASS_CK_MAX];
       for (i = 0; i < d->nck; i++) {
         int c; for (c = 0; c < e->nck; c++) if (e->ck[c][0] == d->ck[i * 3]) break;
@@ -372,7 +376,7 @@ int main(void) {
       ok(fabsf(d->fx[0][1] - 1.0f) < 1e-4f && fabsf(d->fx[0][3] - 1.0f) < 1e-6f, "the lift is world up; MODULATERGB keeps the shade");
       ok(d->mask == TGFX_NULL && !(s_staged_mat.key.flags & TGFX_MF_GRASSMASK) && d->fx[7][0] == 0.0f,
          "without the mask pack: no mask, no mask flag, no mask row (today's behaviour)");
-      ok(s_staged_mat.prim[0] == 2 * s_fxg_ids[0].rgb[0][0] && s_staged_mat.prim[1] == 2 * s_fxg_ids[0].rgb[0][1],
+      ok(s_staged_mat.prim[0] == 2 * g_fxg_ids[0].rgb[0][0] && s_staged_mat.prim[1] == 2 * g_fxg_ids[0].rgb[0][1],
          "TEXEL0*SHADE tints with twice the identity's mean texel (the noise is at half)");
       ok(s_staged_mat.env[0] == 128 && s_staged_mat.env[1] == 128 && s_staged_mat.env[2] == 128,
          "the record's ENV is 0.5 grey: the noise colour's fade target (x2 tint = the ground's colour)");
@@ -381,34 +385,34 @@ int main(void) {
          "the eye row (s, t, height in the noise frame), ramp t per world unit, the rows' shade - 1");
       far_edge(e, d, s_tex[1], 1.0f); }
     turok_fx_grass_end_frame();
-    ok(s_fxg_ncand == 0 && s_fxg_ndraw == 0, "the frame boundary empties the lists");
+    ok(s_ground.ncand == 0 && s_ground.ndraw == 0, "the frame boundary empties the lists");
     { const float e0 = g_turok_fx.eye[0], e1 = g_turok_fx.eye[1], e2 = g_turok_fx.eye[2];
       s_target_h = 1024; g_turok_fx.eye[0] = g_turok_fx.eye[2] = -700.0f; g_turok_fx.eye[1] = 300.0f;
-      turok_fx_grass_collect(5, &m, mp, mv, 0); s_staged = 0; turok_fx_stage_grass();
-      ok(s_fxg_ndraw == 1 && fabsf(s_fxg_draw[0].d.fx[7][3] * s_fxg_look.range * FXG_RES_CAP - 1.0f) < 1e-5f,
+      turok_fx_grass_collect(5, &m, mp, mv); s_staged = 0; turok_fx_stage_grass();
+      ok(s_ground.ndraw == 1 && fabsf(s_ground.draw[0].fx[7][3] * s_fxg_look.range * FXG_RES_CAP - 1.0f) < 1e-5f,
          "PC at 1024 lines: the range scales with the render height, capped at x3 (720 lines)");
-      if (s_fxg_ndraw == 1 && e) far_edge(e, &s_fxg_draw[0].d, s_tex[1], FXG_RES_CAP);
+      if (s_ground.ndraw == 1 && e) far_edge(e, &s_ground.draw[0], s_tex[1], FXG_RES_CAP);
       turok_fx_grass_end_frame();
       g_turok_fx.eye[0] = e0; g_turok_fx.eye[1] = e1; g_turok_fx.eye[2] = e2;
-      s_target_h = 360; turok_fx_grass_collect(5, &m, mp, mv, 0); turok_fx_stage_grass();
-      ok(s_fxg_ndraw == 1 && fabsf(s_fxg_draw[0].d.fx[7][3] * s_fxg_look.range * 1.5f - 1.0f) < 1e-5f,
+      s_target_h = 360; turok_fx_grass_collect(5, &m, mp, mv); turok_fx_stage_grass();
+      ok(s_ground.ndraw == 1 && fabsf(s_ground.draw[0].fx[7][3] * s_fxg_look.range * 1.5f - 1.0f) < 1e-5f,
          "PC at 360 lines: x1.5 (proportional below the cap)");
       turok_fx_grass_end_frame();
       s_target_h = 240; }
     { TGfxMaterial mp2 = m; mp2.key.combine = TGFX_CC_PRIMITIVE; mp2.prim[0] = 200; mp2.prim[1] = 10; mp2.prim[2] = 20;
-      turok_fx_grass_collect(5, &mp2, mp, mv, 0); s_staged = 0; turok_fx_stage_grass();
-      ok(s_staged == 1 && s_staged_mat.prim[0] == 255 && s_staged_mat.prim[1] == 20 && s_fxg_draw[0].d.fx[0][3] == 0.0f,
+      turok_fx_grass_collect(5, &mp2, mp, mv); s_staged = 0; turok_fx_stage_grass();
+      ok(s_staged == 1 && s_staged_mat.prim[0] == 255 && s_staged_mat.prim[1] == 20 && s_ground.draw[0].fx[0][3] == 0.0f,
          "a PRIM-only combiner tints with PRIM and drops the vertex shade");
       turok_fx_grass_end_frame(); }
     g_cfg_fx_grass = 0; turok_fx_grass_end_frame(); }
   /* ---- grass_masks.pak: the Python encoder's pack read back by the module (tools/ground/build_ground_pack.py) ---- */
   { static const float key[3] = { 100.25f, -20.0f, 300.5f }, near_key[3] = { 100.4f, -19.9f, 300.3f };
     const uint8_t *e; FxgInst in; int ok_m = 1, x, z;
-    s_pack_present = 1; s_pack_path = PACK_GOOD; s_gm_state = -1; s_gm_level = -1;
+    s_pack_present = 1; s_pack_path = PACK_GOOD; s_masks.state = -1; s_masks.level = -1;
     fxg_gm_load(7);
     e = fxg_gm_find(near_key);
-    ok(s_gm_state == 1 && s_gm_nent == 3 && e != NULL, "the pack opens (cart id, table CRC) and the level's blob loads");
-    ok(e && fxg_rdf(e + 12) == 42.5f && (fxg_rd32(e + 28) & 3u) == 3u, "the entry's visible water and flags read back");
+    ok(s_masks.state == 1 && s_masks.nentry == 3 && e != NULL, "the pack opens (cart id, table CRC) and the level's blob loads");
+    ok(e && fx_rdf(e + 12) == 42.5f && (fx_rd32(e + 28) & 3u) == 3u, "the entry's visible water and flags read back");
     ok(fxg_gm_find(key) == e && !fxg_gm_find((const float[3]) { 100.25f, -20.0f, 301.0f }), "the key matches within 0.25, not beyond");
     memset(&in, 0, sizeof in);
     if (e) fxg_mask_attach(&in, e);
@@ -416,35 +420,35 @@ int main(void) {
       const int want = (x >= 10 && x < 30 && z >= 5 && z < 9) ? 0 : ((x == 40 && z == 40) ? 77 : 255);
       if (s_tex[s_ntex - 1][(z * 64 + x) * 4 + 3] != want) ok_m = 0; }
     ok(in.mask != TGFX_NULL && ok_m, "the mask decodes to the bytes the encoder was given (stored, empty and full tiles)");
-    ok(in.gm_ent == (uint32_t) (e - s_gm_blob) + 1u, "the instance keeps its entry, so an idle-released mask can be remade");
+    ok(in.gm_ent == (uint32_t) (e - s_masks.blob) + 1u, "the instance keeps its entry, so an idle-released mask can be remade");
     { /* a 128 x 128 mask (flag 8: the 900-unit floors), stored, empty and full tiles at the far corner too */
       static const float k128[3] = { 2000.0f, 5.0f, 3000.0f };
       const uint8_t *e2 = fxg_gm_find(k128);
       FxgInst i2; int ok2 = 1;
       memset(&i2, 0, sizeof i2);
-      ok(e2 && (fxg_rd32(e2 + 28) & 10u) == 10u, "a 128 x 128 entry carries flag 8");
+      ok(e2 && (fx_rd32(e2 + 28) & 10u) == 10u, "a 128 x 128 entry carries flag 8");
       if (e2) fxg_mask_attach(&i2, e2);
       for (z = 0; z < 128; z++) for (x = 0; x < 128; x++) {
         const int want = (x >= 100 && x < 124 && z >= 70 && z < 73) ? 0 : ((x == 127 && z == 127) ? 9 : ((z >= 8 && z < 16) ? 0 : 255));
         if (s_tex[s_ntex - 1][(z * 128 + x) * 4 + 3] != want) ok2 = 0; }
       ok(i2.mask != TGFX_NULL && s_texw[s_ntex - 1] == 128 && ok2, "the 128 x 128 mask decodes to the encoder's bytes");
       /* idle release: an instance unseen for FXG_MASK_IDLE frames loses its mask texture at the sweep, keeps its entry */
-      s_fxg_inst[5] = i2; s_fxg_inst[5].seen = 0u; s_fxg_frame = FXG_MASK_IDLE + 2u; g_cfg_fx_grass = 1;
+      s_ground.inst[5] = i2; s_ground.inst[5].seen = 0u; s_ground.frame = FXG_MASK_IDLE + 2u; g_cfg_fx_grass = 1;
       { int f; const int r0 = s_released; for (f = 0; f < FXG_INST_N + 4; f++) turok_fx_grass_end_frame();
-        ok(s_fxg_inst[5].mask == TGFX_NULL && s_fxg_inst[5].gm_ent == i2.gm_ent && s_released > r0,
+        ok(s_ground.inst[5].mask == TGFX_NULL && s_ground.inst[5].gm_ent == i2.gm_ent && s_released > r0,
            "an idle mask is released (two frame boundaries later) and its entry kept for the next sight"); }
       g_cfg_fx_grass = 0; }
     fxg_gm_load(8);
-    ok(s_gm_nent == 0, "a level the pack does not hold has no entries");
-    fclose(s_gm_fp); s_gm_fp = NULL; free(s_gm_block); s_gm_block = NULL;
-    s_pack_path = PACK_OTHER; s_gm_state = -1;
+    ok(s_masks.nentry == 0, "a level the pack does not hold has no entries");
+    fclose(s_masks.fp); s_masks.fp = NULL; free(s_masks.block); s_masks.block = NULL;
+    s_pack_path = PACK_OTHER; s_masks.state = -1;
     fxg_gm_load(7);
-    ok(s_gm_state == 0 && s_gm_nent == 0, "a pack baked from another cart is refused (no masks, the look without the pack)");
+    ok(s_masks.state == 0 && s_masks.nentry == 0, "a pack baked from another cart is refused (no masks, the look without the pack)");
     s_pack_present = 0; }
   puts(fail ? "test_fx_grass(c): FAIL" : "test_fx_grass(c): PASS");
   return fail; }
 '''
-prog = prog.replace("%INC%", str(inc))
+prog = prog.replace("%E%", str(fxdir))
 sys.path.insert(0, str(repo / "tools/ground"))
 import build_ground_pack as GP
 def fake_pack(path, cart):
@@ -474,7 +478,7 @@ with tempfile.TemporaryDirectory() as d:
     Path(d, "t.c").write_text(prog)
     fake_pack(d + "/good.pak", 0xC0FFEE)
     fake_pack(d + "/other.pak", 0xBADCAFE)
-    r = subprocess.run(["cc", "-std=gnu11", "-O1", "-Wall", "-Wno-unused", "-Wno-unused-function",
+    r = subprocess.run(["cc", "-std=gnu11", "-O1", "-ffunction-sections", "-Wl,--gc-sections", "-Wall", "-Wno-unused", "-Wno-unused-function",
                         '-DPACK_GOOD="%s/good.pak"' % d, '-DPACK_OTHER="%s/other.pak"' % d,
                         "-I" + str(repo / "port/include"), d + "/t.c", "-o", d + "/t", "-lm"],
                        capture_output=True, text=True)

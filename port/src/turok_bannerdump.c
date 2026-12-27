@@ -17,7 +17,7 @@
  *
  * Unset, every entry point returns after one cached test. Never compiled into the 3DS build.
  */
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 
 #include "turok_gfx.h"
 #include "turok_bannerdump.h"
@@ -33,7 +33,6 @@ static const char *s_dir;
 static FILE       *s_frame_fp;
 static unsigned    s_frame_cur = 0xFFFFFFFFu;
 
-unsigned tgfx_native_frame_no(void);
 
 static int tbd_enabled(void)
 {
@@ -183,4 +182,4 @@ void tbd_dyn(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim, con
     fwrite(v, sizeof *v, (size_t) nv, fp);
 }
 
-#endif /* PLATFORM_PORT && !PLATFORM_3DS */
+#endif /* !PLATFORM_3DS */

@@ -13,9 +13,9 @@ iDDQD pack, which you download yourself to build from source (see [HD textures](
 
 | PC renderer, warp 2000 | PC renderer, warp 6000 (boss arena) |
 |---|---|
-| ![warp 2000](docs/gbi-free/golden/w2000.png) | ![boss arena](docs/gbi-free/golden/w6000.png) |
+| ![warp 2000](docs/screenshots/original-2000.png) | ![boss arena](docs/screenshots/original-6000.png) |
 
-(Headless 640x480 captures from the PC build with the original textures and no effects; these are the parity goldens in `docs/gbi-free/golden/`.)
+(Headless 640x480 captures from the PC build with the original textures and no effects.)
 
 The original look above, 2.4.0 with everything on below, from the same spots:
 
@@ -90,7 +90,8 @@ textures and simpler models. All of it is optional.)
 - An optional crosshair or a small dot (off by default).
 - The text in English, French, Spanish, Italian or German; German brings the robots of the German cartridge.
 - Remappable controls (keyboard, mouse, gamepad on PC; every 3DS button), a 30 fps cap, and **frame stats**: fps, the worst frame of
-  the last 4 s, CPU and GPU milliseconds, frames over 33.3 ms; `log` also writes them to `perf.log`.
+  the last 4 s, CPU and GPU milliseconds, frames over 33.3 ms; `log` also writes them to `perf.log`,
+  with the place you stand at (`pos`, `yaw`, `pitch`).
 
 **What is on from the start.** Each 3DS starts with the best look it can carry, with the 30 fps cap: New 3DS everything at its top
 level at 4x distance; Old 3DS 2x distance, 256 px textures, baked water, round shadows, no ground detail, the rest at the top.
@@ -238,13 +239,17 @@ make -f Makefile.3ds native-only           # clean build + the check that no N64
 make -f Makefile.3ds release TUROK_HD_SRC=/path/iddqd.zip   # -> build_3ds/turok.cia + build_3ds/turok.3dsx
 ```
 
+- **The order of the functions** (`tools/func_order.txt`): the linker lays the functions that run in a frame side by side,
+  because an Old 3DS has only 16 KB of instruction cache. The build says how many names of the list it still found. To make
+  the list again after larger changes: `tools/func_order.py --work DIR trace`, run that program on a console, then `... list`
+  (the head of the script has the details). `FUNC_ORDER=` on the make line links without it.
 - The **development `.3dsx`** (`make -f Makefile.3ds`) has no RomFS: it reads the ROM, `voices.pak` and the packs
   from `sdmc:/3ds/turok/`.
 - **`release`** force-cleans, builds with `TUROK_DEV=0` (no developer settings), checks the ARM11 alignment gate, and puts the ROM,
   `voices.pak` and the packs into the RomFS of both the CIA and the `.3dsx`. Called directly it makes what the published release
   is and stops if any of the five packs, the voices or the self-updater is missing; `tools/build.sh release` tells it which packs
   your inputs allow (`RELEASE_PACKS="..."`). The models come from `build_packs/new_models_3ds.pak` (`tools/build.sh packs`).
-- **Version scheme**: releases are `2.<n>.0` (`RELEASE_VERSION=2.8.0 make -f Makefile.3ds release`; the
+- **Version scheme**: releases are `2.<n>.0` (`RELEASE_VERSION=2.9.0 make -f Makefile.3ds release`; the
   default is in `Makefile.3ds`). The CIA **title version is `2.0.<n>`**, because makerom cannot write the minor
   field; the minor goes in the micro slot (0-15).
 - The HOME-menu icon is `turok.ico` from the checkout root if you have one (git-ignored), else a plain generated
@@ -276,7 +281,7 @@ carries the same.
 | `sdmc:/3ds/turok/german.pak` | the German version's robots and sounds (optional) |
 | `sdmc:/3ds/turok/hd_textures.pak` | HD textures (optional) |
 | `sdmc:/3ds/turok/grass_masks.pak` | ground detail masks (optional; used by **ground detail**) |
-| `sdmc:/3ds/turok/water_cubes.pak` | baked water reflections (optional; used by **water baked mirror**): `build_packs/water_cubes_3ds.pak` under this name; a pack from an earlier release still works |
+| `sdmc:/3ds/turok/water_cubes.pak` | baked water reflections (optional; used by **water mirror medium**): `build_packs/water_cubes_3ds.pak` under this name; a pack from an earlier release still works |
 
 The game itself writes, in the same folder:
 
@@ -298,21 +303,21 @@ options > display > effects:
 
 | Row | Values |
 |---|---|
-| water reflection | **off**; **water reflects sky** (the scrolling sky plane); **water baked mirror** (the surroundings from baked pictures, over the sky; medium cost); **water live mirror** (the surroundings drawn a second time; the most expensive) |
+| water mirror | **off**; **low** (the scrolling sky plane); **medium** (the surroundings from baked pictures, over the sky; medium cost); **high** (the surroundings drawn a second time; the most expensive) |
 | water ripple | **off**; **on** (the water surface wobbles near you); **glints** (PC only: sun sparkles) |
 
-**water live mirror** is a real mirror: the scenery around the water is drawn a second time, as seen from under the
+**water mirror high** is a real mirror: the scenery around the water is drawn a second time, as seen from under the
 surface, into a small image that the water shows. Cliffs, trees and rocks stand where they should from every angle;
 enemies and effects are not mirrored, and where nothing is drawn the sky shows. One water level is mirrored at a time
 (the nearest); other pools in view reflect the sky.
 
-**water baked mirror** costs little more than the sky: cube maps of the surroundings, baked for every stretch of water, are
+**water mirror medium** costs little more than the sky: cube maps of the surroundings, baked for every stretch of water, are
 laid over the sky reflection. A picture baked from one point cannot be right from everywhere, so it fades into the plain
 sky reflection where it would bend: near your feet, looking steeply down, close to a wall. It works on every pool in view.
 The cubes come from `water_cubes.pak`, which the build makes from **your ROM** with the PC renderer: `tools/build.sh` does
 it in stage 4 (or `tools/make_water_pack.sh <rom> <out.pak>` alone). It needs the PC prerequisites, the i386 EGL
 libraries, devkitPro's `tex3ds` and Python with numpy and Pillow, and takes about an hour the first time; it is kept until
-the ROM changes (`FORCE=1` rebuilds it). Without the pack this setting looks like **water reflects sky**. The pack is
+the ROM changes (`FORCE=1` rebuilds it). Without the pack this setting looks like **water mirror low**. The pack is
 derived from your ROM: keep it for yourself, never commit or publish it.
 
 Where it goes: beside the PC binary (`build_pc/water_cubes.pak`, done by `tools/build.sh pc`); on the 3DS in
@@ -388,20 +393,22 @@ written there. A missing key takes the default below.
 | `widescreen` | `1` | `1` | 0/1 | Hor+ widescreen; 0 = the stock 4:3 view. Slightly more geometry in view. |
 | `nearclip` | `4.0000` | `4.0000` | 0.5 to 16 | Near clip plane; 16 = the N64 value (you see through walls you hug). |
 | `hdtex` | `0` | `1` | 0/1 | Draw the HD pack where it has a texture. Needs `hd_textures.pak`; textures stream in on first use (memory: about 4.6 MB working set at the 256 tier on Old 3DS). |
-| `fx_water` | `0` | Old `3`, New `2` | 0 off, 1 sky, 2 live mirror, 3 baked | Water reflection ([details](#water-reflections)). GPU; 2 also CPU (the scenery near the water is drawn once more, at half size, once a frame also in 3D). |
+| `fx_water` | `0` | Old `3`, New `2` | 0 off, 1 low (sky), 2 high (live mirror), 3 medium (baked) | Water reflection ([details](#water-reflections)). GPU; 2 also CPU (the scenery near the water is drawn once more, at half size, once a frame also in 3D). |
 | `fx_water_warp` | `0` | `1` | 0 off, 1 on, 2 glints (PC) | The water surface wobbles near you. GPU (one copy of the picture per eye, a finer grid near the camera). |
 | `fx_glow` | `0` | `2` | 0 off, 1 halos, 2 wide soft halos | Halos: each glowing sprite's own silhouette enlarged, additive through its alpha mask (animated flames get animated halos; blood never glows, red or green). Tier 2 adds a third, wider, very soft feathered halo layer that blends into nearby lit surfaces. CPU (and some GPU fill). |
 | `fx_shadows` | `0` | Old `0`, New `2` | 0 round, 1 stretched from the sun, 2 the enemy's shape | Shadows under enemies. CPU. |
 | `fx_lights` | `0` | `1` | 0/1 | Torches and shots light the world around them (needs `fx_glow`). CPU. |
 | `fx_rays` | `0` | `1` | 0/1 | Sun rays past trees and rocks. GPU. |
 | `new_models` | `0` | `1` | 0/1 | The rounder, skinned models: enemies, Turok, his hands and the animals. Needs `new_models.pak` (inside every release). |
+| `model_lod_close`, `model_lod_mid` | `0.0500` | `0.4500`, `0.1500` | share of the view's height | How tall a model must stand on the screen to be drawn with the full or the middle version of its new model; smaller ones use the original. Not in the menu. |
+| `model_lod_max` | `32` | `3` | 0 to 32 | How many new models may be drawn at their full version at once. Not in the menu. |
 | `language` | `0` | `0` | 0 english, 1 french, 2 spanish, 3 italian, 4 german | The language of the text (options > display). German is also the game as sold in Germany: every human but Turok is a robot, no blood, other cries. Text and blood change at once, robots and sounds from the next level load. The robots are always the original ones, also with `new_models 1`. They need `german.pak`; without it German is text only. |
 | `fx_sunlight` | `0` | `3` | 0 stock, 1 low, 2 mid, 3 high | Stronger sun shading in sunlit levels. Applied when a level loads; no per-frame cost. |
 | `fx_heat` | `0` | `3` | 0 off, 1 low, 2 medium, 3 high | Heat warp over lava and torches. GPU (one copy of the picture per eye). |
 | `fx_ground` | `0` | Old `0`, New `1` | 0/1 | Ground detail: four alpha-tested layers over the grassy ground, swaying in the wind, thinned under the water and faded out with distance. CPU and GPU (fill). Applies fully from the next level load. The old key name `fx_grass` is still read. With the optional `grass_masks.pak` ([below](#ground-detail-mask-pack)) it also stays off objects lying on the grass and follows the visible water. |
 
 The effects **preset** row is not stored: it sets the rows above (low = shadows + heat 1; medium = low + baked water,
-heat 2, sunlight 1; high = everything at its top level, water at "live mirror" with the ripple
+heat 2, sunlight 1; high = everything at its top level, water at "water mirror high" with the ripple
 on) and shows "custom" when they match no preset.
 
 ### Input, sound, 3DS screens
@@ -411,6 +418,12 @@ on) and shows "custom" when they match no preset.
 | `walk_default` | both | `0` | 1 = start in walk mode instead of run |
 | `recenter_look` | both | `1` | 1 = the view eases back to the horizon when you let go of look |
 | `music` | both | `1` | music on/off |
+| `music_volume`, `sfx_volume` | both | `180`, `255` | the options screen's volumes, 0 to 255 |
+| `hud_opacity` | both | `255` | "opacity": how solid the health, lives and ammo are drawn, 0 to 255 |
+| `look_sensitivity`, `move_sensitivity` | both | `100` | the two sticks, 0 to 255 |
+| `right_handed` | 3DS | `1` | 0 = the left-handed button layout |
+| `blood` | both | `1` | 0 off, 1 red, 2 green |
+| `difficulty` | both | `1` | the title's skill row: 0 easy, 1 normal, 2 hard. A saved game keeps its own |
 | `crosshair` | both | `0` | 1 = a small crosshair in the middle of the view, along which shots fly, 2 = a white dot (options > display). Hidden with the knife and the tomahawk, in cutscenes and menus, and under the PC's map. In the 3DS's 3D it stands out in the world, not at the glass. |
 | `mouse_sensitivity` | PC | `6.00` | mouse-look speed |
 | `mouse_invert` | PC | `0` | 1 = invert mouse pitch |
@@ -537,7 +550,7 @@ The original source is compiled for both machines; everything new sits behind it
 
 - **No display lists.** The game used to write N64 display lists; now it stages native draws, each with a material worked out from the
   game's own combiner and render-mode choices, and `turokGfxRun` replays the list. No interpreter is linked
-  (`tools/gbi_census.sh` and `tools/check_no_fast3d.sh` enforce it). Full description: [`docs/GBI_FREE_SPEC.md`](docs/GBI_FREE_SPEC.md).
+  (`tools/check_no_fast3d.sh` checks it). Full description: [`docs/GBI_FREE_SPEC.md`](docs/GBI_FREE_SPEC.md).
 - **Retained meshes and materials.** A level section's mesh is built once, when the game unpacks it, and lives as long as the game
   keeps the section. On the 3DS a material's GPU settings are compiled once from the N64 combiner into the PICA200's six texture
   stages; a changed state is the only thing sent again.
@@ -587,9 +600,8 @@ Seams in [`port/include/turok_fx.h`](port/include/turok_fx.h); one file each in 
   loops, no misaligned access; gates read the compiled code for all of it.
 - **Game time follows the clock.** Under load the game drops frames instead of slowing down.
 
-Repositories: `colbyshores/turok` (public: `master`; `legacy-port`, the former Fast3D-based port) and the
-private development mirror `colbyshores/turok-3ds` (`hw-soak`, the hardware test harness, is never merged into
-`master`). Engineering findings: [`docs/gbi-free/FINDINGS_INDEX.md`](docs/gbi-free/FINDINGS_INDEX.md).
+The former port, which drew the N64 display lists through Fast3D, is the tag `archive/legacy-port`. The branch
+`hw-soak` is the hardware test harness and is never merged into `master`.
 
 ## Testing
 
@@ -608,7 +620,7 @@ markers, and the `tools/test_*` fixtures.
 
 | Gate | Protects |
 |---|---|
-| `golden` | every reference scene's PNG is byte-identical (`tools/golden_capture.sh`; goldens in `docs/gbi-free/golden/`) |
+| `golden` | every reference scene's PNG is byte-identical (`tools/golden_capture.sh`) |
 | `dettick` | the game is deterministic and unchanged: the per-tick state hash stream and frames at levels 0/2000/6000 (`tools/dettick_ab.sh A B`) |
 | `selftest` | the renderer's cull/stage self-tests |
 | `deathtest` | every death ends in the next life or game over; death cinematics play once |
@@ -616,8 +628,7 @@ markers, and the `tools/test_*` fixtures.
 | `heatcap` | the heat warp keeps alpha, changes few pixels, no smear or seam |
 | `fcast` | no float-to-int conversion overflows |
 
-`--full` needs a GPU render node or Mesa's software EGL, and `src/PR/cartdata.dat` (the leaked tree's
-development asset blob; the golden script checks for it even though the ROM is what is loaded). It takes a while.
+`--full` needs a GPU render node or Mesa's software EGL. It takes a while.
 
 `tools/dettick_ab.sh A B` alone answers "did my change alter the game?": exit 0 means the state hash stream and
 the captured frames are identical. Run it with `A == B` first to show the mode is deterministic on your machine.
@@ -642,7 +653,7 @@ The 3DS build also runs headless in the Mandarine emulator with `tools/ralph_emu
 | `make: tools/3ds-cia/makerom: No such file` | `python3 tools/setup.py --get-cia-tools`. |
 | The game crashed on PC | `turok_crash.log` (beside where you started it) has the backtrace; `tools/build_port.sh debug` gives a richer one. |
 | Running the Mandarine emulator | Run it on a private X display (Xvfb), not your desktop session; `tools/ralph_emu_check.sh` does this for you. |
-| No GPU (WSL, CI) for headless runs | `GFX=egl` falls back to Mesa's surfaceless software renderer (`TUROK_EGL_SURFACELESS=1` forces it). |
+| No GPU (WSL, CI) for headless runs | `GFX=egl` falls back to Mesa's surfaceless software renderer (`LIBGL_ALWAYS_SOFTWARE=1` forces it). |
 
 ### Other systems
 

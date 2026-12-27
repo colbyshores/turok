@@ -6,12 +6,18 @@
  * as an indexed triangle list: a behind-the-eye vertex projects to a point at infinity and the
  * two front vertices plus it rasterise as a wedge across the whole screen (mesh handle 8 at
  * warp 0, wmin = -153.8, changed 108,481 px of a 640x480 frame). On STRADDLE the triangles are
- * cut on the plane tgfx_clip_near_tri uses (TGFX_NEAR_GB) and the cut vertices carry
+ * cut on the near plane (TGFX_NEAR_GB, turok_gfx.h) and the cut vertices carry
  * interpolated uv and colour; on BEHIND the draw is dropped.
  * The clipped vertices go out as clip-space positions with the real w under an identity MVP, so
  * the vertex stage does the perspective divide and the fog factor on the same z/w. That is why
  * a_pos is a vec4 and why u_texScale is forced to 1 on this path (the uv is pre-multiplied).
  * (vault: turok/findings/pd-revision-3-native-near-clip) */
+
+typedef struct { float x, y, z, w, u, v; unsigned char c[4]; } ClipVtx;
+
+/* the clipped fan for the draw in progress (set by tgfx_draw_mesh_mvp, consumed by its GL block) */
+static ClipVtx *s_clipv;
+static int      s_nclip;
 
 static void attribs_clip(void) {
     glEnableVertexAttribArray(0); glEnableVertexAttribArray(1); glEnableVertexAttribArray(2);
@@ -38,10 +44,7 @@ static void clipv_lerp(ClipVtx *o, const ClipVtx *a, const ClipVtx *b, float t, 
     }
 }
 
-/* Sutherland-Hodgman on one triangle against `d = z + w*(1+GB) >= 0`. Returns 0 (all behind) or 3/4.
- * Deliberately the same predicate AND the same edge walk as tgfx_clip_near_tri (port/src/tgfx_common.c),
- * which the self-test proves; this copy only adds the attribute interpolation that function leaves to
- * the caller. */
+/* Sutherland-Hodgman on one triangle against `d = z + w*(1+GB) >= 0`. Returns 0 (all behind) or 3/4. */
 static int clipv_tri(const ClipVtx in[3], ClipVtx out[4], int lit)
 {
     float d[3];
@@ -108,13 +111,23 @@ static TGfxVtxN64 skin_vertex(const TGfxVtxN64 *v, float p[3])
     return o;
 }
 
+/* The indices a draw of the mesh takes: a water overlay's runs, else all of them. Returns how many runs; `r`: which one. */
+static int draw_run(const TGfxMaterial *mat, int ni, int r, int *first, int *end)
+{
+    const TurokFxWaterOverlay *w = mat && (mat->key.flags & TGFX_MF_WREFL) ? g_turok_fx_water_over : NULL;
+    *first = 0; *end = ni;
+    if (!w) return 1;
+    if (r < w->nrun) { *first = w->run[r].first * 3; *end = *first + w->run[r].n * 3; }
+    return w->nrun;
+}
+
 /* Transform every vertex once, clip triangle by triangle, fan the results. Returns vertex count. */
 static int build_clipped(int i, const TGfxMaterial *mat, const float *mp, ClipVtx **out)
 {
     static ClipVtx *s_tv, *s_out;
     static int s_tvcap, s_outcap;
     GlMesh *gm = &s_meshes[i];
-    int nv = gm->nverts, ni = gm->nindices, t, nout = 0;
+    int nv = gm->nverts, ni = gm->nindices, t, nout = 0, r, first, end;
     const float ts = mat ? mat->tex_scale_s : 0.0f, tt = mat ? mat->tex_scale_t : 0.0f;
     /* The per-vertex UV truncation must also hold on the clipped path, which computes uv on the CPU:
      * u = floor(s*q)/(32*width) instead of s*tex_scale. */
@@ -159,7 +172,8 @@ static int build_clipped(int i, const TGfxMaterial *mat, const float *mp, ClipVt
             s_out = p; s_outcap = need;
         }
     }
-    for (t = 0; t + 2 < ni; t += 3) {
+    for (r = 0; r < draw_run(mat, ni, r, &first, &end); r++)
+    for (t = first; t + 2 < end; t += 3) {
         ClipVtx in[3], cl[4];
         int np, idx[6], nf;
         for (int k = 0; k < 3; k++) {
@@ -231,13 +245,15 @@ static int build_projected(int i, const TGfxMaterial *mat, const float *mp, Clip
         clipv_uv(o, v, mat, ts, tt, qs, qt, steps, stept, biasS, biasT);
         memcpy(o->c, v->cn.rgba, 4);
     }
-    for (int t = 0; t < ni; t++) {
-        const int vi = gm->indices[t];
-        if (vi < 0 || vi >= nv) return 0;      /* malformed index list: caller falls back */
-        s_out[t] = s_tv[vi];
-    }
+    int nout = 0, first, end;
+    for (int r = 0; r < draw_run(mat, ni, r, &first, &end); r++)
+        for (int t = first; t < end; t++) {
+            const int vi = gm->indices[t];
+            if (vi < 0 || vi >= nv) return 0;      /* malformed index list: caller falls back */
+            s_out[nout++] = s_tv[vi];
+        }
     *out = s_out;
-    return ni;
+    return nout;
 }
 
 /* Near-plane handling in tgfx_draw_mesh_mvp: a mesh entirely behind the eye is dropped and a
@@ -250,29 +266,14 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
     int i = (int)m - 1;
     if (!s_inited) tgfx_init();
     if (!s_prog) return;
-    if (mesh_skipped(i)) return;
-    watch_proj = 0;
     if (mat) tgfx_bind_material(mat);   /* render state + texture + prim/env (dedups on key) */
     /* The per-draw depth decision is applied per draw, not per bind (see tgfx_set_depth_state in
      * turok_gfx.h); it overrides the bind path's depth guess from the render-mode id, since
      * ZMODE and Z_BUFFER are not expressible there. */
     apply_depth_state();
-    meshlog_draw(i, mat, mp);           /* filtered per-mesh/per-draw trace, with the depth state */
     /* Bind the program if nothing has yet; bind_material already bound it via set_frame_uniforms
      * unless it de-duped. */
     if (!s_native_prog_bound) { glUseProgram(s_prog); s_native_prog_bound = 1; }
-    if (idbuf_on()) {
-        /* the ID pass must be a painter's algorithm: no blending (it would mix the codes) and
-         * depth WRITES on, so the frontmost surface is what the capture reads. */
-        glDisable(GL_BLEND);
-        glEnable(GL_DEPTH_TEST);
-        glDepthMask(GL_TRUE);
-        if (s_u_idc >= 0)
-            glUniform4f(s_u_idc, (float)(i & 0xff) / 255.0f, (float)((i >> 8) & 0xff) / 255.0f,
-                        160.0f / 255.0f, 1.0f);
-    } else if (s_u_idc >= 0) {
-        glUniform4f(s_u_idc, 0.0f, 0.0f, 0.0f, 0.0f);
-    }
     if (s_u_mvp >= 0 && mp) glUniformMatrix4fv(s_u_mvp, 1, GL_FALSE, mp);
     /* Re-upload even when bind() de-duped: the light/fog state is per FRAME, not per key. */
     upload_material_uniforms(mat);
@@ -290,7 +291,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         ClipVtx *clipv = NULL;
         int nclip = 0;
         if (near_state == TGFX_NEAR_BEHIND) return;
-        /* A heat-warp draw (turok_fx.h seam 6) keeps its object-space vertices and its mp: its waves are
+        /* A heat-warp draw (effects/fx_draw.h) keeps its object-space vertices and its mp: its waves are
          * functions of the object position and nothing ties with it in depth, so GL clips it. */
         if (near_state == TGFX_NEAR_STRADDLE && !(mat && (mat->key.flags & (TGFX_MF_HEAT | TGFX_MF_GRASS | TGFX_MF_GLOWLIGHT)))) {
             nclip = build_clipped(i, mat, mp, &clipv);
@@ -312,7 +313,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         ClipVtx *clipv = NULL;
         const int np = build_projected(i, mat, mp, &clipv);
         if (np >= 3) {
-            s_clipv = clipv; s_nclip = np; watch_proj = 1;
+            s_clipv = clipv; s_nclip = np;
             if (s_u_mvp >= 0) { float id[16]; mat_identity(id); glUniformMatrix4fv(s_u_mvp, 1, GL_FALSE, id); }
             if (s_u_texScale >= 0) glUniform2f(s_u_texScale, 1.0f, 1.0f);
             upload_uv_uniforms(NULL, 1.0f, 1.0f);
@@ -345,9 +346,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         prev_sc = glIsEnabled(GL_SCISSOR_TEST);
         /* Own the clip rect: apply the stored viewport and scissor for this draw. */
         gl_world_viewport();
-        if (s_sc[2] > 0 && s_sc[3] > 0 && !s_mirror_on && !s_sil_on) { glEnable(GL_SCISSOR_TEST); glScissor(s_sc[0], s_sc[1], s_sc[2], s_sc[3]); }
-        else if (s_sil_on) { glEnable(GL_SCISSOR_TEST); glScissor(1, 1, 126, 126); }   /* the outline's rim stays empty (it clamps) */
-        else glDisable(GL_SCISSOR_TEST);
+        gl_world_scissor();
         /* Back-face culling: the mesh builder publishes TGFX_MF_CULL_BACK from the section's
          * MATERIAL_TWO_SIDED bit. The RDP culls per `geometry_mode & G_CULL_BOTH`, testing in NDC
          * `cross = (v1-v2)x(v3-v2)` on the /w coordinates and dropping `cross >= 0` for G_CULL_BACK.
@@ -360,7 +359,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         if (mat && (mat->key.flags & TGFX_MF_CULL_BACK)) {
             glEnable(GL_CULL_FACE);
             glCullFace(GL_BACK);
-            glFrontFace(s_mirror_on ? GL_CW : GL_CCW);
+            glFrontFace(g_tgfx_gl_target == TGFX_GL_MIRROR ? GL_CW : GL_CCW);
         } else {
             glDisable(GL_CULL_FACE);
         }
@@ -394,21 +393,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
                 glDrawElements(GL_TRIANGLES, s_meshes[i].index_count, GL_UNSIGNED_SHORT, (void*)0);
             }
         }
-        s_wclipv = s_clipv; s_wnclip = s_nclip;   /* pixwatch_cover reads what was submitted */
         s_clipv = NULL; s_nclip = 0;
-        /* List the covering triangles of every mesh drawn on the watch frame (see pixwatch_covall). The
-         * union over the frame is the candidate set the pixel's depth stack is built from, in draw
-         * order. fl/amask/edge are printed too: a mesh whose covering fragment leaves no trace (no
-         * colour, no depth) was discarded, and the only discard rules are the alpha threshold and the
-         * edge rule. */
-        if (pixwatch_covall()) {
-            fprintf(stderr, "[coverall] M%d cc=%u rm=%u fl=%08x amask=%d edge=%d ref=%.3f dst=%d,%d,%d,%d,%d\n",
-                    i + 1, mat ? mat->key.combine : 0u, mat ? mat->key.render : 0u,
-                    mat ? mat->key.flags : 0u,
-                    (mat && (mat->key.flags & TGFX_MF_ALPHA_MASK)) ? 1 : 0, s_tex_edge, s_alphaRef,
-                    s_depth_test, s_depth_update, s_depth_compare, s_depth_src_prim, (int) s_zmode);
-            pixwatch_cover(&s_meshes[i], i, mat, mp);
-        }
         /* hand the context back (VAO restore also restores the element-buffer binding) */
         glScissor(box[0], box[1], box[2], box[3]);
         if (prev_sc) glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
@@ -418,7 +403,6 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         glBindVertexArray((GLuint) prev_vao);
         glBindBuffer(GL_ARRAY_BUFFER, (GLuint) prev_abuf);
     }
-    pixwatch_draw('M', i, mat, mp);
     if (skin && s_u_skin >= 0) glUniform1i(s_u_skin, 0);   /* the dynamic draws share the program */
 }
 

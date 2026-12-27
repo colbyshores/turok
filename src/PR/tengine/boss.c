@@ -25,8 +25,6 @@
 
 
 
-#define	SHOW_BOSS_HEALTH			1		// Show boss bar or whatever!
-#define	GIVE_PLAYER_ALL_WEAPONS	0	// Give player all weapons
 
 
 
@@ -1177,53 +1175,6 @@ CQuatern BOSS_CalculateOrientation(CGameObjectInstance *pThis)
 }
 
 
-
-/*****************************************************************************
-*
-*	Function:	   BOOS_SetPosition()
-*
-******************************************************************************
-*
-*	Description:	Sets instance as close as possible to requested position
-*						- on the ground.
-*
-*	Inputs:			*pThis		-	Pointer to game object instance
-*						x				-	Desired x pos
-*						z				-	Desired y pos
-*
-*	Outputs:			None.
-*
-*****************************************************************************/
-void BOSS_SetPosition(CGameObjectInstance *pThis, FLOAT x, FLOAT z)
-{
-	CGameRegion	 		*pRegion ;
-	CVector3				vDesiredPos, vNearestPos ;
-
-	// Stop stray movement
-	pThis->ah.m_vVelocity.x = 0 ;
-	pThis->ah.m_vVelocity.y = 0 ;
-	pThis->ah.m_vVelocity.z = 0 ;
-
-	// Setup desired pos
-	vDesiredPos.x = x ;
-	vDesiredPos.y = pThis->ah.ih.m_vPos.y ;
-	vDesiredPos.z = z ;
-
-	// Get absolute region
-	vNearestPos = vDesiredPos ;
-	pRegion = CScene__NearestRegion(&GetApp()->m_Scene, &vDesiredPos) ;
-
-	// Get y position
-	vNearestPos.y = CGameRegion__GetGroundHeight(pRegion, vNearestPos.x, vNearestPos.z) ;
-
-	// Alrighty, setup instance
-	pThis->ah.ih.m_vPos = vNearestPos ;
-	pThis->ah.ih.m_pCurrentRegion = pRegion ;
-}
-
-
-
-
 /////////////////////////////////////////////////////////////////////////////
 // Misc functions
 /////////////////////////////////////////////////////////////////////////////
@@ -1297,44 +1248,6 @@ FLOAT DecelerateFLOAT(FLOAT Var, FLOAT Decel)
 
 	return Var ;
 }
-
-
-
-/*****************************************************************************
-*
-*	Function:		AccelerateINT32()
-*
-******************************************************************************
-*
-*	Description:	Accelerates 32-bit
-*
-*	Inputs:			Var		-	Variable to accelerate
-*						Accel		-	Acceleration (has magnitude & direction)
-*						MaxSpeed	-	Max speed of variable
-*
-*	Outputs:			Accelerated variable
-*
-*****************************************************************************/
-INT32 AccelerateINT32(INT32 Var, INT32 Accel, INT32 MaxSpeed)
-{
-
-	Var += Accel * frame_increment ;
-
-	if (Accel < 0)
-	{
-		if (Var < -MaxSpeed)
-			Var = -MaxSpeed ;
-	}
-	else
-	{
-		if (Var > MaxSpeed)
-			Var = MaxSpeed ;
-	}
-
-	return Var ;
-}
-
-
 
 
 /*****************************************************************************
@@ -1434,7 +1347,6 @@ void ProportionalZoomVarFLOAT(FLOAT *pVar, FLOAT Target, FLOAT Speed)
 
 FLOAT AngleDiffFromZero(FLOAT Theta)
 {
-#ifdef PLATFORM_PORT
 	/* O(1) wrap — the iterative version spins ~1e17x (hang) on a garbage angle,
 	 * which boss AI (BOSS_CalculateAngles) produces off-N64 from an unspawned
 	 * instance (e.g. Campaigner at warp 6000, Theta~-2e17). Same fix as
@@ -1446,14 +1358,6 @@ FLOAT AngleDiffFromZero(FLOAT Theta)
 		if (t != t) t = 0.0f;
 		return -t;
 	}
-#else
-	while(Theta < -ANGLE_PI)
-		Theta += 2*ANGLE_PI ;
-	while(Theta > ANGLE_PI)
-		Theta -= 2*ANGLE_PI ;
-
-	return -Theta ;
-#endif
 }
 
 

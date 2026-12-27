@@ -4,30 +4,12 @@
 #include "os_internal.h"
 
 #include "tengine.h"
-#include "dlists.h"
 #include "map.h"
 #include "tmove.h"
 #include "scaling.h"
 #include "regtype.h"
 #include "cartdir.h"
-#ifdef PLATFORM_PORT
-#include "turok_gfx.h"       /* GBI-free HAL (S11: native automap lines) */
-
-/* Todo 9 (GBI-free): matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
- * native stack); DL=0 feeds the native stack directly at build time and each staged
- * draw snapshots its MP at stage time. Flags are the build's G_MTX_* == native flags
- * (tools/check_gbi_flags.sh). The address argument is the RAW host pointer (the feed
- * decodes the Mtx bytes now); the DL form re-wraps it in RSP_ADDRESS. */
-#ifdef PLATFORM_PORT
-#define TUROK_MATRIX(pp, a, f)      turok_native_walk_matrix_n64((int)(f), (const void *)(a))
-#define TUROK_POP_MATRIX(pp)        turok_native_walk_pop()
-#else
-#define TUROK_MATRIX(pp, a, f)      gSPMatrix((*(pp))++, RSP_ADDRESS(a), (f))
-#define TUROK_POP_MATRIX(pp)        gSPPopMatrix((*(pp))++, G_MTX_MODELVIEW)
-#endif
-
-#endif
-
+#include "turok_gfx.h"
 
 /////////////////////////////////////////////////////////////////////////////
 // Constants
@@ -39,19 +21,13 @@
 /////////////////////////////////////////////////////////////////////////////
 
 void SetupMapVertices();
-void DoDrawMap(Gfx **ppDLP);
+void DoDrawMap(void);
 
 #define	NOMAP_CLIPX		64
-#define	NOMAP_CLIPY		(NOMAP_CLIPX*SCREEN_HT/SCREEN_WD)
 
 
-#ifndef KANJI
 #define MAX_MAP_VTXS 512
 #define MAX_VISIBLE_ENEMIES 10
-#else
-#define MAX_MAP_VTXS 500
-#define MAX_VISIBLE_ENEMIES 8
-#endif
 
 Vtx	map_vtxs[2][MAX_MAP_VTXS];		// map
 Vtx	ply_vtxs[2][3];					// player
@@ -61,66 +37,33 @@ Mtx	mtx_map;
 
 u16	Connections[MAX_MAP_VTXS+MAX_MAP_VTXS] ;
 
-#ifdef PLATFORM_PORT
-/* ★ S11 automap (native): the map draws with the gspL3DEX line microcode. The native path accumulates
- * the SAME endpoints (one Vtx pair per segment) and stages them as ONE dynamic draw per MATRIX SCOPE
- * — the map uses two, `mMap` for the region/player/enemy lines and `mIdent` for the compass — which
- * is replayed at a NOOP marker so it lands at its DL position with the interpreter's live MVP (the
- * same transport the sky fan and the particles use; see turok_gfx.h). Segment expansion to a
- * screen-space quad happens in the backend, mirroring the interpreter's own gfx_sp_line3d. */
+/* The map's lines: a pair of vertices each, collected and staged as one draw per matrix (the regions, the
+ * player and the enemies share one, the compass has its own). The renderer makes them as wide as the N64's
+ * line microcode did. */
 #define	MAP_NATIVE_MAX_VTX		(2*MAX_MAP_VTXS + 4*MAX_VISIBLE_ENEMIES + 32)
 static TGfxVtxDyn	s_mapNativeV[MAP_NATIVE_MAX_VTX];
 static int			s_mapNativeN;
 
-/* The four emit sites below each become ONE macro call, so the GBI emit and its native
- * accumulation can never drift apart: the native arm appends the same endpoints, the GBI arm
- * is the untouched gSPVertex/gSPLine3D. On an N64 build both macros are the plain emits. */
-/* On the port the gspL3DEX emits are gone and the native accumulation is the only consumer. */
-#define	MAP_VTX(ppDLP, pbase, n, v0) ((void)0)
-#define	MAP_LINE(ppDLP, pbase, a, b) \
+#define	MAP_LINE(pbase, a, b) \
 	do { MapNativeVert(&(pbase)[(a)]); MapNativeVert(&(pbase)[(b)]); } while (0)
-#define	MAP_LINE_IDX(ppDLP, pbase, a, b) MAP_LINE(ppDLP, pbase, a, b)
-#else
-#define	MAP_VTX(ppDLP, pbase, n, v0)     gSPVertex((*ppDLP)++, RSP_ADDRESS(pbase), (n), (v0))
-#define	MAP_LINE(ppDLP, pbase, a, b)     gSPLine3D((*ppDLP)++, (a), (b), 0)
-#define	MAP_LINE_IDX(ppDLP, pbase, a, b) gSPLine3D((*ppDLP)++, (a), (b), 0)
-#endif
 
 
 #define		REVEAL_DIST			(40*SCALING_FACTOR)
 
-#ifdef PLATFORM_PORT
 static void MapBtmNoteReveal(CGameRegion *r);	/* the bottom-screen map (CEngineApp__DrawMapBottom) */
-#endif
 
 void DoRevealMap(CGameRegion *pRegion)
 {
-	// limit recursion if we're running out of stack space
-	if ( (DWORD)&pRegion < ((DWORD)main_thread_stack + MAIN_STACKSIZE/10) )
-		return;
-
-#ifdef PLATFORM_PORT
-	/* M5 collision parse: skip a region whose corner pointers are NULL/stale — the m_pCorners[]->m_vCorner
-	 * reads below SEGV on host (harmless low-RDRAM read on N64). Same unparsed-region class the collision
-	 * guard handles; the minimap reveal recurses from the player's region, which during a cinematic can
-	 * be such a region. */
-	if (PORT_REGION_BAD(pRegion))
-		return;
-#endif
-
 	if (!(pRegion->m_wFlags & REGFLAG_REGIONENTERED))
 	{
 		CScene__SetRegionFlag(&GetApp()->m_Scene,
 									 CScene__GetRegionIndex(&GetApp()->m_Scene, pRegion),
 									 TRUE);
-#ifdef PLATFORM_PORT
 		MapBtmNoteReveal(pRegion);	/* the bottom-screen map draws it */
-#endif
 	}
 
 	pRegion->m_wFlags |= REGFLAG_REGIONENTERED | REGFLAG_RECURSE;
 
-#ifdef PLATFORM_PORT
 	/* m_vCorner is a float CVector3 in the byte-parsed corner buffer; a direct .x/.z read emits vldr
 	 * (ARM11 fault on a non-4-aligned corner). Copy the three corners into aligned locals first. */
 	{
@@ -131,11 +74,6 @@ void DoRevealMap(CGameRegion *pRegion)
 	if (		((SQR(_c0.x - GetApp()->m_XPos) + SQR(_c0.z - GetApp()->m_ZPos)) < SQR(REVEAL_DIST))
 			|| ((SQR(_c1.x - GetApp()->m_XPos) + SQR(_c1.z - GetApp()->m_ZPos)) < SQR(REVEAL_DIST))
 			|| ((SQR(_c2.x - GetApp()->m_XPos) + SQR(_c2.z - GetApp()->m_ZPos)) < SQR(REVEAL_DIST)) )
-#else
-	if (		((SQR(pRegion->m_pCorners[0]->m_vCorner.x - GetApp()->m_XPos) + SQR(pRegion->m_pCorners[0]->m_vCorner.z - GetApp()->m_ZPos)) < SQR(REVEAL_DIST))
-			|| ((SQR(pRegion->m_pCorners[1]->m_vCorner.x - GetApp()->m_XPos) + SQR(pRegion->m_pCorners[1]->m_vCorner.z - GetApp()->m_ZPos)) < SQR(REVEAL_DIST))
-			|| ((SQR(pRegion->m_pCorners[2]->m_vCorner.x - GetApp()->m_XPos) + SQR(pRegion->m_pCorners[2]->m_vCorner.z - GetApp()->m_ZPos)) < SQR(REVEAL_DIST)) )
-#endif
 	{
 		if (pRegion->m_pNeighbors[0])
 			if (!(pRegion->m_pNeighbors[0]->m_wFlags & REGFLAG_RECURSE))
@@ -152,9 +90,7 @@ void DoRevealMap(CGameRegion *pRegion)
 				if (!(pRegion->m_pNeighbors[2]->m_wFlags & REGFLAG_DOOR) || (pRegion->m_pNeighbors[2]->m_wFlags & REGFLAG_OPENDOOR))
 					DoRevealMap(pRegion->m_pNeighbors[2]);
 	}
-#ifdef PLATFORM_PORT
 	}	/* close the _c0/_c1/_c2 aligned-corner scope */
-#endif
 }
 
 
@@ -192,13 +128,6 @@ void RevealMap()
 
 	if (!pPlayer->ah.ih.m_pCurrentRegion)
 		return;
-
-#ifdef PLATFORM_PORT
-	/* M5 collision parse: if the player's region has NULL/stale corner pointers, skip the minimap reveal
-	 * entirely — both DoRevealMap (corners) and ClearRecurseFlags (neighbor pointers) would SEGV. */
-	if (PORT_REGION_BAD(pPlayer->ah.ih.m_pCurrentRegion))
-		return;
-#endif
 
 	DoRevealMap(pPlayer->ah.ih.m_pCurrentRegion);
 	ClearRecurseFlags(pPlayer->ah.ih.m_pCurrentRegion);
@@ -285,13 +214,12 @@ void CEngineApp__DrawMap(CEngineApp *pThis)
 {
 	CEngineApp__SetupSegments(pThis);
 
-
-	TUROK_MATRIX(&pThis->m_pDLP, &mtx_map, G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
+	turok_native_walk_matrix_n64(G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH, &mtx_map);
 
 	if (pThis->m_Scene.m_LevelInfo.m_bFlags & LEVEL_STORE_MAP)
 		RevealMap();
 	
-	DoDrawMap(&pThis->m_pDLP);
+	DoDrawMap();
 }
 
 BOOL ClipLine2D(CVector3 vCorners[], CVector3 *pvA, CVector3 *pvB)
@@ -406,15 +334,12 @@ BOOL ClipLine2D(CVector3 vCorners[], CVector3 *pvA, CVector3 *pvB)
 }
 
 
-#define		VIEW_DEPTH		(SQR(20*SCALING_FACTOR))
 
 #define CLIP_LEFT		(1 << 0)
 #define CLIP_TOP		(1 << 1)
 #define CLIP_RIGHT	(1 << 2)
 #define CLIP_BOTTOM	(1 << 3)
-#ifdef PLATFORM_PORT
-/* S11: append one N64 Vtx's endpoint (object-space x/z, per-vertex shade incl. the opacity in
- * cn[3]) to the pending native batch. */
+/* appends the end of a line: its place on the map and its colour, whose alpha is the map's opacity */
 static void MapNativeVert(Vtx *v)
 {
 	if (s_mapNativeN >= MAP_NATIVE_MAX_VTX)
@@ -431,34 +356,18 @@ static void MapNativeVert(Vtx *v)
 	s_mapNativeN++;
 }
 
-/* Stage this matrix scope's segments and emit the marker that replays them (in place of the
- * gSPVertex/gSPLine3D emits, which the caller suppresses under the same flag). Un-textured,
- * alpha-blended, no depth test — the state the map's own DL head sets up. */
-static void MapNativeFlush(Gfx **ppDLP)
+/* Stages the lines collected so far under the current matrix. */
+static void MapNativeFlush(void)
 {
 	TGfxMaterial	mat;
 	TGfxDrawState	ds;
-	uint32_t		idx;
 
 	if (s_mapNativeN >= 2)
 	{
-		/* G_CC_SHADE (the map's gDPSetCombineMode, CEngineApp__DrawMap): the numeric mode id from
-		 * geometry.h is used directly because the map emits its DL state directly and so the
-		 * geometry.c cache (current_combine_mode) says nothing about it. */
+		/* the colour of the vertices */
 		mat.key.combine = (uint16_t) G_CC_SHADE__G_CC_SHADE;
-		/* G_RM_AA_XLU_LINE = AA_EN|IM_RD|CVG_DST_CLAMP|**CVG_X_ALPHA**|ALPHA_CVG_SEL|FORCE_BL|
-		 * ZMODE_OPA + (CLR_IN, A_IN, CLR_MEM, 1MA) — gbi.h:795. CVG_X_ALPHA is the TEX_EDGE bit,
-		 * and the interpreter's fragment rule for it is `if (texel.a > 0.19) texel.a = 1.0; else
-		 * discard;` (gfx_opengl.cpp:537). That rule is what draws the map: the lines are OPAQUE
-		 * wherever the per-vertex cn[3] opacity clears 0.19 and absent below it (the fade-in
-		 * snaps on rather than ramping). Using XLU_SURF_NODEPTH here blended every line by its
-		 * cn[3] instead, so the map came out ~40-95% of the reference's brightness with a half-
-		 * covered edge — measured as the whole of the S11 A/B residual
-		 * (findings/s11-map-residual-is-missing-segments.md). The preset that says that net effect in
-		 * one name is TGFX_RM_TEX_EDGE_OPAQUE_NODEPTH: the reference's 0.19 cutout, then the fragment
-		 * written OPAQUE (blend off), depth off as the map's cleared G_ZBUFFER wants. Both backends
-		 * realize it in the same change (tgfx_gl.c,tgfx_c3d.c) — TEX_EDGE_NODEPTH would have been the
-		 * C3D arm's 0xC0 HW-foliage cutout, which DISCARDS a dim region instead of drawing it. */
+		/* The N64's line mode covers a pixel fully or not at all: a line is opaque where its opacity is above
+		 * 0.19 and missing below, so the map snaps on instead of fading in. No depth. */
 		mat.key.render  = (uint16_t) TGFX_RM_TEX_EDGE_OPAQUE_NODEPTH;
 		mat.key.flags   = 0;
 		mat.tex         = TGFX_NULL;
@@ -468,18 +377,10 @@ static void MapNativeFlush(Gfx **ppDLP)
 		mat.tex_scale_s = 1.0f; mat.tex_scale_t = 1.0f;
 		mat.tex_q_s     = 1.0f; mat.tex_q_t     = 1.0f;
 
-		/* ★ S11 STATE HALF: e718ccc removed the map's GBI state head (clear(-1)+
-		 * set(SHADE|SMOOTH), RenderMode(AA_XLU_LINE)) with the =1 branches. The map's
-		 * explicit state is built from these same ops below; the walk calls keep the
-		 * inherited funnel mirrors exact for the G_FOG/G_ZBUFFER-cleared draw
-		 * (S7 pattern, 36b1d65). */
 		turok_native_walk_render_mode((uint32_t) (G_RM_AA_XLU_LINE | G_RM_AA_XLU_LINE2));
 		turok_native_walk_geometry_mode(0xffffffffu, 0u);
 		turok_native_walk_geometry_mode(0u, (uint32_t) (G_SHADE | G_SHADING_SMOOTH));
 
-		/* T3: this draw owns its state. The frame base supplies fog colour/mul/off, the aspect
-		 * triple and dsp (the depth-source bit the frame feeds track); every field the map's own
-		 * ops set is derived from those ops, not read back from inherited state. */
 		ds = *tgfx_drawstate_get_frame();
 		/* cy2: the map's reference state is G_CYC_1CYCLE -> raw cycle index 0 -> 2-cycle off. */
 		ds.cy2 = 0;
@@ -491,17 +392,12 @@ static void MapNativeFlush(Gfx **ppDLP)
 		 * cycle is 0 (1-cycle), so the predicate reduces to dsp. */
 		ds.dt = (ds.dsp != 0) ? 1 : 0;
 
-		idx = tgfx_native_stage_dyn_state(s_mapNativeV, s_mapNativeN, &mat, TGFX_PRIM_LINES, &ds);
-		if (idx != 0)
-		{
-			(void) idx;
-		}
+		tgfx_native_stage_dyn_state(s_mapNativeV, s_mapNativeN, &mat, TGFX_PRIM_LINES, &ds);
 	}
 	s_mapNativeN = 0;
 }
-#endif
 
-void DoDrawMap(Gfx **ppDLP)
+void DoDrawMap(void)
 {
 	CGameRegion			*regions, *pRegion;
 	int					cRegion,
@@ -520,9 +416,7 @@ void DoDrawMap(Gfx **ppDLP)
 							i;
 	DWORD					clip[3], *pClip;
 	CVector3				*pvCorner, *pvCorner2;
-#ifdef PLATFORM_PORT
 	CVector3				_alignedCorner, _alignedCorner2;	/* aligned copies of byte-parsed corner-buffer vectors (ARM11 vldr) */
-#endif
 	Vtx					*vtxs ;
 	CMtxF					mfMap, mfInvMap, mfNorth;
 	static Mtx			mMap[2], mIdent[2];
@@ -545,9 +439,7 @@ void DoDrawMap(Gfx **ppDLP)
 	CROMRegionSet			*regionSets, *pRegionSet;
 	void						*pbRegionAttributes;
 
-#ifdef PLATFORM_PORT
 	s_mapNativeN  = 0;
-#endif
 
 	pApp = GetApp();
 
@@ -563,11 +455,8 @@ void DoDrawMap(Gfx **ppDLP)
 	cx = pApp->m_XPos ;
 	cz = pApp->m_ZPos ;
 
-	// rotate the fucker so movements on x and z will be not dependant on the direction you're facing
 	sinTheta = sin(pApp->m_RotY);
 	cosTheta = cos(pApp->m_RotY);
-	cx += (CTurokMovement.MapOffsetZ * sinTheta) - (CTurokMovement.MapOffsetX * cosTheta) ;
-	cz += (CTurokMovement.MapOffsetZ * cosTheta) + (CTurokMovement.MapOffsetX * sinTheta) ;
 
 	scaleX = 0.1;
 	scaleY = 0.1;
@@ -605,8 +494,7 @@ void DoDrawMap(Gfx **ppDLP)
 	}
 
 	CMtxF__ToMtx(mfMap, mMap[even_odd]);
-	TUROK_MATRIX(ppDLP, &mMap[even_odd], G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
-
+	turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &mMap[even_odd]);
 
 	// use CCacheEntry__GetDataPtr() if accessing cache in higher priority thread
 	CIndexedSet__ConstructFromRawData(&isCollision,
@@ -646,16 +534,12 @@ void DoDrawMap(Gfx **ppDLP)
 	{
 		pBlock = &blocks[cBlock];
 
-#ifdef PLATFORM_PORT
 		/* m_BoundsRect floats live in the byte-parsed (CROMRegionBlock) collision buffer; reading them
 		 * directly emits vldr -> ARM11 data abort on a non-4-aligned block. Copy to an aligned local. */
 		{
 		CBoundsRect _blockBounds;
 		turok_memcpy_unaligned(&_blockBounds, &pBlock->m_BoundsRect, sizeof _blockBounds);
 		if (CBoundsRect__IsOverlapping(&_blockBounds, &clipRect))
-#else
-		if (CBoundsRect__IsOverlapping(&pBlock->m_BoundsRect, &clipRect))
-#endif
 		{
 			for (i=0; i<pBlock->m_nRegions; i++)
 			{
@@ -669,13 +553,11 @@ void DoDrawMap(Gfx **ppDLP)
 					for (cCorner=0; cCorner<3; cCorner++)
 					{
 						pvCorner = &pRegion->m_pCorners[cCorner]->m_vCorner;
-#ifdef PLATFORM_PORT
 						/* m_vCorner is a float CVector3 in the byte-parsed corner buffer; reading
 						 * .x/.y/.z directly emits vldr (ARM11 fault on a non-4-aligned corner). Copy
 						 * into an aligned local once and use it for every component read below. */
 						turok_memcpy_unaligned(&_alignedCorner, pvCorner, sizeof _alignedCorner);
 						pvCorner = &_alignedCorner;
-#endif
 						pClip = &clip[cCorner];
 
 						if (pvCorner->x < clipRect.m_MinX)
@@ -716,7 +598,6 @@ void DoDrawMap(Gfx **ppDLP)
 									{
 										pvCorner = &pRegion->m_pCorners[cEdge]->m_vCorner;
 										pvCorner2 = &pRegion->m_pCorners[cNextEdge]->m_vCorner;
-#ifdef PLATFORM_PORT
 										/* aligned copies of the two byte-parsed corner-buffer vectors
 										 * so every float read below (incl. inside ClipLine2D and the
 										 * COLOR_VERTEX macro) hits a 4-aligned local, not the buffer. */
@@ -724,7 +605,6 @@ void DoDrawMap(Gfx **ppDLP)
 										turok_memcpy_unaligned(&_alignedCorner2, pvCorner2, sizeof _alignedCorner2);
 										pvCorner  = &_alignedCorner;
 										pvCorner2 = &_alignedCorner2;
-#endif
 
 
 										// exact clip
@@ -780,9 +660,7 @@ void DoDrawMap(Gfx **ppDLP)
 		{
 			cRegion += pBlock->m_nRegions;
 		}
-#ifdef PLATFORM_PORT
 		}	/* close the _blockBounds scope opened above */
-#endif
 	}
 
 map_finished_adding_vertices:
@@ -796,13 +674,12 @@ map_finished_adding_vertices:
 	while (nRemainingVertices > 1)
 	{
 		nLoad = min(VERTEX_CACHE_SIZE, nRemainingVertices);
-		MAP_VTX(ppDLP, &vtxs[cVertex], nLoad, 0);
 
 		// go through the lines until trying to draw out of loaded vertices range
 		while ((Connections[i+1]-cVertex < nLoad) && (i < (cConnection-1)))
 		{
 
-			MAP_LINE_IDX(ppDLP, &vtxs[cVertex], Connections[i]-cVertex, Connections[i+1]-cVertex);
+			MAP_LINE(&vtxs[cVertex], Connections[i]-cVertex, Connections[i+1]-cVertex);
 
  			i += 2 ;
 		}
@@ -836,9 +713,8 @@ map_finished_adding_vertices:
 	vtxs[1].v.cn[3] = opacity ;
 	vtxs[2].v.cn[3] = opacity ;
 
-	MAP_VTX(ppDLP, vtxs, 3, 0);
-	MAP_LINE(ppDLP, vtxs, 0, 1);
-	MAP_LINE(ppDLP, vtxs, 0, 2);
+	MAP_LINE(vtxs, 0, 1);
+	MAP_LINE(vtxs, 0, 2);
 
 
 	// draw animated instances
@@ -901,9 +777,8 @@ map_finished_adding_vertices:
 			vtxs[(cVertex*3)+1].v.cn[3] = opacity * GetApp()->m_MapAlpha ;
 			vtxs[(cVertex*3)+2].v.cn[3] = opacity * GetApp()->m_MapAlpha ;
 
-			MAP_VTX(ppDLP, &vtxs[cVertex*3], 3, 0);
-			MAP_LINE(ppDLP, &vtxs[cVertex*3], 0, 1);
-			MAP_LINE(ppDLP, &vtxs[cVertex*3], 0, 2);
+			MAP_LINE(&vtxs[cVertex*3], 0, 1);
+			MAP_LINE(&vtxs[cVertex*3], 0, 2);
 
 			cVertex++ ;
 			if (cVertex == MAX_VISIBLE_ENEMIES)
@@ -919,14 +794,10 @@ map_finished_adding_vertices:
 	CMtxF__Scale(mfNorth, .5, .5, 1);
 	CMtxF__PostMultTranslate(mfNorth, SCREEN_WD/2, 32, 0);
 
-#ifdef PLATFORM_PORT
-	/* the matrix scope changes here: replay the mMap batch (region edges + player + enemy
-	 * markers) while mMap is still the live modelview */
-	MapNativeFlush(ppDLP);
-#endif
+	/* before the matrix changes */
+	MapNativeFlush();
 	CMtxF__ToMtx(mfNorth, mIdent[even_odd]);
-	TUROK_MATRIX(ppDLP, &mIdent[even_odd], G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
-
+	turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &mIdent[even_odd]);
 
 	// arrow head
 	vtxs[0].v.ob[0] = CW*sin(pApp->m_RotY) ;
@@ -957,19 +828,16 @@ map_finished_adding_vertices:
 	vtxs[6].v.cn[3] = opacity ;
 	vtxs[7].v.cn[3] = opacity ;
 
-	MAP_VTX(ppDLP, vtxs, 8, 0);
-	MAP_LINE(ppDLP, vtxs, 0, 1);
-	MAP_LINE(ppDLP, vtxs, 1, 2);
-	MAP_LINE(ppDLP, vtxs, 1, 3);
+	MAP_LINE(vtxs, 0, 1);
+	MAP_LINE(vtxs, 1, 2);
+	MAP_LINE(vtxs, 1, 3);
 
-	MAP_LINE(ppDLP, vtxs, 4, 5);
-	MAP_LINE(ppDLP, vtxs, 5, 6);
-	MAP_LINE(ppDLP, vtxs, 6, 7);
+	MAP_LINE(vtxs, 4, 5);
+	MAP_LINE(vtxs, 5, 6);
+	MAP_LINE(vtxs, 6, 7);
 
-#ifdef PLATFORM_PORT
 	/* end of the mIdent (compass) scope */
-	MapNativeFlush(ppDLP);
-#endif
+	MapNativeFlush();
 
 
 	CUnindexedSet__Destruct(&usRegions);
@@ -984,12 +852,6 @@ map_finished_adding_vertices:
 }
 
 
-BOOL CEngineApp__DrawingMap(CEngineApp *pThis)
-{
-	return (pThis->m_MapMode && (pThis->m_Mode == MODE_GAME) && cache_is_valid);
-}
-
-
 // non drawing version, for walking through map and having it reveal iteslf
 void CEngineApp__RevealMap(CEngineApp *pThis)
 {
@@ -998,7 +860,6 @@ void CEngineApp__RevealMap(CEngineApp *pThis)
 
 
 
-#ifdef PLATFORM_PORT
 /* =====================================================================================================
  * The automap on the second screen (the 3DS bottom screen; turok_gfx.h "the second screen").
  *
@@ -1036,8 +897,6 @@ void CEngineApp__RevealMap(CEngineApp *pThis)
  * ===================================================================================================== */
 #include "turok_mapview.h"
 
-extern int		turokGfxRenderFrame(void);
-extern int		g_cfg_map_style, g_cfg_map_zoom, g_cfg_debug;
 extern void		*malloc(__SIZE_TYPE__);
 extern void		free(void *);
 extern float	sqrtf(float);
@@ -1242,7 +1101,7 @@ static void MapBtmRegion(MbBuild *B, const MbLevel *L, CGameRegion *r, float hw)
 	CVector3 c[3];
 	int e;
 
-	if (PORT_REGION_BAD(r) || (L->sets[r->m_nRegionSet].m_dwFlags & REGFLAG_DONTDRAWONMAP))
+	if (L->sets[r->m_nRegionSet].m_dwFlags & REGFLAG_DONTDRAWONMAP)
 		return;
 	if (!L->whole && !(r->m_wFlags & REGFLAG_REGIONENTERED))
 		return;
@@ -1384,10 +1243,8 @@ static __attribute__((noinline)) void MapBtmBuildStep(CEngineApp *pApp, const Mb
 	MapBtmCreate(MB_MAIN, MB_FILL, B);
 	if (g_cfg_debug)
 	{
-		char b[160];
-		snprintf(b, sizeof b, "[mapbtm] build f=%d regions=%d lines=%d floors=%d zoom=%d",
+		turokLog("[mapbtm] build f=%d regions=%d lines=%d floors=%d zoom=%d",
 				 turokGfxRenderFrame(), B->nReg, B->ni[MB_LINE] / 6, B->ni[MB_FILL] / 3, s_mv.zoom);
-		turokMapLog(b);
 	}
 	MapBtmScratchFree(B);
 	s_mbBuilt = 1;
@@ -1408,10 +1265,8 @@ static __attribute__((noinline)) void MapBtmBuildDelta(const MbLevel *L)
 	MapBtmCreate(MB_DELTA, MB_FILL, D);
 	if (g_cfg_debug)
 	{
-		char b[128];
-		snprintf(b, sizeof b, "[mapbtm] delta f=%d revealed=%d lines=%d floors=%d", turokGfxRenderFrame(), s_mbNewN,
+		turokLog("[mapbtm] delta f=%d revealed=%d lines=%d floors=%d", turokGfxRenderFrame(), s_mbNewN,
 				 D->ni[MB_LINE] / 6, D->ni[MB_FILL] / 3);
-		turokMapLog(b);
 	}
 	s_mbDeltaN = s_mbNewN;
 	s_mbDeltaFrame = turokGfxRenderFrame();
@@ -1684,7 +1539,6 @@ static void MapBtmEnd(void)
 
 static void MapBtmSave(void)
 {
-	extern void turokConfigSave(void);
 	s_mbSaveDirty = 0;
 	if (tgfx_has_bottom_screen())		/* the PC host's TUROK_MAP_BOTTOM runs never write its turok.cfg */
 		turokConfigSave();
@@ -1739,10 +1593,8 @@ static int CEngineApp__DrawMapBottom(CEngineApp *pThis, BOOL classicOn)
 	shown = classicOn || (CTurokMovement.MapToggle && s_mv.open && pThis->m_Mode == MODE_GAME && cache_is_valid);
 	if (g_cfg_debug && shown != s_shownLog)		/* edge only: the map's open/close timing in boot.log */
 	{
-		char b[128];
-		snprintf(b, sizeof b, "[mapbtm] %s f=%d classic=%d pause=%d toggle=%d", shown ? "shown" : "hidden",
+		turokLog("[mapbtm] %s f=%d classic=%d pause=%d toggle=%d", shown ? "shown" : "hidden",
 				 turokGfxRenderFrame(), (int) classicOn, (int) pThis->m_bPause, (int) CTurokMovement.MapToggle);
-		turokMapLog(b);
 		s_shownLog = shown;
 	}
 	if (!shown)
@@ -1837,7 +1689,6 @@ static __attribute__((noinline)) void MapBtmAimStage(BOOL held)
  * panel keeps it. */
 void CEngineApp__DrawBottomScreen(CEngineApp *pThis, BOOL classicOn)
 {
-	extern int	g_cfg_touch_aim;
 	static BOOL	s_aimHeld;
 	const int	map = CEngineApp__DrawMapBottom(pThis, classicOn);
 	const BOOL	game = (pThis->m_Mode == MODE_GAME) && cache_is_valid;
@@ -1860,8 +1711,7 @@ void CEngineApp__DrawBottomScreen(CEngineApp *pThis, BOOL classicOn)
 	if (hud)
 	{
 		tgfx_stage_screen(TGFX_SCREEN_BOTTOM, TGFX_BOTTOM_HUD);
-		COnScreen__DrawBelow(&pThis->m_OnScreen, &pThis->m_pDLP);
+		COnScreen__DrawBelow(&pThis->m_OnScreen);
 		tgfx_stage_screen(TGFX_SCREEN_TOP, TGFX_BOTTOM_HUD);
 	}
 }
-#endif

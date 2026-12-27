@@ -25,9 +25,7 @@ enum PauseSelections
 	PAUSE_ENTERCHEAT,
 	PAUSE_CHEATMENU,
 	PAUSE_RESTART_GAME,
-#ifdef PLATFORM_PORT
 	PAUSE_QUIT,			// PC: quit to desktop; 3DS: quit to the HOME menu
-#endif
 	PAUSE_END_SELECTION
 } ;
 
@@ -79,13 +77,13 @@ extern	float		BarTimer ;
 
 void CPause__Construct(CPause *pThis) ;
 INT32 CPause__Update(CPause *pThis) ;
-void CPause__Draw(CPause *pThis, Gfx **ppDLP) ;
+void CPause__Draw(CPause *pThis) ;
 
-void CPause__DrawRock(Gfx **ppDLP, int x, int y, float xscale, float yscale, int opacity) ;
+void CPause__DrawRock(int x, int y, float xscale, float yscale, int opacity) ;
 
 
-void CPause__InitPolygon(Gfx **ppDLP) ;
-void CPause__DrawBar(Gfx **ppDLP, float x, float y, float w, float h, float a) ;
+void CPause__InitPolygon(void) ;
+void CPause__DrawBar(float x, float y, float w, float h, float a) ;
 
 /////////////////////////////////////////////////////////////////////////////
 #endif // _INC_PAUSE

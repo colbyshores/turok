@@ -5,7 +5,7 @@
  * input to N64 controller bits and pushes it with inputSetState(). The libultra shim (os_shim.c
  * osContGetReadData) reads the current pad with inputReadController().
  *
- * Headless builds (EGL/OSMesa capture) have no backend feeding input, so the pad stays neutral unless
+ * The headless build (EGL) has no backend feeding input, so the pad stays neutral unless
  * TUROK_FAKEINPUT injects synthetic input, which exercises the input -> player-movement path without
  * a window.
  *
@@ -16,6 +16,8 @@
 #include <stdlib.h>
 #include <ultra64.h>          /* OSContPad */
 #include "input.h"
+#include "turok_config.h"
+#include "turok_host.h"
 
 #define INPUT_MEMZERO(p, n) do { char *_p = (char*)(p); size_t _i; for (_i = 0; _i < (n); _i++) _p[_i] = 0; } while (0)
 
@@ -25,7 +27,7 @@ static volatile signed char    g_stick_x = 0;
 static volatile signed char    g_stick_y = 0;
 
 /* Walk/run toggle (E in the SDL2 backend, SELECT on 3DS; read by TUROK_WALKCAP in tmove.c). Defined in
- * this always-linked file so the headless EGL/OSMesa builds, which have no SDL2 backend, resolve it. */
+ * this always-linked file so the headless EGL build, which has no SDL2 backend, resolves it. */
 int g_turok_walk_mode = 0;
 /* A player toggle not yet shown on screen: tmove.c consumes it and slides in the game's run/walk icon. The
  * N64 toggles on the D-pad, which the port never asserts, so the engine's own call never runs. */
@@ -45,19 +47,19 @@ float g_look_yaw = 0.0f, g_look_pitch = 0.0f;
  * deltas above are distances instead: they accumulate over the presents of a logic step. */
 float g_look_yaw_rate = 0.0f, g_look_pitch_rate = 0.0f;
 
-/* Look sensitivity multiplier: the options-menu "look sensitivity" slider, m_HAnalog / 128 (default 1.0).
+/* Look sensitivity multiplier: the options-menu "look sensitivity" slider, m_LookSens / 128 (default 1.0).
  * tengine.c publishes it each frame from m_Options so a backend can read it without the game struct. The
  * SDL2 backend scales its controller right-stick look by it; the mouse keeps its own mouse_sensitivity, and
- * the N64-stick look (3DS, arrow keys) is already scaled by m_HAnalog in control.c. */
+ * the N64-stick look (3DS, arrow keys) is already scaled by m_LookSens in control.c. */
 float g_turok_look_sens = 1.0f;
 
-/* Analog movement levels for the 3DS dual-analog move stick (the nub), -1..+1. In Turok's control config
+/* The move stick (3DS: the nub or the Circle Pad; PC: a gamepad's left stick), -1..+1. In Turok's control config
  * the N64 analog stick is the look stick (stick_y = look up/down, stick_x = turn), so a movement stick
  * cannot go through stick_x/stick_y; it injects translation into the movement code directly:
  *   g_turok_forward (+ = forward) -> CTMove__ControlFBward  (translate along m_RotY)
  *   g_turok_strafe  (+ = right)   -> CTMove__ControlSideStep (translate perpendicular)
- * CTMove scales both by frame_increment: they are levels, not deltas, so they do not couple to the fps.
- * Only the 3DS backend writes them. */
+ * Swimming and climbing take them as pressed or not (CTMove__MoveStickPressed).
+ * CTMove scales both by frame_increment: they are levels, not deltas, so they do not couple to the fps. */
 float g_turok_strafe  = 0.0f;
 float g_turok_forward = 0.0f;
 
@@ -80,14 +82,14 @@ int g_turok_quit_requested = 0;
 
 /* PC quick-save / quick-load requests (F5 / F9 in the SDL2 backend), consumed by the tengine.c hook. A PC
  * convenience separate from the N64 save system; the 3DS has save points and the file-backed pak only. */
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 int g_quicksave_req = 0, g_quickload_req = 0;
 #endif
 
-s32 inputInit(void) { return 0; }   /* host: the window manager pumps events; nothing to init here */
+   /* host: the window manager pumps events; nothing to init here */
 
 /* Backend -> here: set the current N64 pad (button bits + stick, -80..80). */
-void inputSetState(u16 button, s8 stick_x, s8 stick_y)
+void inputSetState(unsigned short button, signed char stick_x, signed char stick_y)
 {
     g_button  = button;
     g_stick_x = stick_x;
@@ -95,12 +97,10 @@ void inputSetState(u16 button, s8 stick_x, s8 stick_y)
 }
 
 /* Shim -> here: fill controller `idx`'s OSContPad (passed opaquely) with the current input. */
-#if defined(PLATFORM_PORT)
 /* fakeinput 11 -- real-play entry path: boot -> title -> idle until the attract demo has played and
  * finished -> START -> new game -> settle -> the mode-7 patrol walk. Every phase advances on the
  * controller-poll count (one per game frame) and on engine state, never on wall-clock time, so a
  * timedemo run (fps 0, tick 0) repeats frame for frame. Idle caps bound a demo that never starts. */
-extern int turok_qa_main_mode(int *pModeFrames, int *pAttract);
 enum { QA_MODE_GAME = 4, QA_MODE_TITLE = 3 };   /* tengine.h MainModes: GAME = TITLE + 1 */
 #define QA_IDLE_CAP       12000   /* polls to wait for the attract demo before pressing START anyway */
 #define QA_TITLE_SETTLE   120     /* frames in MODE_TITLE before START counts (the menu must exist) */
@@ -117,7 +117,7 @@ static void fake11(OSContPad *pad)
         (demo_seen || n >= QA_IDLE_CAP))
         phase = 1;
     if (phase == 1) {                              /* START: 3 polls down, 37 up, until the title is left */
-        if (mode == QA_MODE_TITLE) { if ((pressed++ % 40) < 3) pad->button = 0x1000; }
+        if (mode == QA_MODE_TITLE) { if ((pressed++ % 40) < 3) pad->button = N64_START; }
         else if (mode == QA_MODE_GAME) { phase = 2; game = 0; }
         return;
     }
@@ -125,14 +125,13 @@ static void fake11(OSContPad *pad)
         if (mode != QA_MODE_GAME) { phase = 1; return; }     /* back to the title: attract again */
         if (++game > QA_GAME_SETTLE) {
             walk++;
-            pad->button  = 0x0008;
+            pad->button  = N64_CU;
             pad->stick_x = (signed char)((walk % 240) < 120 ? 40 : -40);
         }
     }
 }
-#endif
 
-s32 inputReadController(s32 idx, void *npad)
+int inputReadController(int idx, void *npad)
 {
     OSContPad *pad = (OSContPad *)npad;
     (void)idx;                          /* turok wires controller 0 only */
@@ -149,7 +148,6 @@ s32 inputReadController(s32 idx, void *npad)
         static int fake = -1;
 #if defined(PLATFORM_3DS)
         if (fake < 0) {
-            extern int g_cfg_fakeinput;   /* 3DS has no getenv: cfg twin (config.c) */
             fake = g_cfg_fakeinput;
         }
 #else
@@ -158,30 +156,30 @@ s32 inputReadController(s32 idx, void *npad)
         }
 #endif
         if (fake == 11) { fake11(pad); return 0; }                     /* ATTRACT-THEN-NEW-GAME, then the patrol walk */
-        if (fake == 3) { pad->button = 0x0008; return 0; }            /* forward (C-up) */
-        if (fake == 5) { pad->button = 0x0008 | 0x2000; return 0; }   /* forward + fire (Z trigger) */
-        if (fake == 6) { pad->button = 0x2000; return 0; }            /* fire only */
+        if (fake == 3) { pad->button = N64_CU; return 0; }            /* forward (C-up) */
+        if (fake == 5) { pad->button = N64_CU | N64_Z; return 0; }   /* forward + fire (Z trigger) */
+        if (fake == 6) { pad->button = N64_Z; return 0; }            /* fire only */
         if (fake == 8) {                                              /* MAP render test: walk (reveal regions), then hold L + turn */
             static unsigned t8 = 0; t8++;
-            if (t8 < 180) { pad->button = 0x0008; }                   /* phase 1: forward — reveal a few regions */
-            else { pad->button = 0x0020;                              /* phase 2: hold MAP (L) */
+            if (t8 < 180) { pad->button = N64_CU; }                   /* phase 1: forward — reveal a few regions */
+            else { pad->button = N64_L;                              /* phase 2: hold MAP (L) */
                    pad->stick_x = (signed char)(((t8 / 60) & 1) ? 40 : -40); }  /* + sweep so the map ROTATES (smear test) */
             return 0;
         }
         if (fake == 9) {                                              /* PAUSE render test: settle, then hold START (golden capture) */
             static unsigned t9 = 0; t9++;
-            if (t9 >= 60) { pad->button = 0x1000; }                   /* START -> pause overlay */
+            if (t9 >= 60) { pad->button = N64_START; }                   /* START -> pause overlay */
             return 0;
         }
         if (fake == 10) {                                             /* MAP render test, STABLE (no sweep): walk, then hold L */
             static unsigned t10 = 0; t10++;
-            if (t10 < 180) { pad->button = 0x0008; }                  /* phase 1: forward — reveal regions */
-            else { pad->button = 0x0020; }                            /* phase 2: hold MAP (L), no turn = deterministic frame */
+            if (t10 < 180) { pad->button = N64_CU; }                  /* phase 1: forward — reveal regions */
+            else { pad->button = N64_L; }                            /* phase 2: hold MAP (L), no turn = deterministic frame */
             return 0;
         }
         if (fake == 7) {                                              /* PATROL: forward + sweep turn */
             static unsigned t = 0; t++;
-            pad->button  = 0x0008;
+            pad->button  = N64_CU;
             pad->stick_x = (signed char)((t % 240) < 120 ? 40 : -40);
             return 0;
         }

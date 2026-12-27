@@ -12,10 +12,6 @@ struct GfxRenderingAPI {
     void (*start_frame)(void);
     void (*end_frame)(void);
     void (*finish_render)(void);
-    void (*update_framebuffer_parameters)(int fb_id, uint32_t width, uint32_t height, uint32_t msaa_level,
-                                          bool opengl_invert_y, bool render_target, bool has_depth_buffer,
-                                          bool can_extract_depth);
-    bool (*start_draw_to_framebuffer)(int fb_id, float noise_scale);
     void (*clear_framebuffer)(bool clear_color, bool clear_depth);
     // PC-only INTERNAL RESOLUTION pair (NULL on 3DS): turok.cfg's resolution row picked a non-native
     // size while fullscreen (gfx_sdl2.cpp refresh_internal_resolution()). Fullscreen never mode-switches

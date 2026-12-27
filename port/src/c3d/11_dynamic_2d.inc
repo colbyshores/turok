@@ -36,7 +36,6 @@ static TGfxVtxDyn *s_lnv; static int s_lncap;
  * 320x240 2-D space 1:1: its lines take the bottom panel's size and neither the X aspect adjustment nor the
  * widescreen pillarbox, which exist only to fit the 4:3 picture into the 5:3 top panel. */
 static int s_c3d_bottom;
-extern void gfx_citro3d_set_bottom_recording(int on);
 void tgfx_c3d_set_screen(int screen)
 {
     s_c3d_bottom = (screen == TGFX_SCREEN_BOTTOM) ? 1 : 0;
@@ -59,7 +58,6 @@ static int c3d_expand_lines(const TGfxVtxDyn *v, int nv, const float *mp, float 
     const float hw = vw * 0.5f, hh = vh * 0.5f;
     const float n64_px = (width_px > 0.0f) ? width_px : 1.5f;   /* gfx_sp_line3d's (1.5 + wd/2), wd == 0 */
     const float half_px = n64_px * 0.5f * (vh / 240.0f);
-    extern int g_turok_proj_is_2d;
     const int is2d = (g_turok_proj_is_2d != 0);
     const int top = !s_c3d_bottom;
     int i, n = 0;
@@ -162,20 +160,10 @@ static void c3d_dyn_submit(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
     uint32_t flags = TGFX3DS_NATF_WORLD | (is2d ? TGFX3DS_NATF_2D : 0u), depth = 0xFFFFFFFFu;
     /* Same request as the world path, same reason: the per-draw fog factor (plan mode 2) is a function
      * of this draw's vertices and mp. */
-    s_frame_draw++;          /* keep the frame's draw ordinal unique across both transports */
     HWI_ZONE_BEGIN(mat);
     mi = c3d_native_stage_mat(&s_dyn_pm, mat, v, TGFX3DS_VF_DYN, nv, mp);
     HWI_ZONE_END(mat);
-    if (!mi) {
-        { extern int g_cfg_debug; static int s_nm;
-          if (g_cfg_debug && s_nm < 4) {
-              char lb[128];
-              snprintf(lb, sizeof lb, "[tgfx3ds] native dyn: NO PLAN cc=%u verts=%d",
-                       (unsigned) mat->key.combine, nv);
-              plat3dsBootLog(lb); s_nm++;
-          } }
-        return;
-    }
+    if (!mi) return;
     if (mat->key.flags & TGFX_MF_SHOT) {   /* its view depth: a trail's is its head's, the farthest */
         float d = 0.0f;
         for (i = 0; i < nv; i++) d = fmaxf(d, v[i].x * mp[3] + v[i].y * mp[7] + v[i].z * mp[11] + mp[15]);
@@ -184,18 +172,11 @@ static void c3d_dyn_submit(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
     }
     sc = c3d_dyn_clip(screen_rect, vp);
     if (!gfx_citro3d_native_queue(v, TGFX3DS_VF_DYN, nv, mp, depth, flags,
-                                  NULL, 1.0f, 1.0f, vp[0], vp[1], vp[2], vp[3], sc, mi)) {
-        if (!s_exp_bad++) plat3dsBootLog("[tgfx3ds] native dyn: QUEUE REJECTED (cmd/vbo budget)");
+                                  vp[0], vp[1], vp[2], vp[3], sc, mi)) {
+        if (!s_exp_bad++) turokLog("[tgfx3ds] native dyn: QUEUE REJECTED (cmd/vbo budget)");
         return;
     }
     HWI_COUNT(dyn, 1);
-    { extern int g_cfg_debug; static int s_ok;
-      if (g_cfg_debug && s_ok < 8) {
-          char lb[160];
-          snprintf(lb, sizeof lb, "[tgfx3ds] native dyn QUEUED nv=%d mat=%d cc=%u%s",
-                   nv, mi, (unsigned) mat->key.combine, is2d ? " 2d" : "");
-          plat3dsBootLog(lb); s_ok++;
-      } }
 }
 
 void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
@@ -234,82 +215,42 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
          * Fast3D arm flattens the same draws (the map's projection is ortho, gfx_citro3d.cpp:2586). */
         float id[16];
         const int n = c3d_expand_lines(v, nv, mp, 0.0f);   /* wd == 0 at every Turok call site */
-        { extern int g_cfg_debug; static int s_ll;
-          /* ★ 3DS-7d acceptance — BOTH MATRIX SCOPES. The map stages one LINES batch per scope
-           * (map.c:1007 the mMap region/player/enemy batch, :1054 the mIdent compass batch), so a
-           * boot with `forcemap 1` must show a PER-FRAME pair of these lines with very different
-           * segment counts (hundreds vs six). One number would be a half-transport (the iter-132
-           * clip-rect class), so this is the observation the box asks for, not a guess. */
-          if (g_cfg_debug && s_ll < 16) {
-              char lb[160];
-              snprintf(lb, sizeof lb, "[tgfx3ds] native lines QUEUED segs=%d nv=%d quads=%d 2d",
-                       nv / 2, nv, n / 6);
-              plat3dsBootLog(lb); s_ll++;
-          } }
         if (n < 3 || !mat) return;
         memset(id, 0, sizeof id);
         id[0] = id[5] = id[10] = id[15] = 1.0f;
         c3d_dyn_submit(s_lnv, n, mat, id, 1, 0);
         return;
     }
-    if (prim != TGFX_PRIM_TRIS) {
-        /* Refuse rather than draw a strip/quad/line list as independent triangles (garbage). */
-        { extern int g_cfg_debug;
-          static int s_pl;
-          if (g_cfg_debug && s_pl < 3) {
-              char lb[128];
-              snprintf(lb, sizeof lb, "[tgfx3ds] native dyn: prim=%d not implemented (draw skipped)", prim);
-              plat3dsBootLog(lb); s_pl++;
-          } }
-        return;
-    }
+    if (prim != TGFX_PRIM_TRIS) return;   /* never draw a strip or a quad as independent triangles */
     /* An orthographic matrix (its w row is 0 0 0 1) is the screen's own space, whatever is drawn with it: the menus'
      * highlight bar. It has no depth, so both eyes see it in one place, like the text on it. */
     c3d_dyn_submit(v, nv, mat, mp, !s_c3d_bottom && !mp[3] && !mp[7] && !mp[11], 0);
 }
 
 /* ============================ 2D ============================ */
-/* ★ 3DS-7c — the HAL's immediate 2-D path, mirroring tgfx_gl.c's `tgfx_2d_begin`/`emit_quad`: the caller
- * supplies N64 SCREEN PIXELS under the ortho that `tgfx_2d_begin(w,h)` declares, and the backend turns
- * each rect into the same screen-space quad the staged S10 consumer stages. (The game's HUD does NOT use
- * this path — it stages through `tgfx_native_stage_dyn_state` so its draws replay at their DL marker; the
- * frame-clear bands below are its caller.) */
-static int s_2d_w = 320, s_2d_h = 240;
-void tgfx_2d_begin(int w, int h) { if (w > 0) s_2d_w = w; if (h > 0) s_2d_h = h; }
-static void c3d_2d_quad(TGfxTex t, float x, float y, float w, float h,
-                        float u0, float v0, float u1, float v1, const uint8_t rgba[4], TGfxRender rm)
+/* A filled rect in N64 screen pixels, drawn now (the frame-clear bands below): the same screen-space quad the
+ * staged HUD draws take. */
+static void c3d_2d_fill(float x, float y, float w, float h, const uint8_t rgba[4])
 {
+    static const float ident[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };   /* the 2-D branch takes clip-space vertices */
+    const float hw = 0.5f * (float) TGFX_SCREEN_WD, hh = 0.5f * (float) TGFX_SCREEN_HT;
     TGfxVtxDyn q[4];
     TGfxMaterial m;
-    const float x1 = x + w, y1 = y + h;
-    const float hw = 0.5f * (float) s_2d_w, hh = 0.5f * (float) s_2d_h;
-    /* the tgfx_2d_begin ortho (pixel -> NDC), evaluated on the CPU because the transport's 2-D branch
-     * takes clip-space vertices and an identity `mp`. */
-    q[0].x = x / hw - 1.0f;  q[0].y = 1.0f - y / hh;   q[0].u = u0; q[0].v = v0; q[0].z = 0.0f;
-    q[1].x = x / hw - 1.0f;  q[1].y = 1.0f - y1 / hh;  q[1].u = u0; q[1].v = v1; q[1].z = 0.0f;
-    q[2].x = x1 / hw - 1.0f; q[2].y = 1.0f - y / hh;   q[2].u = u1; q[2].v = v0; q[2].z = 0.0f;
-    q[3].x = x1 / hw - 1.0f; q[3].y = 1.0f - y1 / hh;  q[3].u = u1; q[3].v = v1; q[3].z = 0.0f;
+    int i;
+    for (i = 0; i < 4; i++) {
+        q[i].x = ((i & 2) ? x + w : x) / hw - 1.0f;
+        q[i].y = 1.0f - ((i & 1) ? y + h : y) / hh;
+        q[i].z = q[i].u = q[i].v = 0.0f;
+        memcpy(q[i].rgba, rgba, 4);
+    }
     memset(&m, 0, sizeof m);
-    m.key.render = (uint16_t) rm;
-    m.key.combine = (t != TGFX_NULL) ? (uint16_t) TGFX_CC_MODULATERGBA : (uint16_t) TGFX_CC_PRIMITIVE;
-    m.key.flags = (t != TGFX_NULL) ? (uint32_t) (TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T) : 0u;
-    m.tex = t;
-    m.tex1 = TGFX_NULL;
+    m.key.render = (uint16_t) TGFX_RM_PASS_CLD_SURF_2D;
+    m.key.combine = (uint16_t) TGFX_CC_PRIMITIVE;
+    m.tex = m.tex1 = TGFX_NULL;
     memcpy(m.prim, rgba, 4);
     m.env[0] = m.env[1] = m.env[2] = m.env[3] = 255;
-    m.prim_lod = 0;
-    m.tex_scale_s = 1.0f; m.tex_scale_t = 1.0f;
-    m.tex_q_s = 0.0f; m.tex_q_t = 0.0f;
-    { int i; for (i = 0; i < 4; i++) memcpy(q[i].rgba, rgba, 4); }
-    /* ★ P5 STEP 6 (iter 309) — `tgfx_draw_dyn_mvp` rejects a NULL `mp` (its top guard), so the old
-     * `(const float *) 0` here made every tgfx_2d_fill a silent NO-OP on C3D. The
-     * QUADS_NDC branch never reads `mp` (it uses its own identity), so pass an explicit identity to
-     * satisfy the guard. This is what lets the P5 letterbox band clear reuse this fill path. */
-    { static const float ident[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
-      tgfx_draw_dyn_mvp(q, 4, &m, ident, TGFX_PRIM_QUADS_NDC); }
-}
-void tgfx_2d_fill(float x, float y, float w, float h, const uint8_t rgba[4], TGfxRender rm) {
-    c3d_2d_quad(TGFX_NULL, x, y, w, h, 0.0f, 0.0f, 0.0f, 0.0f, rgba, rm);
+    m.tex_scale_s = m.tex_scale_t = 1.0f;
+    tgfx_draw_dyn_mvp(q, 4, &m, ident, TGFX_PRIM_QUADS_NDC);
 }
 
 /* ★★ P5 STEP 6 (iter 309) — the LETTERBOX band transport. `C3D_FrameBufClear` (what
@@ -339,7 +280,6 @@ static void c3d_stage_frame_clear_bands(void)
     memcpy(sv_sc, s_sc, sizeof sv_sc);
     s_dp_test = 0; s_dp_write = 0; s_cycle_2cyc = 0;   /* a fill rect is 1-cycle, like the reference */
     s_sc[0] = s_sc[1] = s_sc[2] = s_sc[3] = 0;
-    tgfx_2d_begin(TGFX_SCREEN_WD, TGFX_SCREEN_HT);
     for (i = 0; i < s_fcbandn; i++) {
         uint32_t a8 = c3d_fill5551_to_rgba8(s_fcbands[i].fill5551);
         uint8_t rgba[4];
@@ -347,14 +287,12 @@ static void c3d_stage_frame_clear_bands(void)
         rgba[1] = (uint8_t) ((a8 >> 16) & 0xff);
         rgba[2] = (uint8_t) ((a8 >>  8) & 0xff);
         rgba[3] = 255;
-        tgfx_2d_fill((float) s_fcbands[i].x0, (float) s_fcbands[i].y0,
-                     (float) (s_fcbands[i].x1 - s_fcbands[i].x0),
-                     (float) (s_fcbands[i].y1 - s_fcbands[i].y0),
-                     rgba, TGFX_RM_PASS_CLD_SURF_2D);
+        c3d_2d_fill((float) s_fcbands[i].x0, (float) s_fcbands[i].y0,
+                    (float) (s_fcbands[i].x1 - s_fcbands[i].x0),
+                    (float) (s_fcbands[i].y1 - s_fcbands[i].y0), rgba);
     }
     s_dp_test = sv_t; s_dp_write = sv_w; s_cycle_2cyc = sv_c;
     memcpy(s_sc, sv_sc, sizeof sv_sc);
 }
-void tgfx_2d_end(void) { }
 
 /* ============================ render targets / queries ============================ */

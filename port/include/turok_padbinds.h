@@ -3,7 +3,7 @@
  *
  * Unlike turok_binds.h (PC keyboard/mouse ONLY), this pad-button remap is shared by BOTH the 3DS and PC
  * ports. The bindings (game ACTION -> abstract PAD BUTTON) live in config.c — an always-linked, backend-free
- * TU compiled on both platforms — so the options menu (options.c, C), the 3DS HID backend (input_3ds.c) and
+ * TU compiled on both platforms — so the options menu (menu_controls.c, C), the 3DS HID backend (input_3ds.c) and
  * the PC SDL backend (gfx_sdl2.cpp, C++) all reference the SAME storage. Each platform maps the abstract
  * PADBTN_* onto its native buttons (3DS KEY_*, SDL_CONTROLLER_BUTTON_*), and each applies the bound actions
  * with its own mechanism (3DS asserts held N64 bits + edge toggles; PC also routes weapon-cycle through the
@@ -16,13 +16,12 @@
 #ifndef TUROK_PADBINDS_H
 #define TUROK_PADBINDS_H
 
-#ifdef PLATFORM_PORT
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* Remappable pad ACTIONS. Order is load-bearing (config.c / options.c / both backends index it). PAUSE is
+/* Remappable pad ACTIONS. Order is load-bearing (config.c / menu_controls.c / both backends index it). PAUSE is
  * deliberately NOT here — it stays hard-wired to START (3DS) / START+ESC (PC) so a bad rebind can never lock
  * the player out of the menu. Movement sticks (Circle Pad / left stick) and the look stick are also not here;
  * those are the analog seams tuned by the sensitivity sliders, not digital buttons. */
@@ -49,7 +48,7 @@ enum {
 /* Binding table: action -> abstract button (single slot). SOURCE OF TRUTH, persisted in turok.cfg as
  * `pad_<action> <buttonname>`. */
 extern int g_cfg_padbind[PADACT_MAX];
-extern int g_cfg_padbind_dirty;       /* options.c sets on a rebind/reset; the backend clears it + re-reads. */
+extern int g_cfg_padbind_dirty;       /* menu_controls.c sets on a rebind/reset; the backend clears it + re-reads. */
 
 /* Interactive capture seam (mirrors the keyboard g_bind_capture_*). The options menu ARMS it for an action;
  * the platform backend FILLS the result on the next pad-button DOWN (and suppresses that press so it doesn't
@@ -68,5 +67,4 @@ const char *turokPadButtonName(int padbtn);     /* menu display name for a bound
 }
 #endif
 
-#endif /* PLATFORM_PORT */
 #endif /* TUROK_PADBINDS_H */

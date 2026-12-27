@@ -17,7 +17,7 @@
  *      level's intermediate (GRB2, below) to $TUROK_GRASS_BAKE and exits.
  * tools/test_ground_bake.py runs this file on a made-up level, one case per class.
  * tools/ground/build_ground_pack.py merges the levels, keeps only the masks that are not all-grass, compresses them
- * and writes grass_masks.pak (format: port/src/common/09_fxgrass.inc, "the baked masks").
+ * and writes grass_masks.pak (format: port/src/effects/grass_masks.c, "the baked masks").
  *
  * Deterministic: the tour order is the grid order, the frame pacing is fixed (TUROK_FPS=0), the records are kept in
  * first-seen order and the writer sorts nothing it did not see in that order. Never in a 3DS build (not in port/src,
@@ -28,6 +28,7 @@
 #include <math.h>
 #include <stdint.h>
 #include "turok_env.h"
+#include "turok_fx.h"
 #include "turok_gfx.h"
 #include "turok_grassbake.h"
 
@@ -223,13 +224,6 @@ static void world_tris(const Sect *s, const float *M, float **out)
             (*out)[i * 3 + k] = M[k * 4] * s->tri[i * 3] + M[k * 4 + 1] * s->tri[i * 3 + 1] + M[k * 4 + 2] * s->tri[i * 3 + 2] + M[k * 4 + 3];
 }
 
-static void box_of(const float *tri, int nt, float mn[3], float mx[3])
-{
-    int i, k;
-    for (k = 0; k < 3; k++) { mn[k] = 1.0e9f; mx[k] = -1.0e9f; }
-    for (i = 0; i < nt * 3; i++)
-        for (k = 0; k < 3; k++) { if (tri[i * 3 + k] < mn[k]) mn[k] = tri[i * 3 + k]; if (tri[i * 3 + k] > mx[k]) mx[k] = tri[i * 3 + k]; }
-}
 
 static int same_box(const float a0[3], const float a1[3], const float b0[3], const float b1[3])
 {
@@ -280,7 +274,6 @@ static int object_solid(int type, int dev)
 /* A simple instance that leaves (a pickup, AI_OBJECT_PICKUP_START..END = 400..457 in aistruc.h, is collected, a warp
  * or a morph changes): no solid, or a bald patch would stay where it was. */
 static int simple_goes(int type) { return (type >= 400 && type <= 457) || type == 600 || type == 800; }
-extern int tgfx_mesh_geometry(TGfxMesh m, const TGfxVtxN64 **v, int *nv, const uint16_t **idx, int *ni);
 /* A water-surface draw: its box (the water list) and its world triangles. The ripple sheets are not flat: the pond
  * at 1101 has vertices from 72.7 to 79.0 on a 61-unit grid, so the box's middle is up to 3 units off the surface the
  * player sees; the waterline is cut at the triangles' own height (water_at). */

@@ -1,5 +1,5 @@
 /* gfx_egl.h -- headless hardware-GL window-manager backend (EGL surfaceless + an FBO render
- * target), the fast counterpart to the software-OSMesa backend. */
+ * target). */
 #ifndef GFX_EGL_H
 #define GFX_EGL_H
 

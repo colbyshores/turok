@@ -45,7 +45,7 @@ static void LightSemaphore_Init(LightSemaphore *s, int16_t c, int16_t m) { (void
 static void LightSemaphore_Acquire(LightSemaphore *s, int n) { while (n--) while (sem_wait(s) != 0) {} }
 static void LightSemaphore_Release(LightSemaphore *s, int n) { while (n--) sem_post(s); }
 static int  svcGetThreadPriority(s32 *p, int h) { (void) h; *p = 0x30; return 0; }
-static int  APT_CheckNew3DS(bool *n3ds) { *n3ds = false; return 0; }
+int plat3dsIsNew(void) { return 0; }
 typedef struct { void (*fn)(void *); void *arg; } FakeEntry;
 static pthread_t s_fake_thread; static FakeEntry s_fake_entry;
 static void *fake_tramp(void *a) { FakeEntry *e = (FakeEntry *) a; e->fn(e->arg); return NULL; }
@@ -60,7 +60,7 @@ static void threadFree(Thread t) { (void) t; }
 static void *linearAlloc(size_t n) { return malloc(n); }
 static void  linearFree(void *p) { free(p); }
 #endif
-void plat3dsBootLog(const char *msg) { (void) msg; }
+void turokLog(const char *fmt, ...) { (void) fmt; }
 
 #include "turok_hdtex.h"
 int g_cfg_hdtex = 1, g_cfg_debug = 0, g_tgfx_tex_evictable;
@@ -117,6 +117,7 @@ void CTextureLoader__EvictDecoded(int (*pick)(const void *, int, int))
             s_raw_alive[i] = 0;
 }
 
+#include "../port/src/crc32.c"
 #include "../port/src/common/08_hdtex.inc"
 
 /* One draw, the engine's way: keep a live image, else ask the selection seam, else decode the N64 texture. */
@@ -159,9 +160,9 @@ static void write_pack(const char *name, const char *magic, int n, int fmt, uint
         for (j = 0; j < size; j++) f[off + j] = (uint8_t) lcg(&seed);
         wr16(e, (uint32_t) s_id[i].set); e[2] = (uint8_t) s_id[i].bmp; e[3] = (uint8_t) s_id[i].pal;
         wr16(e + 4, w); wr16(e + 6, h); e[8] = (uint8_t) fmt; e[9] = (uint8_t) levels; e[10] = 5; e[11] = 5;
-        wr32(e + 12, off); wr32(e + 16, size); wr32(e + 20, hd_crc32(f + off, size)); wr32(e + 24, hd_crc32(f + off, size));
+        wr32(e + 12, off); wr32(e + 16, size); wr32(e + 20, turokCrc32(f + off, size)); wr32(e + 24, turokCrc32(f + off, size));
     }
-    wr32(f + 28, hd_crc32(f + HD_HDR_BYTES, (uint32_t) n * HD_ENT_BYTES));
+    wr32(f + 28, turokCrc32(f + HD_HDR_BYTES, (uint32_t) n * HD_ENT_BYTES));
     snprintf(path, sizeof path, "%s/%s", s_dir, name);
     fp = fopen(path, "wb");
     if (!fp || fwrite(f, 1, total, fp) != total) { perror(path); exit(2); }
@@ -230,10 +231,9 @@ int main(int argc, char **argv)
     char line[256];
     if (argc < 2) { fprintf(stderr, "usage: %s <dir>\n", argv[0]); return 2; }
     snprintf(s_dir, sizeof s_dir, "%s", argv[1]);
-    hd_crc_init();
     index[3] = NSETS;
     for (s = 0; s <= NSETS; s++) { index[4 + 4 * s + 2] = (uint8_t) ((s * 64) >> 8); index[4 + 4 * s + 3] = (uint8_t) (s * 64); }
-    cart = hd_crc32(index, sizeof index);
+    cart = turokCrc32(index, sizeof index);
     for (i = 0; i < NBAKED; i++) { s_id[i].set = i; s_id[i].bmp = 0; s_id[i].pal = 0; }
     write_pack("hd_textures.pak", "TRKHDPK1", NHD, 0, cart, 777u);
     write_pack("n64_textures.pak", "TRKN64PK", NBAKED, 2, cart, 999u);

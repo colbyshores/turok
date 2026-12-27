@@ -4,6 +4,7 @@
 /* ============================ handle tables ============================ */
 typedef struct { GLuint vbo, ibo; GLsizei index_count; uint64_t hash; int used;
                  int refs;   /* owners sharing this content hash (dedup) */
+                 int moves;  /* a morph destination: tgfx_mesh_update_verts rewrites it */
                  /* object-space AABB, for the near-plane straddle test */
                  float mn[3], mx[3];
                  /* CPU copy for the near clipper: a straddling section cannot be handed to GL
@@ -12,8 +13,6 @@ typedef struct { GLuint vbo, ibo; GLsizei index_count; uint64_t hash; int used;
                  TGfxVtxN64 *verts; int nverts;
                  uint16_t   *indices; int nindices; } GlMesh;
 typedef struct { GLuint tex; int w, h; uint64_t hash; int used; int refs;
-                 /* decoded texel-alpha range (read by the dynamic-draw log) */
-                 int amin, amax;
                  /* HD pack image: its own mip chain, always sampled with it; the half-texel bias stays on the
                   * grid of the N64 texture it replaces (bw x bh; w x h for every other texture). */
                  int hd, bw, bh;
@@ -30,7 +29,7 @@ static GLint  s_u_mvp, s_u_texScale, s_u_fogMul, s_u_fogOff, s_u_useFog,
               s_u_tex1, s_u_useTex1,
               s_u_lit, s_u_nlights, s_u_ambient, s_u_lcoeff, s_u_lcol, s_u_cc, s_u_edge, s_u_amask,
               s_u_2cyc,
-              s_u_lod, s_u_primlod, s_u_idc, s_u_fogvis, s_u_texgen, s_u_lookat, s_u_shadeGain,
+              s_u_lod, s_u_primlod, s_u_fogvis, s_u_texgen, s_u_lookat, s_u_shadeGain,
               s_u_texQ, s_u_uvStep, s_u_qlit, s_u_qfog, s_u_uvBias, s_u_edgeref;
 
 /* Fragment-shader constants (the shader keeps the matching uniforms): shade gain 1, alpha-edge
@@ -53,21 +52,18 @@ static int    s_inited;
 static int    s_tex_edge;
 
 /* per-draw light state handed in by the engine (N64 light coefficients) */
-static int   s_lit_n;                    /* number of DIRECTIONAL lights (ambient excluded) */
+static int   s_lit_n;                    /* number of lights, the ambient one (the last) included */
 static float s_lit_coeff[8][3];
 static float s_lit_col[8][3];
 static float s_lit_amb[3];
 
 /* shader state */
-static float  s_proj[16];
-static float  s_mvstack[32][16];
-static int    s_mvdepth;
 static float  s_alphaRef;
 static int    s_opaque;   /* 1 = opaque render mode: force fragment alpha 1 (N64 opaque CFB) */
 static float  s_fog_rgba[4];
 static int16_t s_fog_mul, s_fog_off;
 
-/* Game-fed backend clip rect (set in CCamera__DisplayListSetup, applied at the native world
+/* Game-fed backend clip rect (set in CCamera__SetupView, applied at the native world
  * draw). A zero width or height means unset. */
 static int s_vp[4];
 static int s_sc[4];
@@ -91,15 +87,4 @@ static void mat_identity(float *m) {
     m[0] = m[5] = m[10] = m[15] = 1.0f;
 }
 
-/* out = a * b (column-major, matches GLSL mat4 * vec4) */
-static void mat_mul(float *out, const float *a, const float *b) {
-    float t[16];
-    for (int c = 0; c < 4; c++)
-        for (int r = 0; r < 4; r++) {
-            float s = 0.0f;
-            for (int k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
-            t[c * 4 + r] = s;
-        }
-    memcpy(out, t, sizeof t);
-}
 

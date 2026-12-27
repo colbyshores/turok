@@ -13,10 +13,11 @@ DRIVER = r'''
 #include <string.h>
 #include <unistd.h>
 #include "turok_models.h"
+void turokLog(const char *fmt, ...) { (void) fmt; }
 int g_cfg_new_models = 1;
 static unsigned s_frame = 1;
 static const char *s_path;
-unsigned tgfx_native_frame_no(void) { return s_frame; }
+uint32_t tgfx_native_frame_no(void) { return s_frame; }
 unsigned turokHdCartId(void) { return 0x1234ABCDu; }
 int turokFindDataFile(const char *n, char *p, size_t k) { (void) n; if (!s_path) return 0; snprintf(p, k, "%s", s_path); return 1; }
 static int s_tex;
@@ -108,7 +109,7 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         open(f'{d}/t.c', 'w').write(DRIVER)
         cc = ['gcc', '-m32', '-O1', '-g', '-Wall', '-Wno-unused-function', '-DPLATFORM_PORT=1', f'-I{ROOT}/port/include', f'{d}/t.c',
-              f'{ROOT}/port/src/turok_models.c', '-lpthread', '-o', f'{d}/t']
+              f'{ROOT}/port/src/turok_models.c', f'{ROOT}/port/src/crc32.c', '-lpthread', '-o', f'{d}/t']
         r = subprocess.run(cc, capture_output=True, text=True)
         if r.returncode:
             sys.exit('test_model_pack: FAIL: does not compile\n' + r.stderr)

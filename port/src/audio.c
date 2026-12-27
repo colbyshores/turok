@@ -5,13 +5,12 @@
  * whole thing can be lifted into a shared reusable N64->PC/3DS library later:
  *   - The SINK is the same stash (audioSetNextBuffer) + push-with-back-pressure
  *     (audioEndFrame) model over SDL_QueueAudio (callback=NULL) as PD's audio.c. Headless
- *     builds (GFX=egl/osmesa, no SDL) or TUROK_AUDIO_WAV=path dump 16-bit stereo PCM to a WAV.
+ *     builds (GFX=egl, no SDL) or TUROK_AUDIO_WAV=path dump 16-bit stereo PCM to a WAV.
  *   - The dedicated AUDIO THREAD mirrors PD's audio_3ds.c thread: a recursive synthLock + a
  *     poll-paced refill loop, gated by TUROK_AUDIO_THREAD. PD spins it only on 3DS (desktop
  *     inline); turok runs it on desktop too (pthread, so it works in every backend incl.
- *     headless), per this port's "audio on its own thread" goal. The N64 already ran audio
- *     on a dedicated thread (audiomgr.c osCreateThread(THREAD_AUDIO)); this restores it while
- *     game/gfx stay cooperative.
+ *     headless), per this port's "audio on its own thread" goal. The N64 ran
+ *     audio on a thread of its own too; the game and the drawing stay on the main one.
  *
  * STAGED (M4): audio_synth_frame() is the SINGLE seam later stages swap from the S1 test
  * tone / silence to the real synth — at S3 its body becomes amgrFrame() (the naudio synth,
@@ -24,13 +23,17 @@
 #include <stdlib.h>
 #include <string.h>
 #include <pthread.h>
+#include <signal.h>
 #include <time.h>
 
 #if defined(GFX_USE_SDL2)
 #include <SDL.h>
 #endif
 
-#include "audio.h"   /* pulls <PR/ultratypes.h> — included AFTER the libc headers: the vendored
+#include "turok_audiodiag.h"
+#include "turok_audiojob.h"
+#include "turok_env.h"
+#include "turok_audio.h"   /* pulls <PR/ultratypes.h> — included AFTER the libc headers: the vendored
                       * libultra include dir shadows some glibc headers, so size_t etc. must be
                       * seen first (the documented port include-order rule). */
 
@@ -161,7 +164,6 @@ void audioEndFrame(void)
  * posts a full sound-player queue coalesced away and the posts a full queue dropped. Paced play peaks
  * at a few dozen posts per frame against 512-item queues; a dropped post means the game ran hundreds of
  * ticks between two synth frames. Read under the synth lock (or on the only thread, in lockstep). */
-extern unsigned long g_alEvtqPosts, g_alEvtqDropped, g_alSndpCoalesced;
 static unsigned long s_evtqLast, s_evtqPeak;
 
 static void evtq_frame(void)
@@ -207,8 +209,6 @@ int  audioThreadActive(void) { return s_active; }
 
 /* Deliver a signal to the audio thread (used by the watchdog to backtrace it on a freeze: when the
  * main thread is stuck on audioSynthLock, the audio thread is the one holding it + looping). */
-#include <signal.h>
-#include "turok_env.h"
 void audioThreadSignal(int sig) { if (s_active) pthread_kill(s_thr, sig); }
 
 /* One synth frame -> audioSetNextBuffer. */
@@ -222,8 +222,6 @@ static void audio_synth_frame(void)
      * (set at the end of the game's initAudio) keeps us pushing silence until the synth +
      * players + banks exist — the audio thread is started before initAudio runs. */
     {
-        extern int turok_audio_ready;
-        extern void turokAudioManagerFrame(void);
         if (turok_audio_ready) { evtq_frame(); turokAudioManagerFrame(); return; }
     }
     memset(frame, 0, sizeof(frame));

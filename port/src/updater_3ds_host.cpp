@@ -19,7 +19,10 @@
 #include <sys/stat.h>
 
 #include "3ds_updater/updater.h"
+#include "input.h"
+#include "plat_3ds.h"
 #include "turok_dev.h"
+#include "turok_log.h"
 #include "turok_language.h"   /* the update line, in the player's language */
 
 #ifndef TUROK_RELEASE_MAJOR
@@ -236,7 +239,7 @@ static void release(const char *why)
 	else if (terminal(was) || was == TUROK_UPD_READY) s_state = was;
 	else s_state = TUROK_UPD_OFF;
 #if TUROK_DEV
-	plat3dsLogv("updater: released (%s; was state %d)", why ? why : "-", was);
+	turokLog("updater: released (%s; was state %d)", why ? why : "-", was);
 	plat3dsHeapProbe("updater-released");
 #else
 	(void)why;
@@ -322,10 +325,7 @@ static void leave(void)
  * title's fade has gone by since it was cancelled); the New 3DS has room for both. */
 extern "C" void turokUpdaterBeforeLoad(void)
 {
-	bool n3ds = false;
-	if (!s_job) return;
-	APT_CheckNew3DS(&n3ds);
-	if (n3ds) return;
+	if (!s_job || plat3dsIsNew()) return;
 	settled(1);
 	if (s_up) leave();                   /* it was still starting */
 	settled(1);
@@ -349,7 +349,7 @@ static int start_check(const char *why)
 	if (!s_enabled) return 0;
 #if TUROK_DEV
 	plat3dsHeapProbe("updater-before");
-	plat3dsLogv("updater: check starts (%s; archive.org item turok3ds-port, this build %s)", why, s_local);
+	turokLog("updater: check starts (%s; archive.org item turok3ds-port, this build %s)", why, s_local);
 #else
 	(void)why;
 #endif
@@ -416,7 +416,7 @@ extern "C" void turokUpdaterFrame(int frontEnd, int place)
 		UpdaterResult r;
 		memset(&r, 0, sizeof r);
 		updater_get_result(&r);
-		plat3dsLogv("updater: state %d -> %d (remote %s, error %d %s; worker fpscr %08lx->%08lx)", s_state, st,
+		turokLog("updater: state %d -> %d (remote %s, error %d %s; worker fpscr %08lx->%08lx)", s_state, st,
 		            r.version[0] ? r.version : "-", (int)r.error, r.error_text[0] ? r.error_text : "-",
 		            (unsigned long)s_workerFpscrIn, (unsigned long)s_workerFpscr);
 #endif
@@ -469,7 +469,7 @@ extern "C" void turokUpdaterInstall(void)
 		s_percent = -1;
 		updater_start_install();
 #if TUROK_DEV
-		plat3dsLogv("updater: install taken (%s over %s)", s_remote, s_local);
+		turokLog("updater: install taken (%s over %s)", s_remote, s_local);
 #endif
 	}
 }
@@ -488,7 +488,6 @@ extern "C" int turokUpdaterRelaunch(void)
 	/* Sets APT's chainloader to this title; the game then quits NORMALLY and the new build starts (3dsDL/FBI's
 	 * exit, hardware-verified on ../t2k and ../mdk-sdl). The quit path joins the worker first. */
 	updater_relaunch();
-	extern int g_turok_quit_requested;
 	g_turok_quit_requested = 1;
 	return 1;
 }

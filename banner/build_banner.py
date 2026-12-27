@@ -1,25 +1,16 @@
 #!/usr/bin/env python3
-"""Build the animated 3DS HOME Menu banner: the Turok intro's zoom to the logo (0:35-0:38).
+"""Build the animated 3DS HOME Menu banner: the Turok intro's last shot, the logo scaling in with the roar.
 
     banner/setup_tools.sh                                   # once: pycgfx @ 6c2e0cd + venv
     banner/tools/dump_scene.sh /tmp/turok_bnr/dump3         # (TUROK_WIN_W=1200 TUROK_WIN_H=480) engine scene
     python3 banner/tools/bake_scene.py <dump> banner/build/scene    # stage 1: scene (cached)
     python3 banner/tools/build_atlas.py banner/build/scene          #          atlas (cached)
-    banner/.tools/venv/bin/python banner/build_banner.py --rig A [--pitch off] [--out DIR]   # stage 2
+    python3 banner/tools/make_sky.py                                #          sky backdrop
+    banner/.tools/venv/bin/python banner/build_banner.py [--audio WAV] [--out DIR]   # stage 2
 
-Stage 2 only places the cached scene and writes the motion, so a rig or a pitch fallback is a
-stage-2 flag and never a scene rebuild:
-  --rig A   Z-dolly: the scene bone translates along Z (and Y) exactly as the game camera moves, at
-            depth scale K, so HOME's near/far (26.5/1000) are the game's 27/1024. Exact parallax;
-            the bone is off the turn axis during the push (returns to the origin for the hold).
-  --rig B   origin-pinned: the bone only scales, pitches and moves along Y (bones stay at the
-            origin). Exact for what the final camera sees; the objects the camera flies past are
-            baked pushed back and enlarged per object so they are not lost behind HOME's near
-            plane (approximate fly-by).
-  --pitch off   no X rotation keys (the handoff's fallback if billboard-5 pitch is ignored).
-The burst sound and roar are mixed by tools/make_audio.py into the CWAV.
+Stage 2 only places the cached scene and writes the motion. The roar is made by tools/make_audio.py.
 """
-import argparse, json, math, os, pickle, shutil, subprocess, sys
+import argparse, json, math, os, pickle, subprocess, sys
 import numpy as np
 from PIL import Image
 
@@ -28,89 +19,29 @@ REPO = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(HERE, 'tools'))
 sys.path.insert(0, os.path.join(HERE, '.tools', 'pycgfx'))
 
-import banner_map as bm, gamecam as gc   # noqa: E402
+import banner_map as bm   # noqa: E402
 
 # ─── timeline (seconds) ────────────────────────────────────────────────────
-T_START = 0.352          # game zoom stage time at the approved first frame f_0045 (timing_fit.py)
-T_PUSH = 1.0 - T_START   # banner time at which the push ends (stage 1.0: shake, burst, sound)
-FPS = 60                 # pycgfx's frame rate convention
 HOLD_FRAMES = 36057      # play once, hold ~10 min (Forsaken / MDK v3, approved on hardware)
-NOVCOL = os.environ.get('NOVCOL') == '1'   # hardware bisect: no vertex-colour stream, texture-only TEV
-COLFLOAT = os.environ.get('COLFLOAT') == '1'   # hardware bisect: float32 colour stream instead of u8
-STEP_EPS = 1.0 / 4096    # a held value changes in 1/4096 frame (MDK v3: no gap whatever the interpolation)
 
 # ─── placement ────────────────────────────────────────────────────────────
 K = 1000.0 / 1024.0      # banner units per game unit at the final pose (HOME far 1000 = game far 1024)
-PASSBY_Z = 28.0          # rig B: objects entirely nearer than this to the final eye are fly-bys
 SKY_DEPTH = 995.0        # sky backdrop, just inside HOME's far plane
 SKY_TEX = (128, 64)
 
 CGFX_LIMIT = 0x80000
-ON_AXIS_BONES = {'logo'}   # rig S: the logo scales in about a point ON the turn axis (Forsaken's title bone)
+ON_AXIS_BONES = {'logo'}   # the logo scales in about a point ON the turn axis (Forsaken's title bone)
 LIMITS = dict(meshes=8, bones=8, members=4, tex=458752)
 OUT_DEFAULT = os.path.join(HERE, 'build')
 
 
-def ease_none(x):
-    return x
-
-
 # ─── motion ───────────────────────────────────────────────────────────────
-# The camera shake after the impact (CCamera__SetShakeY(20) at stage 1.0). The engine's CShake__Update
-# advances by frame_increment, so the displayed sequence depends on the N64's frame timing, which is
-# irregular here. The trigger time is the engine's (stage 1.0 = banner T_PUSH); the per-frame offsets are
-# the ones the reference shows: eye-Y translation (world units, no re-aim) fitted per unique reference
-# frame by tools/timing_fit-style NCC against the engine scene (confidence >= 0.5; the burst hides the
-# frame after 0.94 s, so the shake is let settle to 0). (banner time s, eye dy)
-SHAKE_REF = [(0.667, 40.0), (0.700, -30.0), (0.734, 0.0), (0.767, 25.0), (0.801, -30.0), (0.834, 0.0),
-             (0.867, 0.0), (0.901, 25.0), (0.934, -10.0), (0.967, -10.0), (1.001, 0.0)]
-FRAME_REF = 1001.0 / 30000.0   # the reference shows each N64 frame for one 29.97 Hz video frame here
-
-
-def motion_keys(rig, pitch, mp):
-    """(t_seconds, scale, rot_x, ty, tz) keys for the scene bone: 60 Hz during the push, then the shake
-    as held values (each starts half a reference frame before its timestamp, changes in 1/4096 frame)."""
-    keys = []
-    n = int(round(T_PUSH * FPS))
-    for i in range(n + 1):
-        t = i / FPS if i < n else T_PUSH
-        keys.append((t,) + pose(rig, pitch, mp, T_START + t))
-    base = pose(rig, pitch, mp, 1.0)
-    prev = keys[-1]
-    for ts, dy in SHAKE_REF:
-        t0 = ts - FRAME_REF / 2
-        p = (base[0], base[1], base[2] - mp.k * bm.A * dy, base[3])
-        keys.append((t0 - STEP_EPS / FPS,) + prev[1:])
-        keys.append((t0,) + p)
-        prev = (t0,) + p
-    return keys
-
-
-def pose(rig, pitch, mp, tau):
-    shake_y = 0.0
-    if rig == 'B':
-        s, rx, ty = mp.motion(tau, shake_y, pitch)
-        return (s, rx, ty, 0.0)
-    # rig A: the exact transform with no scale: R about the HOME eye after the translation delta
-    b = min(max(tau, 0.0), 1.0)
-    eye = gc.eye_at(b, shake_y)
-    D = eye - bm.EYE_F
-    f = gc.FOCUS - eye
-    theta = math.atan2(-f[1], f[2])
-    phi = math.atan(bm.A * math.tan(theta)) if pitch else 0.0
-    delta = np.array([0.0, -mp.k * bm.A * D[1], mp.k * D[2]])
-    R = bm.rot_x(phi)
-    T = bm.C + R @ (delta - bm.C)
-    return (1.0, phi, float(T[1]), float(T[2]))
-
-
-# ─── rig S (owner's alternative, 2026-12-15): the final pose held still, the logo enters ─────────────
 # The jungle is the final camera pose, never animated (all real 3-D geometry, so it keeps its stereo
 # depth). The logo is its own billboard bone ON THE TURN AXIS, at the point where the HOME camera's ray
 # through the logo's centre crosses z = 0, so a scale about the bone grows the logo out of its own centre
-# and nothing ever leaves the axis. A fade is not possible (the HOME Menu ignores material/alpha
-# animation, Forsaken tests 3-6), so the logo SCALES in, the way Forsaken's title enters on hardware. Its
-# rest pose is full size: if the HOME Menu ignored the animation the logo would simply be there.
+# and nothing ever leaves the axis. A fade is not possible (the HOME Menu ignores material and alpha
+# animation), so the logo SCALES in. Its rest pose is full size: if the HOME Menu ignored the animation
+# the logo would simply be there.
 LOGO_OBJS = set(range(43, 64))   # bake_scene draw ids of the logo (final-eye depth 165-183, y 45-120)
 T_LOGO, T_LOGO_IN = 0.40, 0.50   # enters with the roar (+0.40 s), ease-out over 0.5 s
 SCALE_START = 0.001
@@ -139,7 +70,7 @@ def logo_fit(rel, pivot):
             sx = p[:, 0] / (d * t15 * 5.0 / 3.0)
             sy = (p[:, 1] - 1.0) / (d * t15)
             if np.sqrt(sx ** 2 + sy ** 2).max() <= LOGO_OVAL:
-                print('rig S: logo fit scale %.2f, screen shift = %.1f world at centre depth' % (s, dy))
+                print('logo fit scale %.2f, screen shift = %.1f world at centre depth' % (s, dy))
                 return float(s), float(dy), float(d0)
     raise SystemExit('logo cannot fit the oval')
 
@@ -150,7 +81,7 @@ LOGO_RANK.update({o: o - 43 + 10 for o in range(53, 64)})
 LOGO_DEPTH_STEP = 0.004   # per draw id, along the camera ray: the engine paints the logo in draw order
 
 
-def rig_s(A, q, classes):
+def pose_scene(A, q, classes):
     # The logo's draws are flat layers the engine paints back to front by draw id, with no z-buffer. Here depth
     # decides, so push each later draw a hair toward the HOME camera along its own ray (screen position unchanged).
     q = dict(q)
@@ -181,49 +112,14 @@ def rig_s(A, q, classes):
     for i in range(1, n + 1):
         x = i / n
         keys.append((T_LOGO + T_LOGO_IN * x, SCALE_START + (1 - SCALE_START) * (1 - (1 - x) ** 3), 0.0, 0.0, 0.0))
-    print('rig S: logo pivot on the turn axis at y = %.3f (logo centre %s)' % (pivot[1], np.round(cen, 2)))
+    print('logo pivot on the turn axis at y = %.3f (logo centre %s)' % (pivot[1], np.round(cen, 2)))
     return nodes_spec, {'logo': keys}, keys
 
 
 # ─── geometry ─────────────────────────────────────────────────────────────
-def place(rig, A, mp):
-    """Banner rest positions for every class; rig B pushes the fly-by objects back."""
-    out = {}
-    for c in ('ground', 'A', 'B'):
-        pos = A[c]['pos'].reshape(-1, 3)
-        q = mp.rest(pos).reshape(-1, 3, 3)
-        if rig == 'B' and os.environ.get('RIGB_WARP') == '1':
-            q = passby_warp(A[c], q, mp)
-        out[c] = q
-    return out
-
-
-def passby_warp(cls, q, mp):
-    """Rig B: an object the camera flies past (entirely nearer than PASSBY_Z to the final eye) is moved
-    back along the view axis by c and enlarged laterally by m about the axis, so the origin-pinned rig
-    (depths x s) keeps it in front of HOME's near plane and matches its true size at the moment it is
-    largest while still in front of that plane."""
-    q = q.copy()
-    zf = cls['pos'][..., 2] - bm.EYE_F[2]
-    for o in np.unique(cls['obj']):
-        sel = cls['obj'] == o
-        z = zf[sel]
-        if z.max() >= PASSBY_Z:
-            continue
-        zmin, zmax = z.min(), z.max()
-        # visible until it passes the game's near plane: D_end = 16 - zmax; the exact rig puts HOME's
-        # near plane at 26.5/K + 0.5917 D game units, so push back by c to stay in front until then
-        d_end = max(16.0 - zmax, 0.0)
-        c = 26.5 / mp.k - zmin - (1 - 26.5 / bm.C[2]) * d_end + 4.0
-        c = max(c, 0.0)
-        dref = (zmin + zmax) / 2 + d_end + 40.0       # true depth at the reference moment
-        m = (dref + c) / dref
-        pts = q[sel].reshape(-1, 3)
-        pts[:, 2] -= mp.k * c
-        pts[:, 0] *= m
-        pts[:, 1] = 1 + (pts[:, 1] - 1) * m
-        q[sel] = pts.reshape(-1, 3, 3)
-    return q
+def place(A, mp):
+    """Banner rest positions for every class."""
+    return {c: mp.rest(A[c]['pos'].reshape(-1, 3)).reshape(-1, 3, 3) for c in ('ground', 'A', 'B')}
 
 
 def indexed(pos, uv, col):
@@ -293,11 +189,8 @@ def write_gltf(out, nodes_spec, anims):
         for mname, (pos, uv, col, idx) in plist:
             attrs = {"POSITION": b.add(pos, 5126, "VEC3", 34962, True),
                      "TEXCOORD_0": b.add(uv, 5126, "VEC2", 34962)}
-            if not NOVCOL:
-                if COLFLOAT:
-                    attrs["COLOR_0"] = b.add((col / 255.0).astype(np.float32), 5126, "VEC4", 34962)
-                else:
-                    attrs["COLOR_0"] = b.add(col, 5121, "VEC4", 34962, normalized=True)
+            # float32: a normalized u8 colour stream freezes the HOME Menu when the title is selected
+            attrs["COLOR_0"] = b.add((col / 255.0).astype(np.float32), 5126, "VEC4", 34962)
             P.append({"attributes": attrs,
                       "indices": b.add(idx, 5123, "SCALAR", 34963), "material": list(MATERIALS).index(mname)})
         meshes.append({"name": node, "primitives": P})
@@ -367,7 +260,7 @@ def save_textures(out):
 
 
 # ─── pycgfx conversion, patches, validation ───────────────────────────────
-def convert(out, gltf_path, keys_count):
+def convert(out, gltf_path):
     import gltflib
     import main as pycgfx
     from cgfx import swizzler
@@ -412,10 +305,10 @@ def convert(out, gltf_path, keys_count):
         mtob = cmdl.materials[mat['name']]
         mtob.flags = MTOBFlag(0)                     # unlit
         tc = mtob.fragment_shader.texture_combiners
-        tc[0].src_rgb = 0x003 if NOVCOL else 0x030   # texture0 * primary (vertex) colour
-        tc[0].combine_rgb = 0 if NOVCOL else 1
-        tc[0].src_alpha = 0x030 if (mat['extras']['mode'] != 'opaque' and not NOVCOL) else 0x003
-        tc[0].combine_alpha = 1 if (mat['extras']['mode'] != 'opaque' and not NOVCOL) else 0
+        tc[0].src_rgb = 0x030                        # texture0 * primary (vertex) colour
+        tc[0].combine_rgb = 1
+        tc[0].src_alpha = 0x030 if mat['extras']['mode'] != 'opaque' else 0x003
+        tc[0].combine_alpha = 1 if mat['extras']['mode'] != 'opaque' else 0
         for c in tc[1:]:
             c.src_rgb = c.src_alpha = 0xFFF
             c.combine_rgb = c.combine_alpha = 0
@@ -427,10 +320,6 @@ def convert(out, gltf_path, keys_count):
         if mode == 'blend':                           # cutout + blended logo parts: blend, test, write depth
             mtob.fragment_shader.alpha_test.enabled = True
             mtob.fragment_shader.alpha_test.cutoff = 8
-    for sh in items(cmdl.shapes):                     # u8 vertex colour is normalized by the stream scale
-        for va in items(sh.vertex_attributes):
-            if va.usage.name == 'Color' and not COLFLOAT:
-                va.scale = 1.0 / 255.0
     canm = cgfx.data.skeletal_animations['COMMON']
     canm.frame_size = HOLD_FRAMES
     canm.looping = True
@@ -509,18 +398,16 @@ def validate(cgfx, data, doc):
 # ─── main ─────────────────────────────────────────────────────────────────
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--rig', choices=['A', 'B', 'S'], required=True)
-    ap.add_argument('--pitch', choices=['on', 'off'], default='on')
     ap.add_argument('--scene', default=os.path.join(OUT_DEFAULT, 'scene'))
     ap.add_argument('--out', default=None)
     ap.add_argument('--audio', default=os.path.join(OUT_DEFAULT, 'audio', 'banner.wav'))
     args = ap.parse_args()
-    out = args.out or os.path.join(OUT_DEFAULT, 'rig%s_pitch%s' % (args.rig, args.pitch))
+    out = args.out or os.path.join(OUT_DEFAULT, 'banner')
     os.makedirs(out, exist_ok=True)
     A = pickle.load(open(os.path.join(args.scene, 'atlas.pkl'), 'rb'))
     sky = np.array(Image.open(os.path.join(args.scene, 'sky.png')).convert('RGBA'), float) / 255.0
     mp = bm.Mapping(K, False)
-    q = place(args.rig, A, mp)
+    q = place(A, mp)
     TEXTURES.clear(); MATERIALS.clear()
     TEXTURES.update(sky=(sky, 'RGB565'), ground=(A['ground_tex'], 'RGB565'),
                     atlasA=(A['pages']['A'], 'RGB565'), atlasB=(A['pages']['B'], 'RGBA4'))
@@ -528,17 +415,10 @@ def main():
                      envA_mat=('atlasA', 'opaque', 0), envB_mat=('atlasB', 'blend', 1))
     save_textures(out)
     classes = (('ground', 'ground_mat'), ('A', 'envA_mat'), ('B', 'envB_mat'))
-    if args.rig == 'S':
-        nodes_spec, anims, keys = rig_s(A, q, classes)
-    else:
-        nodes_spec = [('sky', [('sky_mat', sky_quad())], (0, 0, 0)),
-                      ('scene', [(mn, indexed(q[c], A[c]['uv'], A[c]['col'])) for c, mn in classes], (0, 0, 0))]
-        keys = motion_keys(args.rig, args.pitch == 'on', mp)
-        anims = {'scene': keys}
+    nodes_spec, anims, keys = pose_scene(A, q, classes)
     gltf_path = write_gltf(out, nodes_spec, anims)
-    pickle.dump(dict(rig=args.rig, pitch=args.pitch, keys=keys, K=K, T_START=T_START), open(os.path.join(out, 'motion.pkl'), 'wb'))
     prims = {n: p for n, p, _ in nodes_spec}
-    cgfx, data, doc = convert(out, gltf_path, len(keys))
+    cgfx, data, doc = convert(out, gltf_path)
     errors, st = validate(cgfx, data, doc)
     path = os.path.join(out, 'turok_banner.cgfx')
     open(path, 'wb').write(data)

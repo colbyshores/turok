@@ -11,42 +11,6 @@
 // Constants
 /////////////////////////////////////////////////////////////////////////////
 
-enum OptionSelections
-{
-	OPTIONS_MUSIC_VOLUME,
-	OPTIONS_SFX_VOLUME,
-	OPTIONS_OPACITY,
-	OPTIONS_HANALOG,
-	OPTIONS_VANALOG,
-#ifdef PLATFORM_PORT
-	OPTIONS_DRAWDIST,			// PC+3DS port: draw-distance slider
-#endif
-#ifdef PLATFORM_3DS
-	OPTIONS_SWAPSTICKS,			// 3DS only: swap Circle Pad <-> C-stick (which stick moves vs looks)
-	OPTIONS_RECENTER,			// 3DS only: toggle vertical-look auto-recenter (ON=view returns to horizon; OFF=holds)
-	OPTIONS_INVERTLOOK,			// 3DS only: toggle vertical-look invert (ON=push up looks down; OFF=normal)
-#elif defined(PLATFORM_PORT)
-	OPTIONS_RESOLUTION,			// PC only: screen-resolution selector row
-	OPTIONS_FULLSCREEN,			// PC only: fullscreen toggle row
-#endif
-#ifdef PLATFORM_PORT
-	OPTIONS_DISPLAY,			// PC + 3DS port: enters the display submenu (options.c DISPLAY_ROW_*)
-#ifdef THREEDS_UPDATER
-	OPTIONS_UPDATES,			// 3DS self-updater only: enters the UPDATES submenu (port/include/turok_updater.h)
-#endif
-#ifndef PLATFORM_3DS
-	OPTIONS_CONTROLS,			// PC only: key/mouse rebinding submenu row
-#endif
-	OPTIONS_PADCONTROLS,		// PC + 3DS port: enters the gamepad button-remap submenu
-#endif
-	OPTIONS_CONTROL,
-	OPTIONS_BLOOD,				// no row in the German version
-	OPTIONS_EXIT,
-	OPTIONS_END_SELECTION
-} ;
-
-
-
 enum OptionsModes
 {
 	OPTIONS_NULL,
@@ -89,13 +53,9 @@ typedef struct COption_t
 	INT32				m_MusicVolume ;
 	INT32				m_SFXVolume ;
 	INT32				m_Opacity ;
-	INT32				m_HAnalog ;
-	INT32				m_VAnalog ;
-	/* ★ PORT: the draw-distance slider's state lives in a FILE-SCOPE static in options.c (s_DrawDistLatch),
-	 * NOT a struct field — growing COptions shifts every CEngineApp field after m_Options, and a stale
-	 * incremental build then links mismatched layouts → corrupted cache/texture pointers (the 3DS Luma crash
-	 * + the PC "wrong textures" both came from exactly this). The slider's source of truth is g_cfg_drawdist
-	 * (persisted in turok.cfg); the static only holds the step latch. */
+	INT32				m_LookSens ;
+	INT32				m_MoveSens ;
+	/* the settings of the port's own rows are in turok_config.h */
 
 	// Options storage (used during attract mode)
 	BOOL				m_OptionsStored ;
@@ -103,8 +63,8 @@ typedef struct COption_t
 	BOOL				m_Storage_RHControl ;
 	BOOL				m_Storage_Blood ;
 	INT32				m_Storage_Opacity ;
-	INT32				m_Storage_HAnalog ;
-	INT32				m_Storage_VAnalog ;
+	INT32				m_Storage_LookSens ;
+	INT32				m_Storage_MoveSens ;
 	INT32				m_Storage_Difficulty ;
 } COptions ;
 
@@ -117,52 +77,11 @@ void COptions__Store(COptions *pThis) ;
 void COptions__Restore(COptions *pThis) ;
 void COptions__SetAttractDefaults(COptions *pThis) ;
 
-void COptions__SetDefaults(COptions *pThis) ;
+void COptions__SetDefaults(COptions *pThis) ;		/* what turok.cfg says */
+void COptions__Save(COptions *pThis) ;
 void COptions__Construct(COptions *pThis) ;
 INT32 COptions__Update(COptions *pThis) ;
-void COptions__Draw(COptions *pThis, Gfx **ppDLP);
-
-
-
-
-
-/////////////////////////////////////////////////////////////////////////////
-// Keys structure
-/////////////////////////////////////////////////////////////////////////////
-enum KeySelections
-{
-	KEYS_EXIT,
-	KEYS_END_SELECTION
-} ;
-
-enum KeysModes
-{
-	KEYS_NULL,
-	KEYS_FADEUP,
-	KEYS_NORMAL,
-	KEYS_FADEDOWN
-} ;
-
-
-
-typedef struct CKeys_t
-{
-	// Mode vars
-	INT32				m_Mode ;					// state of fade
-	float				m_Alpha ;				// 0..1
-
-	BOOL				b_Active ;
-
-} CKeys ;
-
-
-/////////////////////////////////////////////////////////////////////////////
-// CKeys operations
-/////////////////////////////////////////////////////////////////////////////
-
-void CKeys__Construct(CKeys *pThis) ;
-s32 CKeys__Update(CKeys *pThis) ;
-void CKeys__Draw(CKeys *pThis, Gfx **ppDLP);
+void COptions__Draw(COptions *pThis);
 
 
 /////////////////////////////////////////////////////////////////////////////

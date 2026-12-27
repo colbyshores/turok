@@ -60,20 +60,16 @@
 .bool texgen_en     ; true => spherical reflect-map uv from the vertex normal
 .bool light_en      ; true => cn is an int8 normal and outclr.rgb is the computed shade
 .bool fog_en        ; true => outclr.a carries the fog factor instead of the vertex alpha
-.bool fogwinv       ; turok.cfg `nativefogwinv`: the reference's behind-camera reciprocal rule in the
-                    ; fog factor (`winv = 1/w; if (winv < 0) winv = INT16_MAX`). Default false.
-.bool shade_white   ; turok.cfg `nativeshade`: force outclr.rgb to 1.0 and keep the alpha, so a
-                    ; TEXEL0*SHADE combiner samples the texel alone. Default false.
 .fvec eye[1]        ; (0, 0, dz, dw): the right eye's stereo shear as a delta on the clip y the mvp
                     ; produced; set once per eye pass, never per draw, so one recorded command list
                     ; serves both eyes. All zero except while the right eye replays the left eye's list.
 .bool eye3d         ; true for a 3-D draw; false for a screen-space 2-D draw, which has no parallax
 .bool light_more    ; true => lights 1..3 are present. An absent light adds exactly 0 to the shade
                     ; (max(n.0, 0) * 0 on a non-negative sum), so its four instructions are skipped.
-.fvec fx[57]        ; water reflection (port/include/turok_fx.h; 9 rows), read only under water_en:
+.fvec fx[57]        ; water reflection (effects/fx_draw.h; 9 rows), read only under water_en:
                     ; [0..2] the draw's object -> world rows   [3] (eye.xyz, sky height)
                     ; [4] sky texcoord affine (as, at, bs, bt)  [5] (weight rgb at grazing, 0)
-                    ; or, under water_en AND heat_en, the heat warp (turok_fx.h seam 5):
+                    ; or, under water_en AND heat_en, the heat warp (effects/fx_draw.h):
                     ; [0] (as, 0, 0, bs): the copy's s*w from the clip position   [1] (0, at, 0, bt): t*w
                     ; [2] [3] the two waves (kx, ky, kz, phase) on the object position
                     ; [4] (s, t per wave 0, s, t per wave 1): the displacement in copy-texture units
@@ -85,23 +81,24 @@
 .bool light_baked   ; read only under light_en: cn is a baked colour lit as a normal (TGFX_MF_LITBAKED), clamped at 127
 .bool heat_en       ; read only under water_en: the heat warp's texcoords instead of the water's. Nesting
                     ; it there costs the draws that are neither nothing: one more test on water/heat only.
-.bool grass_en      ; read only under water_en with heat_en false: the shell grass (turok_fx.h seam 7) instead of
+.bool grass_en      ; read only under water_en with heat_en false: the shell grass (effects/fx_draw.h) instead of
                     ; the water. Nested there for the same reason: a draw that is none of the three pays nothing.
                     ; Its fx block: [0] (object up per world unit, colour mix) [1] (object sway per unit, 1 - mix)
                     ; [2] [3] noise s, t rows [4] height above the water row [5] (the eye's s, t, height in
                     ; that frame, sway phase) [6] the shell (lift, shade - 1, sway, alpha ref): the backend
                     ; rewrites [6] between the repeated draw packets of one record [7] (mask k, u bias, v bias,
                     ; ramp t per world unit of eye distance).
-.bool wrefl_en      ; read only under water_en, heat_en and grass_en false: the water's scene reflection overlay (turok_fx.h seam
-                    ; 2b), drawn with a group mesh in OBJECT space = world - the group's origin (a translation):
+.bool wrefl_en      ; read only under water_en, heat_en and grass_en false: the water's scene reflection overlay
+                    ; (effects/fx_draw.h), drawn with a group mesh in OBJECT space = world - the group's origin (a translation):
                     ; fx[0] (eye.xyz, sky height)  [1] the sky affine (as, at, bs, bt) in object xz  [2] (ripple amplitude s, t
-                    ; (image units * w), the image's t offset * w, ripple phase)  [3] [4] the scene copy's s*w and t*w rows on a
-                    ; clip position  [5] (wobble amplitude s, t (copy units * w), its phase, 0)  [6] (its near field R*k, k, 0, 0)
-                    ; [7] (0, 0, dz, dw): the eye's shear that is folded in the mvp
+                    ; (image units * w), -, -)  [3] [4] the image's s*w and t*w rows on a clip position  [5] (the ripple's two phases, -, -)  [7] (0, 0, dz, dw): the eye's shear that is folded in the mvp
 .bool wbaked_en      ; read only under wrefl_en: the baked map instead of the mirror image. The rows above but
-                    ; [2] (2 x the ripple's tilt, 1 = no wobble / 0 = a wobble, the strength, ripple phase)  [6].zw the fade
+                    ; [2] (2 x the ripple's tilt, -, the strength, -)  [6].zw the fade
                     ; (lid[0], lid[1])  [7] the walls (x0, z0, x1, z1)  [8].xyz the map's capture point
                     ; [5].w, [8].w the fog's part of the fade (clear[0], clear[1])
+.bool wcopy_en      ; read only under wrefl_en: the wobble (the shifted scene copy) under the reflection, a draw of its own:
+                    ; fx[0].xyz the eye  [3] [4] the scene copy's rows  [5] (amplitude s, t (copy units * w), the waves' phases)
+                    ; [6] (its near field R*k, k, 0, 0)
 
 ; ---------------- constants ----------------
 .constf skc(0.0009765625, 32.0, 3.0, 0.016129032)  ; the bone code: 1/1024, 32, rows a bone, 1/62
@@ -111,7 +108,6 @@
 .constf cneg256(-256.0, -256.0, -256.0, -256.0)
 .constf c255(255.0, 255.0, 255.0, 255.0)
 .constf onevec(1.0, 1.0, 1.0, 1.0)
-.constf c32767(32767.0, 32767.0, 32767.0, 32767.0) ; INT16_MAX: the reference's behind-camera winv
 .constf zerovec(0.0, 0.0, 0.0, 0.0)
 .constf tgneg(-1.0, -1.0, -1.0, -1.0)
 .constf fxc(0.12, 0.88, 12.0, 0.0)    ; Fresnel floor, its range, the ray-parameter clamp
@@ -124,16 +120,15 @@
 .constf fxk(0.00137, 0.00083, -0.00071, 0.00149) ; the reflection's two ripple waves (k.xz per wave): ~600-700-unit
                                                  ; periods, resolved by the coarse 160-unit grid (no pop at the
                                                  ; warp's radius, where a cell changes grids)
-.constf fxr(1.37, 0.0001, 1.7, 0.33333333)     ; the second wave's phase rate, the w floor, the wobble's second rate,
+.constf fxr(0.0, 0.0001, 0.0, 0.33333333)      ; -, the w floor, -,
                                                ; the baked map's scale 0.5 / TURFX_WMAP_R
 .constf fxq(0.0071, 0.0043, -0.0049, 0.0062)   ; the surface warp's two waves (k.xz per wave): ~120-unit periods
-.constf fxcl(0.002, 0.221, 0.935, 0.998)       ; the copy's written area (240x400 at s 0..240/256, t 112/512..1)
 
 .out outpos position
 .out outtc0 texcoord0.st
 .out -      texcoord0w outtc0.p   ; read by unit 0 only in projective mode (the heat warp's scene copy)
 .out outtc1 texcoord1.xy
-.out -      texcoord2 outtc1.zw  ; unit 2's coordinate: the shell grass's baked mask, or the water overlay's warp copy;
+.out -      texcoord2 outtc1.zw  ; unit 2's coordinate: the shell grass's baked mask;
                                  ; other draws leave it unread. Packed beside texcoord1: no fifth output register
 .out outclr color
 
@@ -234,11 +229,6 @@
 		mul r4.xyz, inv255, r4
 	.else
 		mul r4, inv255, incn             ; the plain vertex colour (0..255 -> 0..1)
-	.end
-	; `nativeshade 1` only: zero the shade, then add the literal 1, leaving r4.a alone.
-	ifu shade_white
-		mul r4.xyz, zerovec, r4
-		add r4.xyz, onevec, r4
 	.end
 
 	; ---------- texcoord0 / texcoord1 (r9.xy; the outputs map only u and v) ----------
@@ -366,12 +356,12 @@
 		add r15.y, onevec.y, -r15.y          ; ramp t: distance / range, 1-v
 		; Clamp the ramp uv into [0,1] before it rides outtc1. The PICA sampler, unlike GL's, returns
 		; 0 for an out-of-range float coordinate instead of clamping to the edge texel: the no-water
-		; instance sentinel (09_fxgrass.inc wy = -1e6 -> fx[4][3] = +1e6) puts ramp s at ~28,571 and
+		; instance sentinel (fx_ground.c wy = -1e6 -> fx[4][3] = +1e6) puts ramp s at ~28,571 and
 		; any distance past the range puts ramp t below 0, so the PICA sampled a zero ramp alpha and
 		; the alpha test dropped every blade while GL's clamp showed the land column. In-range values
 		; pass through untouched (max/min with 0 and 1 are the identity there); the colour fade g below
 		; is unchanged by the t clamp (fxgg.x > 0 and g is itself clamped to 0..1).
-		; Not for a flame's light or a shaped shadow (seams 9, 10; range 0): their strip runs over walls whose corners
+		; Not for a flame's light or a shaped shadow (range 0): their strip runs over walls whose corners
 		; lie far outside it, and a corner cut off here bends the whole line between two of them. The sampler clamps.
 		mov r12.x, fx[7].w
 		cmp zerovec.x, lt, lt, r12.x
@@ -401,18 +391,50 @@
 		mul r4.xyz, r12.xxx, r4.xyz
 	.else
 		ifu wrefl_en
-			; The water's reflection overlay (seam 2b), the GL program's u_fxw == 2 branch. inpos is the vertex in the
+			; The water's reflection overlay, the GL program's u_fxw == 2 branch. inpos is the vertex in the
 			; group's object space (world - origin; every row above is in it).
 			;   unit 0 (texcoord0 s, t, w): the mirror image at the vertex's own screen point, projective, shifted by two
 			;                       ripple waves (a homogeneous offset: it does not grow with w); or (wbaked_en) the
 			;                       point of the baked map, projective too
 			;   unit 1 (texcoord1): the sky plane
-			;   unit 2 (texcoord2): the wobble, the scene copy at the vertex's own screen point shifted by two waves whose
-			;                       amplitude fades to zero by the near-field radius (fx[6].xy on the eye distance)
-			; Unit 2 has no projective mode: its coordinate is divided by w here (exact at the vertices: the near mesh is
-			; finer) and clamped to the copy's written area. r4.x = the Fresnel weight, read through A_SRC_R; with a
-			; map r4.y = its alpha and r4.z = the cell's share of a wobbling pixel.
+			; r4.x = the Fresnel weight, read through A_SRC_R; with a map r4.y = its alpha.
+			; Or (wcopy_en) the wobble, drawn under it: unit 0 = the scene copy at the vertex's own screen point,
+			; projective, shifted by two waves (homogeneous) whose amplitude fades to zero by the near-field radius;
+			; r4.x = the cell's share.
 			add r11.xyz, -fx[0].xyz, inpos.xyz   ; D
+			ifu wcopy_en
+			dp3 r14.x, r11, r11
+			rsq r14.x, r14.x
+			rcp r14.x, r14.x                     ; |D|
+			mul r8.x, fx[6].y, r14.x
+			add r8.x, fx[6].x, -r8.x
+			max r8.x, zerovec.x, r8.x
+			min r8.x, onevec.x, r8.x             ; the near field, clamp(R*k - |D|*k)
+			mul r12.xy, fxq.xy, inpos.xz
+			add r12.x, r12.x, r12.y
+			mul r13.xy, fxq.zw, inpos.xz
+			add r12.y, r13.x, r13.y
+			add r12.xy, fx[5].zw, r12.xy         ; the phases (the group's origin is in them)
+			flr r13.xy, r12.xy
+			add r12.xy, r12.xy, -r13.xy
+			add r12.xy, -fxh.xx, r12.xy
+			max r12.xy, r12.xy, -r12.xy
+			mul r12.xy, fxh.yy, r12.xy
+			add r12.xy, tgneg.xy, r12.xy         ; the two waves, -1..1
+			mul r12.xy, fx[5].xy, r12.yx         ; * the amplitude per axis: wave 0 to the right (-t), wave 1 up (s)
+			mul r12.xy, r12.xy, r8.xx            ; * the near field
+			dp4 r6.x, fx[3], r0
+			dp4 r6.y, fx[4], r0
+			add r6.xy, r6.xy, r12.xy
+			mov r6.zw, r0.ww                     ; texcoord0w = w
+			mov r7, r9                           ; unit 1 is not read
+			; the cell's share against its neighbours': w / (1 - L), w and L = the vertex colour's r and g
+			mul r12.xy, inv255.xy, incn.xy
+			add r13.y, onevec.y, -r12.y
+			max r13.y, fxr.y, r13.y
+			rcp r13.y, r13.y
+			mul r4.x, r12.x, r13.y
+			.else
 			mov r11.y, -r11.y                    ; R = (D.x, -D.y, D.z); R.y = eye.y - W.y
 			max r12.y, onevec.x, r11.y
 			rcp r12.y, r12.y
@@ -425,7 +447,6 @@
 			add r9.xy, fx[1].zw, r13.xy          ; r9 = the sky texcoord (r9.zw is the zero from above)
 			dp3 r14.x, r11, r11
 			rsq r14.x, r14.x                     ; 1 / |D|
-			rcp r14.z, r14.x                     ; |D| (the near field)
 			max r14.y, zerovec.x, r11.y
 			mul r14.x, r14.x, r14.y              ; cos of the ray to the vertical
 			add r14.x, onevec.x, -r14.x
@@ -439,10 +460,7 @@
 			add r12.x, r12.x, r12.y              ; ripple wave 0's argument
 			mul r13.xy, fxk.zw, inpos.xz
 			add r12.y, r13.x, r13.y              ; wave 1's
-			mov r13.x, fx[2].w                   ; the phase (periods)
-			mul r13.y, fxr.x, r13.x
-			add r12.x, r12.x, r13.x
-			add r12.y, r12.y, -r13.y
+			add r12.xy, fx[5].xy, r12.xy         ; the phases, periods (the group's origin is in them)
 			flr r13.xy, r12.xy
 			add r12.xy, r12.xy, -r13.xy          ; frac
 			add r12.xy, -fxh.xx, r12.xy
@@ -452,7 +470,7 @@
 			ifu wbaked_en
 			; the baked map: the ray tilted by the ripple, run to the nearer wall ahead of it (R > 0: x1/z1, else x0/z0;
 			; t = |wall - W| / |R|), looked up from the capture point. The box has no lid: its picture is gone
-			; before the ray clears the walls (turok_fx.h seam 2b, "the fade").
+			; before the ray clears the walls (effects/fx_draw.h, "the fade").
 			mul r13.x, fx[2].x, r11.y
 			mul r12.xy, r12.xy, r13.xx
 			add r11.x, r11.x, r12.x
@@ -501,31 +519,24 @@
 			mul r13.z, r13.z, r13.y
 			mul r4.x, fx[2].z, r4.x              ; F * strength
 			mul r13.z, r4.x, r13.z               ; a
-			; the map's texcoord (TurokFxWreflDraw.map): s = d.x / 3 + q / 2, t = 1 - v = q / 2 - d.z / 3, over q
+			; the map's texcoord (TurokFxWaterCube.map): s = d.x / 3 + q / 2, t = 1 - v = q / 2 - d.z / 3, over q
 			mul r15.y, fxh.x, r15.x
 			mul r15.zw, fxr.ww, r6.xxxz
 			add r6.x, r15.y, r15.z
 			add r6.y, r15.y, -r15.w
 			mov r6.zw, r15.xx
-			; the cell's share against its neighbours': w = the vertex colour's r, L = its g. S = w / (1 - b*L), b = a, or
-			; 1 for a draw that replaces the pixel; the alpha is a * S, or a itself under the wobble, which lays S on last
+			; the cell's share against its neighbours': a * w / (1 - a * L), w and L = the vertex colour's r and g
 			mul r12.xy, inv255.xy, incn.xy
-			mov r13.x, onevec.x
-			add r13.x, -fx[2].y, r13.x           ; 1 = a wobble
-			max r13.y, r13.x, r13.z
-			mul r13.y, r13.y, r12.y
+			mul r13.y, r13.z, r12.y
 			add r13.y, onevec.y, -r13.y
 			max r13.y, fxr.y, r13.y
 			rcp r13.y, r13.y
-			mul r4.z, r12.x, r13.y
-			max r13.y, r13.x, r4.z
+			mul r13.y, r12.x, r13.y
 			mul r4.y, r13.z, r13.y
 			.else
 			; the mirror image's texcoord, homogeneous
 			dp4 r6.x, fx[3], r0
 			dp4 r6.y, fx[4], r0
-			mul r13.x, fx[2].z, r0.w             ; the image starts at row 0, the copy 112 rows up its texture
-			add r6.y, r6.y, r13.x
 			; one image serves both eyes: take the eye's parallax back out of the screen point, so the reflection
 			; lies in the water's surface (fx[7] = the shear folded in the mvp, eye = the right eye's delta)
 			dp4 r13.x, eye[0], r0
@@ -533,42 +544,12 @@
 			add r13.x, r13.x, r13.y
 			mul r13.x, fx[4].y, r13.x
 			add r6.y, r6.y, -r13.x
-			mul r12.xy, fx[2].xy, r12.xy         ; the ripple
+			mul r12.xy, fx[2].xy, r12.yx         ; the ripple: wave 0 to the right (-t), wave 1 up (s)
 			add r6.xy, r6.xy, r12.xy
 			mov r6.zw, r0.ww                     ; texcoord0w = w
 			.end
-			mov r5.xy, r9.xy                     ; unit 1: the sky
-			; the warp: the near field k = clamp(R*k - |D|*k), two waves of W.xz, the copy at this vertex's screen point
-			mul r8.x, fx[6].y, r14.z             ; the near field k (r8 scratch: r6 holds the canonical tc0)
-			add r8.x, fx[6].x, -r8.x
-			max r8.x, zerovec.x, r8.x
-			min r8.x, onevec.x, r8.x
-			mul r12.xy, fxq.xy, inpos.xz
-			add r12.x, r12.x, r12.y
-			mul r13.xy, fxq.zw, inpos.xz
-			add r12.y, r13.x, r13.y
-			mov r13.x, fx[5].z                   ; the warp's phase
-			mul r13.y, fxr.z, r13.x
-			add r12.x, r12.x, r13.x
-			add r12.y, r12.y, -r13.y
-			flr r13.xy, r12.xy
-			add r12.xy, r12.xy, -r13.xy
-			add r12.xy, -fxh.xx, r12.xy
-			max r12.xy, r12.xy, -r12.xy
-			mul r12.xy, fxh.yy, r12.xy
-			add r12.xy, tgneg.xy, r12.xy
-			mul r12.xy, fx[5].xy, r12.xy         ; * the amplitude per axis
-			mul r12.xy, r12.xy, r8.xx            ; * the near field
-			dp4 r13.x, fx[3], r0
-			dp4 r13.y, fx[4], r0
-			add r13.xy, r13.xy, r12.xy
-			max r14.x, fxr.y, r0.w
-			rcp r14.x, r14.x
-			mul r13.xy, r13.xy, r14.xx
-			max r13.xy, fxcl.xy, r13.xy          ; kept inside the written area: the texture around it is not the picture
-			min r13.xy, fxcl.zw, r13.xy
-			mov r5.zw, r13.xxxy                  ; unit 2 (texcoord2 = outtc1.zw): the warp's copy texcoord
-			mov r7, r5                           ; canonical tc1: the sky xy + the wobble zw
+			mov r7, r9                           ; canonical tc1: the sky
+			.end
 		.else
 		; The water reflection: the world point W, the eye ray D = W - eye mirrored at the water and run
 		; to the sky plane (hit = W + D*t, t = (H - W.y) / (eye.y - W.y)), the sky texcoord there, and a
@@ -625,44 +606,22 @@
 	; draws whose output alpha does not depend on the shade; the others take a per-draw factor in
 	; a TEV stage constant (fog_en false here).
 	; The mvp folds the PICA depth remap (z' = (z-w)/2), so r0.z/r0.w is (z/w - 1)/2, not the
-	; reference's clip z/w. The shipped arm keeps the remap and the upload folds it into the
-	; uniform pair ((2*fm, fm+fo)); the `fogwinv` arm needs the raw clip z and un-remaps here.
+	; reference's clip z/w; the upload folds the remap into the uniform pair ((2*fm, fm+fo)).
 	ifu fog_en
-		ifu fogwinv
-			; `winv = 1/w; if (winv < 0) winv = INT16_MAX; fog = z*winv*fm + fo` on the raw clip z
-			; (z_clip = 2*z' + w). At |w| < 0.001 the reference floors w to +0.001; the strict
-			; `0 < w` test here rails that band too.
-			rcp r7.y, r0.w                   ; 1/w
-			slt r7.z, zerovec.x, r0.w        ; p = (0 < w): the vertex is in front of the eye
-			mul r7.w, tgneg.x, r7.z          ; -p
-			add r7.w, onevec.x, r7.w         ; 1-p: behind (or on) the camera plane
-			mul r7.z, tgneg.x, r7.y          ; -1/w
-			add r7.z, c32767.x, r7.z         ; INT16_MAX - 1/w
-			mul r7.z, r7.w, r7.z             ; ... only where w <= 0
-			add r7.y, r7.y, r7.z             ; winv = (w > 0) ? 1/w : INT16_MAX
-			add r7.z, r0.z, r0.z             ; 2*z'
-			add r7.z, r7.z, r0.w             ; + w = the raw clip z
-			mul r7.z, r7.z, r7.y             ; z * winv
-			mul r7.z, fogv[0].x, r7.z        ; * fog_mul
-			add r7.z, fogv[0].y, r7.z        ; + fog_off
-			max r7.x, zerovec.x, r7.z
-			min r7.x, c255.x, r7.z
-		.else
-			rcp r7.x, r0.w                   ; 1/w
-			mul r7.x, r0.z, r7.x             ; z/w (PICA range; fogv is pre-scaled)
-			; A vertex behind the eye (w < 0) carries the near-plane ratio (-1), not its mirrored
-			; z/w: the hardware clipper generates the near-plane fragment and its fog factor
-			; interpolates from this vertex, so a mirrored ratio poisons a band along every
-			; near-plane straddle. A front vertex keeps its ratio.
-			cmp zerovec.x, gt, gt, r0.w      ; 0 > w
-			ifc cmp.x
-				mov r7.x, tgneg.x
-			.end
-			mul r7.x, fogv[0].x, r7.x        ; * fog_mul
-			add r7.x, fogv[0].y, r7.x        ; + fog_off
-			max r7.x, zerovec.x, r7.x
-			min r7.x, c255.x, r7.x
+		rcp r7.x, r0.w                   ; 1/w
+		mul r7.x, r0.z, r7.x             ; z/w (PICA range; fogv is pre-scaled)
+		; A vertex behind the eye (w < 0) carries the near-plane ratio (-1), not its mirrored
+		; z/w: the hardware clipper generates the near-plane fragment and its fog factor
+		; interpolates from this vertex, so a mirrored ratio poisons a band along every
+		; near-plane straddle. A front vertex keeps its ratio.
+		cmp zerovec.x, gt, gt, r0.w      ; 0 > w
+		ifc cmp.x
+			mov r7.x, tgneg.x
 		.end
+		mul r7.x, fogv[0].x, r7.x        ; * fog_mul
+		add r7.x, fogv[0].y, r7.x        ; + fog_off
+		max r7.x, zerovec.x, r7.x
+		min r7.x, c255.x, r7.x
 		mul r4.w, inv255.x, r7.x             ; the reference stores the factor in a uint8
 	.else
 		mul r4.w, inv255.w, incn.w

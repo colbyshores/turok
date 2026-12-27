@@ -28,15 +28,13 @@ mkdir -p "$OBJ"        # and this avoids a stale debug zz_guard.o leaking into a
 
 MODE="${1:-release}"
 GFX="${GFX:-sdl2}"         # sdl2 = hidden-window HARDWARE GL via X display (fast, DEFAULT, like Perfect Dark)
-                           # osmesa = software GL (slow, headless, like Banjo)
                            # egl = headless HARDWARE GL via GBM render node (no X server; fast, reliable)
 case "$GFX" in
-  osmesa) GFX_DEF="-DGFX_USE_OSMESA"; GFX_SRC="gfx_osmesa"; GFX_LIB="-l:libOSMesa.so.8 -l:libGL.so.1" ;;
   egl)    GFX_DEF="-DGFX_USE_EGL";    GFX_SRC="gfx_egl";    GFX_LIB="-l:libEGL.so.1 -l:libGL.so.1 -l:libgbm.so.1" ;;
   sdl2)   GFX_DEF="-DGFX_USE_SDL2 -I/usr/include/SDL2 -I/usr/include/x86_64-linux-gnu -D_REENTRANT";
-          GFX_SRC="gfx_sdl2 gfx_glcapture";
+          GFX_SRC="gfx_sdl2";
           GFX_LIB="-L/usr/lib/i386-linux-gnu -l:libSDL2-2.0.so.0 -l:libGL.so.1" ;;
-  *) echo "unknown GFX=$GFX (use sdl2|osmesa|egl)"; exit 1 ;;
+  *) echo "unknown GFX=$GFX (use sdl2|egl)"; exit 1 ;;
 esac
 OPT="-O1"; SAN=""; WRAP=""; EXTRA_OBJ=""
 case "$MODE" in
@@ -58,9 +56,7 @@ OPT="$OPT ${VERIFY_CFLAGS:-}"
 # ships (turok.dev.cfg and the DEV config keys compiled out).
 DEV_D="-DTUROK_DEV=${TUROK_DEV:-1}"
 
-# TUROK_GBI_DL is pinned 0 (see port/include/turok_port.h): the =1 interpreter was
-# deleted, so every build is the native renderer.
-GAME_D="-DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -D_FINALROM -DNDEBUG -DTUROK_GBI_DL=0 $DEV_D"
+GAME_D="-DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -D_FINALROM -DNDEBUG $DEV_D"
 GAME_I="-Isrc/PR/tengine -Ilib/ultralib/include -Ilib/ultralib/include/PR -Iport/include"
 PORT_I="-Ilib/ultralib/include -Ilib/ultralib/include/PRinternal -Iport/include"
 GU_I="$PORT_I -Ilib/ultralib/include/PR"
@@ -77,18 +73,30 @@ for f in src/PR/tengine/*.c; do
   $CC $GAME_D $GAME_I $FI $WARN -c "$f" -o "$OBJ/$b.o"; ng=$((ng+1))
 done
 echo "[build] game TUs: $ng"
+# The engine takes an actor's variety and a particle's random picture from their addresses, so a build whose variables
+# lie elsewhere plays differently. A developer build keeps the memory pool (the actors) and engine_app (the particles)
+# at one address: two builds of the same game give the same pictures and states (tools/golden_capture.sh, dettick_ab.sh).
+POOL=
+if [ "${TUROK_DEV:-1}" != 0 ]; then
+  for v in mempool:dynamic_memory_pool tengine:engine_app; do
+    o="$OBJ/${v%:*}.o"
+    $CC $GAME_D $GAME_I $FI $WARN -fno-common -fdata-sections -c "src/PR/tengine/${v%:*}.c" -o "$o"
+    objcopy --rename-section ".bss.${v#*:}=.pool,alloc" "$o"
+  done
+  POOL="-Wl,--section-start=.pool=0x40000000"
+fi
 
 # Port layer (turok_gfx.c needs the fast3d headers too).
-for f in port/src/*.c; do
+for f in port/src/*.c port/src/effects/*.c port/src/effects/gl/*.c; do
   b=$(basename "$f" .c)
-  $CC -DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -DF3DEX_GBI -DNDEBUG -DTUROK_GBI_DL=0 $DEV_D $GFX_DEF $PORT_I -Iport/fast3d -Iport/fast3d/shaders $WARN -c "$f" -o "$OBJ/port_$b.o"
+  $CC -DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -DF3DEX_GBI -DNDEBUG $DEV_D $GFX_DEF $PORT_I -Iport/fast3d -Iport/fast3d/shaders $WARN -c "$f" -o "$OBJ/port_$b.o"
 done
 # Host developer tools linked into a dev build only (port/host/: never in a 3DS build or a TUROK_DEV=0 build):
 # the ground-detail mask bake (port/include/turok_grassbake.h).
 if [ "${TUROK_DEV:-1}" != 0 ]; then
   for f in port/host/*.c; do
     b=$(basename "$f" .c)
-    $CC -DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -DF3DEX_GBI -DNDEBUG -DTUROK_GBI_DL=0 $DEV_D $GFX_DEF $PORT_I $WARN -c "$f" -o "$OBJ/host_$b.o"
+    $CC -DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -DF3DEX_GBI -DNDEBUG $DEV_D $GFX_DEF $PORT_I $WARN -c "$f" -o "$OBJ/host_$b.o"
   done
 fi
 # turok's OWN libaudio (turoksnd/abi) — the real synth + CSP music player (M4 audio). Compiled against
@@ -101,11 +109,11 @@ for f in turoksnd/abi/*.c; do
 done
 echo "[build] libaudio TUs: $nta"
 # libultra gu (matrix utils).
-for f in mtxutil ortho perspective lookat lookatref; do
+for f in mtxutil ortho perspective lookat; do
   $CC -DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -DF3DEX_GBI -DNDEBUG $GU_I $WARN -c port/src/gu/$f.c -o "$OBJ/gu_$f.o"
 done
-# Fast3D layer (C++20) — F3DEX interpreter + OpenGL backend + OSMesa headless WM.
-F3D_D="-DPLATFORM_PORT=1 $GFX_DEF -D_LANGUAGE_C=1 -DF3DEX_GBI -DNDEBUG -DTUROK_GBI_DL=0 $DEV_D"
+# The window and OpenGL layer (C++20).
+F3D_D="-DPLATFORM_PORT=1 $GFX_DEF -D_LANGUAGE_C=1 -DF3DEX_GBI -DNDEBUG $DEV_D"
 F3D_I="-Ilib/ultralib/include -Iport/fast3d -Iport/fast3d/shaders -Iport/include"
 # Native-only: the interpreter (gfx_pc) and combiner compiler (gfx_cc) were
 # deleted; port/src/tgfx_frame.c provides the frame lifecycle instead.
@@ -116,17 +124,17 @@ done
 gcc -m32 $OPT -g $SAN -Iport/fast3d -w -fno-pie -c port/fast3d/glad/glad.c -o "$OBJ/f3d_glad.o"
 
 if [ "$MODE" = debug ] || [ "$MODE" = asan ]; then
-  # optional memcpy/bcopy guard + SIGSEGV handler (see port/tools/memcpy_guard.c)
+  # remembers the last block copy for the crash report (see port/tools/memcpy_guard.c)
   if [ -f port/tools/memcpy_guard.c ]; then
     gcc -m32 -O0 -g -fno-pie -c port/tools/memcpy_guard.c -o "$OBJ/zz_guard.o"  # picked up by the glob
     WRAP="-Wl,--wrap=memcpy,--wrap=memmove,--wrap=bcopy"
   fi
 fi
 
-# Link with g++ (C++ runtime for Fast3D) + OSMesa/GL for headless rendering.
+# Link with g++ (the C++ runtime of the window layer).
 # The 32-bit libs ship only as versioned .so (no -dev symlinks), so link them by exact name.
 GLLIBS="-L/usr/lib/i386-linux-gnu $GFX_LIB"
-g++ -m32 $SAN -no-pie -fno-pie -rdynamic $WRAP "$OBJ"/*.o $GLLIBS -lm -lpthread -o "$OUT/turok"
+g++ -m32 $SAN -no-pie -fno-pie -rdynamic $WRAP $POOL "$OBJ"/*.o $GLLIBS -lm -lpthread -o "$OUT/turok"
 echo "[build] linked -> $OUT/turok"
 
 # The optional HD texture pack (tools/hd/make_hd_pack.sh), beside the binary where the game looks for it.

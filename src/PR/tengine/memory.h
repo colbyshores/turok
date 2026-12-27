@@ -48,27 +48,20 @@ typedef struct s_MemoryPool {
  ****************************************************************************/
 void	i3D_initMemoryAllocation (void *pAddress, int Size) ;
 
-t_MemoryPool *i3D_addPool (int size) ;
-int		i3D_removePool (t_MemoryPool *pool) ;
 void	*i3D_mallocPool (t_MemoryPool *pool, int size) ;
 void	*i3D_mallocPoolTop (t_MemoryPool *pool, int size) ;
 
-void	*i3D_reallocPool (t_MemoryPool *pool, void *address, int size) ;
-void	*i3D_realloc (void *address, int size) ;
 
 int		i3D_freePool (t_MemoryPool *pool, void *address) ;
-int		i3D_freeAllPool (t_MemoryPool *pool) ;
 
 void	*i3D_malloc (int size) ;
 void	*i3D_mallocTop (int size) ;
 int		i3D_free (void *address) ;
-int		i3D_freeAll (void) ;
 
 int		i3D_memoryCheck (t_MemoryPool *pool) ;
 int i3D_memoryCheckGlobal();
 
 void FreeMem(int *pTotal, int *pLargest);
-BOOL BlockBelowFreeChunk(void *pAddress);
 
 // Overloaded memory functions
 /////////////////////////////////////////////////////////////////////////////
@@ -77,7 +70,6 @@ BOOL BlockBelowFreeChunk(void *pAddress);
 #define ALLOCTOP(size) i3D_mallocTop(size)
 #define DEALLOC(ptr) i3D_free(ptr)
 
-void r_memcpy(void *pDest, void *pSrc, int Count);
 void memset(void *pDest, BYTE Val, int Count);
 
 /////////////////////////////////////////////////////////////////////////////

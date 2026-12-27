@@ -15,7 +15,6 @@
 #include "boss.h"
 #include "bossflgs.h"
 #include "onscrn.h"
-#include "dlists.h"
 #include "parttype.h"
 #include "sfx.h"
 
@@ -183,11 +182,9 @@ CSelection CampTauntSounds[] =
 // Head tracking stuff
 #define	CAMPAIGNER_ROTY_OFFSET				ANGLE_DTOR(-20)
 
-#define	CAMPAIGNER_HEIGHT  					(7.6f*SCALING_FACTOR)
 #define	CAMPAIGNER_HEAD_HEIGHT				(7*SCALING_FACTOR)
 #define	CAMPAIGNER_SHOULDER_HEIGHT			(5*SCALING_FACTOR)
 #define	CAMPAIGNER_STOMACH_HEIGHT			(4*SCALING_FACTOR)
-#define	CAMPAIGNER_LEG_HEIGHT				(3*SCALING_FACTOR)
 
 
 
@@ -309,8 +306,8 @@ void Campaigner_SetupStageInfo(CGameObjectInstance *pThis, CCampaigner *pCampaig
 
 
 // General code
-void Campaigner_PreDraw(CGameObjectInstance *pThis, CCampaigner *pCampaigner, Gfx **ppDLP) ;
-void Campaigner_PostDraw(CGameObjectInstance *pThis, CCampaigner *pCampaigner, Gfx **ppDLP) ;
+void Campaigner_PreDraw(CGameObjectInstance *pThis, CCampaigner *pCampaigner) ;
+void Campaigner_PostDraw(CGameObjectInstance *pThis, CCampaigner *pCampaigner) ;
 
 void Campaigner_Update(CGameObjectInstance *pThis, CCampaigner *pCampaigner) ;
 INT32 Campaigner_SetupMode(CGameObjectInstance *pThis, INT32 nNewMode) ;
@@ -1289,7 +1286,7 @@ INT32 Campaigner_SetupMode(CGameObjectInstance *pThis, INT32 nNewMode)
 *	Outputs:			None
 *
 *****************************************************************************/
-void Campaigner_PreDraw(CGameObjectInstance *pThis, CCampaigner *pCampaigner, Gfx **ppDLP)
+void Campaigner_PreDraw(CGameObjectInstance *pThis, CCampaigner *pCampaigner)
 {
 	// Read special fx scripts
 	CSpecialFx__Update(&pCampaigner->m_SpecialFx) ;
@@ -1317,7 +1314,7 @@ void Campaigner_PreDraw(CGameObjectInstance *pThis, CCampaigner *pCampaigner, Gf
 *	Outputs:			None
 *
 *****************************************************************************/
-void Campaigner_PostDraw(CGameObjectInstance *pThis, CCampaigner *pCampaigner, Gfx **ppDLP)
+void Campaigner_PostDraw(CGameObjectInstance *pThis, CCampaigner *pCampaigner)
 {
 	// Turn off draw fx
 	fx_mode = FXMODE_NONE ;

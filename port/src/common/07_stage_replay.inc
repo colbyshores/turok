@@ -1,6 +1,6 @@
 /* === 07_stage_replay.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
  * The hoisted section cull, the stage implementation (draws, culled sections, dynamic draws, the
- * tint), the replay with its batch-final tail and the culled-section exit self-test.
+ * tint) and the replay with its batch-final tail.
  * Not a header; the include order in the host file is load-bearing. */
 /* ============================ the hoisted section cull (item 1) ============================
  * The slow path (src/PR/tengine/geometry.c CGeometry__DrawSectionSlow) asks this BEFORE it decodes
@@ -11,56 +11,20 @@
  * own draw state. The test reads exactly four fields of the draw state — arat, afb, ao, asc — and
  * tgfx_drawstate_apply_rendermode, which the stage call applies to its copy, writes only df, du, dc
  * and zm. So the frame state and the staged state agree on every field the test reads, and the two
- * verdicts cannot differ. TUROK_P1VERIFY (below) runs both and reports any frame where they do.
- * Returns 0 when the mesh would not be staged at all (not selected, no bounds, sectcull off), which
+ * verdicts cannot differ.
+ * Returns 0 when the mesh would not be staged at all (no bounds, sectcull off), which
  * leaves those sections on the normal path exactly as they are today. */
-/* The effects slice (common/08_fx.inc) is included after this one; its stage and replay hooks: */
-#include "turok_fx.h"
-static void turok_fx_water_stage(TGfxMaterial *mat, TGfxMesh m, uint32_t idx1, const float *mv);
-static void turok_fx_water_replay(uint32_t idx1);
-/* the classifier's first test, inline at the call: one shift and a mask for every staged mesh while fx_water is on */
-#define turok_fx_water_cand(rm) ((rm) < 32u && ((TURFX_XLU_WORLD_MASK >> (rm)) & 1u))
-static void turok_fx_gather(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim);
-static void turok_fx_heat_replay(uint32_t idx1);   /* common/09_fxheat.inc */
-static void turok_fx_grass_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv, int cy2);   /* 09_fxgrass.inc */
-static int  s_fxl_nlight;   /* 09_fxlight.inc: the flames that light the world this frame ... */
-static int  s_fxl_closed;   /* ... and their pieces are staged: what the world draws now comes too late */
-static void turok_fx_light_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv);
-static void turok_fx_light_replay(uint32_t idx1);
-static int  s_fxs_cur = -1, s_fxs_nzone;   /* 09_fxshadow.inc: the enemy being drawn, last frame's shadows */
-static void turok_fx_shadow_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv);
-static void turok_fx_grass_replay(uint32_t idx1);
-static void turok_fx_wrefl_replay(uint32_t idx1);  /* common/09_fxwater.inc */
-#if !defined(PLATFORM_3DS)
-static void turok_fx_wbake_apply(void);             /* common/09_fxwater.inc (the cube bake capture) */
-#endif
-static void turok_fx_shadow_stretch(float mp[16]);
+#include "../effects/fx.h"
+FxGate g_fx_gate __attribute__((nocommon));   /* what the effects take now */
 static const float *s_fx_mp_override;   /* an effect overlay's own matrix (turok_fx_stage_dyn_mp) */
-#if !defined(PLATFORM_3DS)
-static int s_p1_verify = -1;
-static int s_p1_diverge;
-
-static void turok_native_p1_report(void)
-{   /* An absent line is not a zero: print the count even when it is 0. */
-    fprintf(stderr, "[p1pretest] hoisted-vs-in-stage cull divergences: %d\n", s_p1_diverge);
-}
-#endif
-
 int tgfx_native_pretest_culled(TGfxMesh m)
 {
     if (m == TGFX_NULL) return 0;
-    if (!tgfx_native_mesh_selected(m)) return 0;
-#if !defined(PLATFORM_3DS)
-    if (s_p1_verify < 0) {
-        s_p1_verify = turokEnv(TENV_P1VERIFY) ? 1 : 0;
-        if (s_p1_verify) atexit(turok_native_p1_report);
-    }
-#endif
     turok_native_mtx_mp_ready();
     return turok_native_mesh_culled(m, s_nat_mp, &s_frame_state) ? 1 : 0;
 }
 
-/* item 1 (docs/merge-evidence/p1-hoisted-cull.md): the cull test hoisted ABOVE the section's texture
+/* The cull test, hoisted ABOVE the section's texture
  * decode and material build, so a section that is outside the view never pays for either. `pretest`
  * is that hoisted verdict: 0/1 = the caller already tested with tgfx_native_pretest_culled() and the
  * record's kind follows it; -1 = test here, which is what every other caller does.
@@ -69,8 +33,7 @@ int tgfx_native_pretest_culled(TGfxMesh m)
  * turok_native_mtx_get_mp cache makes the second fetch a memcpy) and the same draw state, so hoisting
  * cannot fork the verdict — there is no second cull implementation to drift. The two calls agree by
  * construction because nothing between the pretest site and the stage site writes the matrix stack or
- * the frame draw state (see the proof at the call site, src/PR/tengine/geometry.c, and the runtime
- * falsification below). */
+ * the frame draw state (see the proof at the call site, src/PR/tengine/geometry.c). */
 /* The next record of the list as a mesh draw (not counted yet), or NULL when there is no room. */
 static inline TGfxNativeDraw *turok_native_open_mesh(TGfxMesh m, const TGfxMaterial *mat)
 {
@@ -84,6 +47,7 @@ static inline TGfxNativeDraw *turok_native_open_mesh(TGfxMesh m, const TGfxMater
     d->dyn_off = -1;
     d->ndyn = 0;
     d->prim = TGFX_PRIM_TRIS;
+    d->fx = -1;
     d->kind = TGFX_STAGE_DRAW;
     d->tested = 0;
     d->screen = (uint8_t) g_tgfx_stage_screen;
@@ -91,32 +55,17 @@ static inline TGfxNativeDraw *turok_native_open_mesh(TGfxMesh m, const TGfxMater
     return d;
 }
 
-static float s_fxr_sun[2], s_fxr_color[3];   /* the light shafts (09_fxrays.inc): this frame's, read by the ops at replay */
-static int   s_fx_mirror_stage;      /* the mirrored walk is staging (09_fxwater.inc) */
-static float s_fx_mirror_clip[4];    /* the water plane in the mirrored clip space: dot(clip, position) >= 0 is above it */
-static uint8_t s_fx_mirror_fog[3];   /* what the image starts as: the colour the frame does */
 static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st,
                                         int pretest)
 {
     TGfxNativeDraw *d;
     if (m == TGFX_NULL || mat == NULL || st == NULL) return 0;
-    if (!tgfx_native_mesh_selected(m)) return 0;
     d = turok_native_open_mesh(m, mat);
     if (!d) return 0;
     HWI_ZONE_BEGIN(capture);
     turok_native_mtx_get_mp(d->mp);
     /* the blob shadow (its own combiner, used by nothing else), stretched away from the sun before the cull */
-    if (g_cfg_fx_shadows && mat->key.combine == TGFX_CC_BLACK_PRIMALPHA_PASS2) turok_fx_shadow_stretch(d->mp);
-#if !defined(PLATFORM_3DS)
-    /* TUROK_P1VERIFY: run the in-stage test anyway and report any disagreement with the hoisted one.
-     * turok_native_mesh_culled is pure, so this is a free oracle for the identity claim. */
-    if (pretest >= 0 && s_p1_verify == 1) {
-        int here = turok_native_mesh_culled(m, d->mp, st);
-        if (here != pretest && s_p1_diverge++ < 8)
-            fprintf(stderr, "[p1pretest] DIVERGE f=%u m=%u hoisted=%d instage=%d\n",
-                    s_frame_no, (unsigned) m, pretest, here);
-    }
-#endif
+    if (g_cfg_fx_shadows && mat->key.combine == TGFX_CC_BLACK_PRIMALPHA_PASS2) turok_fx_shadow_stretch(d->mp, s_nmtx_stack[s_nmtx_depth]);
     if (pretest >= 0 ? pretest : turok_native_mesh_culled(m, d->mp, st)) {
         d->kind = TGFX_STAGE_CULLED;
         d->lit_i = TGFX_LIGHT_NONE;
@@ -124,14 +73,9 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
         turok_native_publish_lights();
     } else {
         turok_native_capture_state(d, st);
-        turok_native_sc_mark(d, st);
-        if (s_fx_mirror_stage) goto staged;   /* no effect collects a mirrored draw */
-        if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
-        if (g_cfg_fx_grass) turok_fx_grass_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth], d->st_cy2);
-        if (s_fxl_nlight && !s_fxl_closed) turok_fx_light_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
-        if (g_cfg_fx_shadows >= 2 && (s_fxs_cur >= 0 || s_fxs_nzone)) turok_fx_shadow_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
+        turok_native_sc_mark(d);
+        turok_fx_world_draw(d, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
     }
-staged:
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
     tbd_draw(m, mat, st, s_nmtx_stack[s_nmtx_depth], s_nmtx_proj, d->kind == TGFX_STAGE_CULLED,
@@ -190,10 +134,8 @@ static void __attribute__((noinline)) turok_native_tail_materialise(void)
  *
  * A REAL record is still staged while somebody reads the list by position: a WORLD-RETAIN capture
  * (s_keep_culled, set by geometry.c together with its capture slot: turokRetainSect reads the record
- * back and RetainEnd counts them) and the host instruments in turok_cullexit_level(). Both callers
- * run only with fx_mode NONE. The flag is read on the culled path only.
- *
- * -DTUROK_CULLEXIT=0 (3DS) / TUROK_CULLEXIT=0 in the environment (host) restores the record. */
+ * back and RetainEnd counts them) and, on the host, the banner dump, which lists culled sections too.
+ * Both callers run only with fx_mode NONE. The flag is read on the culled path only. */
 static int __attribute__((noinline)) turok_native_stage_culled_record(TGfxMesh m, const TGfxMaterial *mat,
                                                                       uint32_t rm, int gf)
 {
@@ -207,15 +149,16 @@ static int __attribute__((noinline)) turok_native_stage_culled_record(TGfxMesh m
  * record (0 = no room). */
 int __attribute__((noinline)) tgfx_native_stage_culled(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, int gf)
 {
-    if (turok_cullexit_level() == 0 || s_keep_culled)
-        return turok_native_stage_culled_record(m, mat, rm, gf);
+    int keep = s_keep_culled;
+#if !defined(PLATFORM_3DS)
+    if (turokEnv(TENV_BANNER_DUMP)) keep = 1;
+#endif
+    if (keep) return turok_native_stage_culled_record(m, mat, rm, gf);
     /* The record this replaces was refused when a pool could not grow; then there is no publish and no
      * tail either, and the batch keeps the previous record's state. */
     if (!native_draws_ensure((int) s_native_count + 1) || !turok_native_light_room())
         return 0;
-    if (turok_cullexit_level() == 1)
-        turok_native_publish_lights();
-    else if (s_nat_mtx_dirty == NAT_DIRTY) {
+    if (s_nat_mtx_dirty == NAT_DIRTY) {
         s_nat_mtx_dirty = NAT_OWED + s_nmtx_depth;
         CX_COUNT(owed);
     }
@@ -234,7 +177,7 @@ int tgfx_native_stage_or_cull(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, 
 {
     TGfxNativeDraw *d;
     int idx;
-    if (m == TGFX_NULL || !tgfx_native_mesh_selected(m)) return 0;
+    if (m == TGFX_NULL) return 0;
     HWI_ZONE_BEGIN(capture);
     turok_native_mtx_mp_ready();
     if (turok_native_mesh_culled(m, s_nat_mp, &s_frame_state)) {
@@ -247,13 +190,8 @@ int tgfx_native_stage_or_cull(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, 
     memcpy(d->mp, s_nat_mp, sizeof d->mp);
     turok_native_fill_from_frame(d, rm, gf);
     turok_native_capture_lights(d);
-    turok_native_sc_mark(d, &s_frame_state);
-    if (s_fx_mirror_stage) goto staged;   /* no effect collects a mirrored draw */
-    if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
-    if (g_cfg_fx_grass) turok_fx_grass_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth], d->st_cy2);
-    if (s_fxl_nlight && !s_fxl_closed) turok_fx_light_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
-    if (g_cfg_fx_shadows >= 2 && (s_fxs_cur >= 0 || s_fxs_nzone)) turok_fx_shadow_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
-staged:
+    turok_native_sc_mark(d);
+    turok_fx_world_draw(d, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
     {   /* banner/: this path stages without turok_native_stage_impl, so it reports the draw itself */
@@ -279,7 +217,7 @@ static uint32_t turok_native_stage_dyn_impl(const TGfxVtxDyn *v, int nv, const T
     else if (nv < 3) return 0;
     if (!native_draws_ensure((int) s_native_count + 1)) return 0;
     if (!turok_native_light_room()) return 0;
-    if ((g_cfg_fx_glow || g_cfg_fx_heat) && !s_fx_mirror_stage) turok_fx_gather(v, nv, mat, prim);   /* the effects' source list (08_fx.inc) */
+    if ((g_cfg_fx_glow || g_cfg_fx_heat) && !g_fx_gate.mirror) turok_fx_gather(v, nv, mat, prim, s_nmtx_stack[s_nmtx_depth]);   /* the effects' source list (fx_sources.c) */
     if (s_dynn + nv > s_dyncap) {
         int nc = (s_dynn + nv) * 2;
         TGfxVtxDyn *nd;
@@ -295,7 +233,8 @@ static uint32_t turok_native_stage_dyn_impl(const TGfxVtxDyn *v, int nv, const T
     s_native_draws[s_native_count].dyn_off = s_dynn;
     s_native_draws[s_native_count].skin = 0;
     s_native_draws[s_native_count].ndyn = nv;
-    s_native_draws[s_native_count].prim = prim;
+    s_native_draws[s_native_count].prim = (int16_t) prim;
+    s_native_draws[s_native_count].fx = -1;
     s_native_draws[s_native_count].kind = TGFX_STAGE_DRAW;
     s_native_draws[s_native_count].screen = (uint8_t) g_tgfx_stage_screen;
     HWI_ZONE_BEGIN(capture);
@@ -346,7 +285,6 @@ int tgfx_bottom_keep(unsigned users)
 {
     if (s_bottom_owner != users) return 0;   /* the panel holds no picture of this set's */
 #if defined(PLATFORM_3DS)
-    extern int gfx_citro3d_bottom_keep(void);
     return gfx_citro3d_bottom_keep();
 #else
     s_host_bottom_keep = 1;
@@ -359,43 +297,45 @@ static void turok_native_replay_screen(int screen)
 {
     s_replay_screen = screen;
 #if defined(PLATFORM_3DS)
-    { extern void tgfx_c3d_set_screen(int); tgfx_c3d_set_screen(screen); }
+    tgfx_c3d_set_screen(screen);
 #endif
 }
 
-/* An effect overlay staged with its own matrix (the world projection for world-space quads), so the
- * overlay point does not have to touch the native modelview stack the game's draws are fed by. */
-static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
-                                      const TGfxDrawState *st, const float *mp)
+/* ---- what the effects ask (tgfx_stage.h) ---- */
+const float *turok_stage_projection(void) { return s_nmtx_proj; }
+void turok_stage_set_projection(const float m[16]) { memcpy(s_nmtx_proj, m, sizeof s_nmtx_proj); s_nat_mp_valid = 0; }
+TGfxNativeDraw *turok_stage_record(uint32_t idx1) { return idx1 && idx1 <= s_native_count ? &s_native_draws[idx1 - 1] : NULL; }
+const float *turok_stage_skin_box(const float **mn, const float **mx) { *mn = s_skin_box[0]; *mx = s_skin_box[1]; return s_skin_mv; }
+
+uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
+                                      const TGfxDrawState *st, const float *mp, int fx)
 {
     uint32_t idx;
     s_fx_mp_override = mp;
     idx = turok_native_stage_dyn_impl(v, nv, mat, prim, st);
     s_fx_mp_override = NULL;
+    if (idx) s_native_draws[idx - 1].fx = (int16_t) fx;
     return idx;
 }
 
-/* An effect's retained mesh staged with its own matrix (the heat volume's chunks: the chunk origin folded into
- * the world projection), so the overlay point does not touch the native modelview stack either. No cull test:
- * the caller has culled its chunks against the same projection. */
-static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st,
-                                       const float *mp)
+uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st,
+                                       const float *mp, int fx)
 {
     TGfxNativeDraw *d;
     if (m == TGFX_NULL || mat == NULL || st == NULL || mp == NULL) return 0;
     d = turok_native_open_mesh(m, mat);
     if (!d) return 0;
+    d->fx = (int16_t) fx;
     memcpy(d->mp, mp, sizeof d->mp);
     turok_native_capture_state(d, st);
     return ++s_native_count;
 }
 
-/* S4 — the mid-frame depth reset, as a staged OP. `CEngineApp__ClearZBuffer` records the rect
- * (`tgfx_clear_depth_rect`) and calls this at the point in the DL where the fill rect used to be;
+/* S4 — the mid-frame depth reset, as a staged OP. `CEngineApp__ClearZBuffer` calls this at the point in the DL where the fill rect used to be;
  * the replay at that marker runs `tgfx_clear_depth_apply()`, i.e. AFTER the world's native draws
  * (already submitted) and BEFORE the weapon's (staged after this index) — exactly the position the
  * interpreter gives the fill. Returns idx+1 for the caller's TGFX_NATIVE_TAG, 0 on failure. */
-static uint32_t turok_native_stage_op(uint8_t kind)
+uint32_t turok_native_stage_op(uint8_t kind)
 {
     TGfxNativeDraw *d;
     if (!native_draws_ensure((int) s_native_count + 1)) return 0;
@@ -416,7 +356,7 @@ uint32_t tgfx_native_stage_depth_clear(void)
 
 /* S12 — the sun probe, as a staged OP for the same reason as the depth reset: the depth it reads exists
  * only between the world's draws and the weapon's reset, so it must sit at its own stream position. The
- * points are kept here (one probe per frame), as tgfx_clear_depth_rect keeps its rect. */
+ * points are kept here (one probe per frame). */
 static float s_sun_probe_ndc[TGFX_SUN_PROBE_MAX][2];
 static int   s_sun_probe_n;
 
@@ -428,16 +368,21 @@ uint32_t tgfx_native_stage_sun_probe(const float ndc[][2], int n)
     return turok_native_stage_op(TGFX_STAGE_SUN_PROBE);
 }
 
-/* turok_fx.h seam 6 — the scene-colour copy, as a staged OP for the same reason as the sun probe: the picture
- * it copies exists only between the world's draws and the weapon's. One per frame; the extent is kept here. */
+/* effects/fx_draw.h — the scene-colour copy, as a staged OP for the same reason as the sun probe: the picture
+ * it copies exists only between the world's draws and the weapon's. One per frame: the first effect that
+ * samples it stages it, a later one only widens its columns. 0 = there is none. */
 static float s_scene_copy_x[2];
-static int s_scene_copy_n;   /* copies staged this frame (the water reflection shares the heat warp's) */
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1)
 {
-    s_scene_copy_n++;
-    s_scene_copy_x[0] = TURFX_LT(x0, -1.0f) ? -1.0f : x0;
-    s_scene_copy_x[1] = TURFX_LT(1.0f, x1) ? 1.0f : x1;
-    return turok_native_stage_op(TGFX_STAGE_SCENE_COPY);
+    if (TURFX_LT(x0, -1.0f)) x0 = -1.0f;
+    if (TURFX_LT(1.0f, x1)) x1 = 1.0f;
+    if (s_scene_copy_op) {
+        if (TURFX_LT(x0, s_scene_copy_x[0])) s_scene_copy_x[0] = x0;
+        if (TURFX_LT(s_scene_copy_x[1], x1)) s_scene_copy_x[1] = x1;
+        return s_scene_copy_op;
+    }
+    s_scene_copy_x[0] = x0; s_scene_copy_x[1] = x1;
+    return s_scene_copy_op = turok_native_stage_op(TGFX_STAGE_SCENE_COPY);
 }
 
 /* An N64 fill rect (the gDPScisFillRectangle corners, N64 px) -> NDC: tgfx_hud_ndc's aspect adjustment and
@@ -491,31 +436,6 @@ uint32_t tgfx_native_stage_tint_state(const uint8_t rgba[4], const TGfxDrawState
     return tgfx_native_stage_dyn_state(v, 4, &mat, TGFX_PRIM_QUADS_NDC, st);
 }
 
-#if !defined(PLATFORM_3DS)
-/* Diagnostic: TUROK_NATIVE_RANGE=a,b draws ONLY staged records [a,b) so a bad draw can be
- * bisected out of a frame with plain captures (no rebuild per probe). */
-static int s_rng0 = -1, s_rng1 = 1 << 30;
-static void rng_parse(void)
-{
-    static int done = 0;
-    const char *v;
-    if (done) return; done = 1;
-    v = turokEnv(TENV_NATIVE_RANGE);
-    if (v && *v) { int a = 0, b = 0; if (sscanf(v, "%d,%d", &a, &b) == 2) { s_rng0 = a; s_rng1 = b; } }
-}
-
-/* Isolation probes and the culled exit do not mix. TUROK_NATIVE_RANGE bisects a frame by RECORD
- * INDEX, and a culled section that stages no record moves every index after it, so the probe would
- * bisect a different stream than the one it names. turok_cullexit_level asks this and stages culled
- * records while a probe is armed. (TUROK_NATIVE_ONLYMESH is covered the same way.) */
-int tgfx_native_debug_isolation_active(void)
-{
-    extern int tgfx_native_onlymesh_active(void);
-    rng_parse();
-    return (s_rng0 > 0 || s_rng1 < (1 << 30) || tgfx_native_onlymesh_active()) ? 1 : 0;
-}
-#endif
-
 /* Finale (DL=0): replay every staged draw in stage order — the staged list IS the
  * native ordered command stream, so no display list and no marker walk are needed.
  * Each record carries the lights captured at its own stage time.
@@ -529,18 +449,16 @@ void tgfx_native_replay_all(void)
          * its own stage time, and replay applies them (see the DL=0 block in
          * tgfx_native_replay). Publishing here would recompute coefficients
          * from the final modelview stack for every draw. */
-        tgfx_native_replay(i, NULL);
+        tgfx_native_replay(i);
     }
     s_replay_watermark = n;
     /* This batch ended exactly where the last culled section's record would have sat, so that
-     * section's state — not the last staged record's — is what outlives the batch. Apply it once. The renderstub suppresses GPU-side work, and a real culled-last record applies
-     * nothing under the stub, so the tail must not either. */
+     * section's state — not the last staged record's — is what outlives the batch. Apply it once. */
     if (s_tail.valid && s_tail.pos == (int) n) {
-        extern int g_cfg_renderstub;
         turok_native_tail_keep();
         s_tail.valid = TAIL_NONE;
         CX_COUNT(tails_applied);
-        if (!g_cfg_renderstub) turok_native_apply_state(&s_tail_rec);
+        turok_native_apply_state(&s_tail_rec);
     }
 }
 
@@ -550,24 +468,44 @@ static void turok_native_apply_state(const TGfxNativeDraw *rd)
 {
     tgfx_set_fog(rd->st_fog, rd->st_fmul, rd->st_foff);
     tgfx_set_geom_fog(rd->st_gf);
-    tgfx_set_draw_fog(rd->st_df);
+#if !defined(PLATFORM_3DS)
+    tgfx_set_draw_fog(rd->st_df);   /* the 3DS material plan decides its fog without it */
+#endif
     tgfx_set_cycle_2cyc(rd->st_cy2);
     tgfx_set_depth_state(rd->st_dt, rd->st_du, rd->st_dc, rd->st_dsp, (TGfxZMode) rd->st_zm);
     tgfx_native_set_aspect(rd->st_ao, rd->st_asc, rd->st_arat, rd->st_afb);
 }
 
-void tgfx_native_replay(uint32_t idx, const float *mp_unused)
+/* A record that is no draw but a step of the frame at its place in the stream. */
+static __attribute__((noinline)) void turok_native_replay_op(const TGfxNativeDraw *d)
 {
-    /* THE STATE THIS DRAW IS DRAWN WITH IS THE ONE CAPTURED AT STAGE TIME (the record's note),
-     * not the interpreter's live values: the native modelview stack is a BUILD-time structure and
-     * by replay time its top is not this draw's modelview. The `mp` argument is kept only so the
-     * call site (and the =1 reference arm) is unchanged. */
-    const float *mp = mp_unused;
-    if (idx >= 1 && idx <= s_native_count) {
-        /* DL=0: the record's mp was captured at STAGE time from the build-fed stack. */
-        mp = s_native_draws[idx - 1].mp;
+    switch (d->kind) {
+    case TGFX_STAGE_DEPTH_CLEAR:           /* every draw staged before it has been submitted */
+        s_replay_gun = 1;
+        tgfx_clear_depth_apply();
+        break;
+    case TGFX_STAGE_SUN_PROBE:  tgfx_sun_probe_apply((const float (*)[2]) s_sun_probe_ndc, s_sun_probe_n); break;
+    case TGFX_STAGE_SCENE_COPY: tgfx_scene_copy_apply(s_scene_copy_x[0], s_scene_copy_x[1]); break;
+    case TGFX_STAGE_MIRROR_ON:  turok_fx_mirror_replay(1); break;
+    case TGFX_STAGE_MIRROR_OFF: turok_fx_mirror_replay(0); break;
+    case TGFX_STAGE_SIL_ON:     tgfx_sil_on(d->dyn_off); break;
+    case TGFX_STAGE_SIL_OFF:    tgfx_sil_off(); break;
+    case TGFX_STAGE_RAYS_MASK:  turok_fx_rays_replay(0); break;
+    case TGFX_STAGE_RAYS_DRAW:  turok_fx_rays_replay(1); break;
+#if !defined(PLATFORM_3DS)
+    case TGFX_STAGE_WATER_BAKE: turok_fx_wbake_apply(); break;
+    case TGFX_STAGE_INK:        tgfx_ink_draw(0); break;
+    case TGFX_STAGE_INK_WEAPON: if (s_replay_gun) tgfx_ink_draw(1); break;
+#endif
     }
+}
+
+/* Draw one staged record, 1-based. Its matrix and state are the ones captured when it was staged. */
+void tgfx_native_replay(uint32_t idx)
+{
+    const float *mp;
     if (idx == 0 || idx > s_native_count) return;
+    mp = s_native_draws[idx - 1].mp;
 #if defined(PLATFORM_3DS)
     g_tgfx_near_tested = 0;   /* per record: the returns below must not leak it into the next one */
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_DRAW && s_native_draws[idx - 1].mesh != TGFX_NULL) {
@@ -588,24 +526,13 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
 #if !defined(PLATFORM_3DS)
     if (s_replay_screen != TGFX_SCREEN_TOP) { s_host_bottom_drawn = 1; return; }   /* no second screen here */
 #endif
-#if !defined(PLATFORM_3DS)
-    rng_parse();
-    if ((int)(idx - 1) < s_rng0 || (int)(idx - 1) >= s_rng1) return;
-#endif
-    /* ★ P0.2 RENDER STUB, NATIVE PATH. The three Fast3D-backend stub sites do not
-     * cover this path (cycle F: stub on/off gave identical gfx — a null experiment).
-     * Suppress ALL GPU-side work here — state apply, texture bind/upload, VBO fill,
-     * C3D draws — while staging, state records and the game sim keep running. */
-    { extern int g_cfg_renderstub; if (g_cfg_renderstub) return; }
     /* ★ THE LIGHT STATE COMES FROM THE RECORD, and the record's copy was published at STAGE time by
      * `turok_native_publish_lights()` — the RSP's timing, and the only timing that agrees with the
      * interpreter (the coefficients are a CACHE, keyed to the modelview at the last invalidation, so
      * a per-draw recomputation here would NOT agree with it). The publish no longer writes the
      * backend itself (perf item 2A): this is the ONE place a staged draw's lights reach the backend,
      * and the culled record that ends a batch deliberately sends none. */
-    /* DL=0: no walk publishes at the marker, so the draw is drawn with the state captured
-     * into its record at stage time (game sites fed the native copies in stream order). */
-    if (idx >= 1 && idx <= s_native_count) {
+    {
         const TGfxNativeDraw *rd = &s_native_draws[idx - 1];
         turok_native_apply_state(rd);
         /* The last record of a batch, culled: its state outlives the batch; it has no lights. */
@@ -616,62 +543,17 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
             tgfx_native_set_lookat(L->la_en, L->la_en ? L->la_coeff : NULL);
         }
     }
-    if (s_native_draws[idx - 1].kind == TGFX_STAGE_DEPTH_CLEAR) {
-        /* The interpreter already `gfx_flush()`ed the queued Fast3D triangles before calling us,
-         * and every earlier staged native draw has been submitted to the GPU, so the depth reset
-         * lands exactly where the display list put it. */
-        s_replay_gun = 1;
-        tgfx_clear_depth_apply();
-        return;
-    }
-    if (s_native_draws[idx - 1].kind == TGFX_STAGE_SUN_PROBE) {
-        tgfx_sun_probe_apply((const float (*)[2]) s_sun_probe_ndc, s_sun_probe_n);
-        return;
-    }
-    if (s_native_draws[idx - 1].kind == TGFX_STAGE_MIRROR_ON) { tgfx_mirror_on(s_fx_mirror_clip, s_fx_mirror_fog); return; }
-    if (s_native_draws[idx - 1].kind == TGFX_STAGE_MIRROR_OFF) { tgfx_mirror_off(); return; }
-#if !defined(PLATFORM_3DS)
-    if (s_native_draws[idx - 1].kind == TGFX_STAGE_WATER_BAKE) { turok_fx_wbake_apply(); return; }
-#endif
-    if (s_native_draws[idx - 1].kind == TGFX_STAGE_SIL_ON) { tgfx_sil_on(s_native_draws[idx - 1].dyn_off); return; }
-    if (s_native_draws[idx - 1].kind == TGFX_STAGE_SIL_OFF) { tgfx_sil_off(); return; }
-    if (s_native_draws[idx - 1].kind == TGFX_STAGE_RAYS_MASK) { tgfx_rays_mask(s_fxr_sun); return; }
-    if (s_native_draws[idx - 1].kind == TGFX_STAGE_RAYS_DRAW) { tgfx_rays_draw(s_fxr_color); return; }
-    if (s_native_draws[idx - 1].kind == TGFX_STAGE_SCENE_COPY) {
-        tgfx_scene_copy_apply(s_scene_copy_x[0], s_scene_copy_x[1]);
-        return;
-    }
-    if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_GRASS) {
-        /* a shell-grass draw: its shells, chunks and ramp ride g_turok_fx_grass_cur for this call only */
-        turok_fx_grass_replay(idx);
-        if (g_turok_fx_grass_cur)
-            tgfx_draw_mesh_mvp(s_native_draws[idx - 1].mesh, &s_native_draws[idx - 1].mat, mp);
-        g_turok_fx_grass_cur = NULL;
-        return;
-    }
-    if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_GLOWLIGHT) {
-        /* a lit piece of the world: the light's rows ride g_turok_fx_light_cur for this call only */
-        turok_fx_light_replay(idx);
-        if (g_turok_fx_light_cur) tgfx_draw_mesh_mvp(s_native_draws[idx - 1].mesh, &s_native_draws[idx - 1].mat, mp);
-        g_turok_fx_light_cur = NULL;
-        return;
-    }
-    if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_WREFL) {
-        /* the water's scene reflection: its parameters ride g_turok_fx_wrefl_cur for this call only */
-        turok_fx_wrefl_replay(idx);
-        if (g_turok_fx_wrefl_cur) tgfx_draw_mesh_mvp(s_native_draws[idx - 1].mesh, &s_native_draws[idx - 1].mat, mp);
-        g_turok_fx_wrefl_cur = NULL;
-        return;
-    }
-    if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_HEAT) {
-        /* a heat-warp draw (mesh or dynamic): its parameters ride g_turok_fx_heat_cur for this call only */
-        turok_fx_heat_replay(idx);
-        if (s_native_draws[idx - 1].dyn_off >= 0)
-            tgfx_draw_dyn_mvp(&s_dynpool[s_native_draws[idx - 1].dyn_off], s_native_draws[idx - 1].ndyn,
-                              &s_native_draws[idx - 1].mat, mp, s_native_draws[idx - 1].prim);
-        else
-            tgfx_draw_mesh_mvp(s_native_draws[idx - 1].mesh, &s_native_draws[idx - 1].mat, mp);
-        g_turok_fx_heat_cur = NULL;
+    if (s_native_draws[idx - 1].kind != TGFX_STAGE_DRAW) { turok_native_replay_op(&s_native_draws[idx - 1]); return; }
+    if (s_native_draws[idx - 1].mat.key.flags & TURFX_DRAW_FLAGS) {
+        /* an effect's own draw: its parameters are the backend's for this call only */
+        if (turok_fx_params(&s_native_draws[idx - 1])) {
+            if (s_native_draws[idx - 1].dyn_off >= 0)
+                tgfx_draw_dyn_mvp(&s_dynpool[s_native_draws[idx - 1].dyn_off], s_native_draws[idx - 1].ndyn,
+                                  &s_native_draws[idx - 1].mat, mp, s_native_draws[idx - 1].prim);
+            else
+                tgfx_draw_mesh_mvp(s_native_draws[idx - 1].mesh, &s_native_draws[idx - 1].mat, mp);
+        }
+        turok_fx_params_done();
         return;
     }
     if (s_native_draws[idx - 1].dyn_off >= 0) {
@@ -686,9 +568,9 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
     }
     HWI_ZONE_BEGIN(stage);
     if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_WATER) {
-        turok_fx_water_replay(idx);   /* the backend reads g_turok_fx_water_cur for this draw only */
+        turok_fx_params(&s_native_draws[idx - 1]);   /* the backend reads g_turok_fx_water_cur for this draw only */
         tgfx_draw_mesh_mvp(s_native_draws[idx - 1].mesh, &s_native_draws[idx - 1].mat, mp);
-        g_turok_fx_water_cur = NULL;
+        turok_fx_params_done();
     } else if (s_native_draws[idx - 1].skin) {   /* the bone rows ride g_tgfx_skin_rows for this call only */
         const TGfxSkinDraw *sk = &s_skins[s_native_draws[idx - 1].skin - 1];
         g_tgfx_skin_at = sk->row;
@@ -711,111 +593,3 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
     g_tgfx_near_tested = 0;   /* nor into a direct tgfx_draw_mesh_mvp caller */
 #endif
 }
-
-#if !defined(PLATFORM_3DS)
-/* TUROK_SELFTEST=cullexit — the culled-section exit against an eager reference, on a random event
- * stream. The game never sends some of the events the exactness argument has to cover (a light record
- * without a NUMLIGHT, PUSH|PROJECTION after a POP), so no scene can falsify them; this can. Pass 0
- * publishes at every culled section, pass 1 goes through tgfx_native_stage_culled; every visible
- * publish must yield the same light set. The lazy tail is compared at every batch end with the state
- * copied when it was noted. */
-static uint32_t cxt_seed;
-static uint32_t cxt_rnd(uint32_t n)
-{
-    cxt_seed ^= cxt_seed << 13; cxt_seed ^= cxt_seed >> 17; cxt_seed ^= cxt_seed << 5;   /* xorshift32 */
-    return (cxt_seed >> 4) % n;
-}
-static int tgfx_cullexit_selftest(void)
-{
-    enum { EVENTS = 200000 };
-    extern int g_turok_proj_is_2d;
-    const struct { void *p; size_t n; } st[] = {
-#define CXT(v) { &v, sizeof v }
-        CXT(s_nmtx_stack), CXT(s_nmtx_depth), CXT(s_nmtx_proj), CXT(s_nat_mtx_dirty), CXT(s_nat_pub_valid),
-        CXT(s_nat_mp_valid), CXT(s_nat_num_lights), CXT(s_nat_lit_coeff), CXT(s_nat_lookat_coeff),
-        CXT(s_nat_light), CXT(s_nat_lookat), CXT(s_nat_lookat_enabled), CXT(s_frame_state),
-        CXT(s_frame_cycle), CXT(s_tail), CXT(s_cullexit), CXT(g_turok_proj_is_2d), CXT(s_cx),
-#undef CXT
-    };
-    enum { NST = (int) (sizeof st / sizeof st[0]) };
-    static uint64_t ref[EVENTS];
-    static unsigned char save[sizeof s_nmtx_stack + 4096];
-    size_t o = 0;
-    int pass, i, j, k, nref = 0, nvis, bad = 0, tailbad = 0, ntail = 0;
-    unsigned long used = 0, forced = 0, dropped = 0;
-
-    for (i = 0; i < NST; i++) { memcpy(save + o, st[i].p, st[i].n); o += st[i].n; }
-    for (pass = 0; pass < 2; pass++) {
-        TGfxNativeDraw want;
-        int have = 0;
-        cxt_seed = 12345u; nvis = 0;
-        for (o = 0, i = 0; i < NST; i++) { memcpy(st[i].p, save + o, st[i].n); o += st[i].n; }
-        memset(&s_cx, 0, sizeof s_cx);
-        s_cullexit = 2;
-        for (i = 0; i < EVENTS; i++) {
-            const uint32_t ev = cxt_rnd(16), batch_end = !cxt_rnd(8);   /* drawn in both passes: one stream */
-            uint8_t rec[TUROK_N64_LIGHT_SZ];
-            float m[16];
-            for (j = 0; j < 16; j++) m[j] = ((float) cxt_rnd(2001) - 1000.0f) / 1000.0f;
-            for (j = 0; j < TUROK_N64_LIGHT_SZ; j++) rec[j] = (uint8_t) cxt_rnd(cxt_rnd(4) ? 256 : 1);
-            switch (ev) {
-            case 0: case 1: turok_native_walk_matrix(TUROK_G_MTX_LOAD, m); break;
-            case 2: turok_native_walk_matrix(0, m); break;
-            case 3: turok_native_walk_matrix(TUROK_G_MTX_PUSH | (cxt_rnd(2) ? TUROK_G_MTX_LOAD : 0), m); break;
-            case 4: turok_native_walk_matrix(TUROK_G_MTX_PROJECTION | TUROK_G_MTX_LOAD
-                                             | (cxt_rnd(2) ? TUROK_G_MTX_PUSH : 0), m); break;
-            case 5: case 6: turok_native_walk_pop(); break;
-            case 7: if (!cxt_rnd(4)) turok_native_walk_num_lights(1 + (int) cxt_rnd(5)); break;
-            case 8: turok_native_walk_light((int) cxt_rnd(5), rec); break;
-            case 9: if (!cxt_rnd(4)) turok_native_walk_lookat((int) cxt_rnd(2), rec); break;
-            case 10: s_nat_pub_valid = 0; break;                             /* the frame end */
-            case 11:                                                         /* a frame-state writer */
-                switch (cxt_rnd(5)) {
-                case 0: tgfx_drawstate_frame_fog(rec[0], rec[1], rec[2], rec[3] & 1); break;
-                case 1: tgfx_drawstate_frame_fog_position(rec[0], rec[1]); break;
-                case 2: tgfx_drawstate_frame_cycle((uint32_t) (rec[0] & 3) << TUROK_CYCLE_SHIFT); break;
-                case 3: tgfx_drawstate_frame_depth_source(rec[0] & 1); break;
-                default: tgfx_drawstate_frame_init(); break;
-                }
-                break;
-            case 12: case 13: case 14: {
-                const uint32_t rm = cxt_rnd(1u << 24) << 8 | cxt_rnd(256);
-                const int gf = (int) cxt_rnd(2);
-                if (pass == 0) { turok_native_publish_lights(); break; }
-                turok_native_fill_from_frame(&want, rm, gf); have = 1;
-                tgfx_native_stage_culled(1, NULL, rm, gf);
-                break; }
-            default: {                                                       /* a visible section */
-                uint64_t h = 14695981039346656037ull;
-                turok_native_publish_lights();
-                h = sh_u(h, (uint32_t) s_nat_pub_n, 4);
-                for (j = 0; j < s_nat_pub_n; j++)
-                    for (k = 0; k < 3; k++) {
-                        if (j < s_nat_pub_n - 1) h = sh_f(h, s_nat_pub_coeff[j][k]);
-                        h = sh_u(h, s_nat_pub_col[j][k], 1);
-                    }
-                h = sh_u(h, (uint32_t) s_nat_pub_lookat_enabled, 4);
-                for (j = 0; j < 2; j++) for (k = 0; k < 3; k++) h = sh_f(h, s_nat_pub_lookat[j][k]);
-                if (pass == 0) ref[nref++] = h;
-                else if (nvis >= nref || ref[nvis] != h) bad++;
-                nvis++;
-                break; }
-            }
-            if (have && batch_end) {                                         /* a batch ends on the tail */
-                turok_native_tail_keep();
-                memcpy(want.mp, s_tail_rec.mp, sizeof want.mp);              /* a tail carries no MP */
-                if (sh_state(0, &s_tail_rec) != sh_state(0, &want)) tailbad++;
-                ntail++; have = 0;
-                s_tail.valid = TAIL_NONE;
-            }
-        }
-        used = s_cx.owed_used; forced = s_cx.owed_forced; dropped = s_cx.owed_dropped;
-    }
-    for (o = 0, i = 0; i < NST; i++) { memcpy(st[i].p, save + o, st[i].n); o += st[i].n; }
-    s_nat_pub_valid = 0;
-    fprintf(stderr, "[cullexittest] %d visible publishes, %d differ; %d tails, %d differ;"
-            " owed used=%lu forced=%lu dropped=%lu -> %s\n", nref, bad, ntail, tailbad, used, forced, dropped,
-            (bad || tailbad || !used || !forced || !dropped) ? "FAIL" : "PASS");
-    return bad + tailbad;
-}
-#endif

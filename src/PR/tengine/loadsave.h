@@ -241,24 +241,24 @@ typedef struct CGamePak_t
 
 void CLoad__Construct(CLoad *pThis) ;
 INT32 CLoad__Update(CLoad *pThis) ;
-void CLoad__Draw(CLoad *pThis, Gfx **ppDLP) ;
+void CLoad__Draw(CLoad *pThis) ;
 
 void CSave__Construct(CSave *pThis) ;
 INT32 CSave__Update(CSave *pThis) ;
-void CSave__Draw(CSave *pThis, Gfx **ppDLP) ;
+void CSave__Draw(CSave *pThis) ;
 
 void CGamePak__Construct(CGamePak *pThis) ;
 INT32 CGamePak__Update(CGamePak *pThis) ;
-void CGamePak__Draw(CGamePak *pThis, Gfx **ppDLP) ;
+void CGamePak__Draw(CGamePak *pThis) ;
 
 
 void CRequestor__Construct(CRequestor *pThis, char *String1, char *String2) ;
 INT32 CRequestor__Update(CRequestor *pThis) ;
-void CRequestor__Draw(CRequestor *pThis, Gfx **ppDLP) ;
+void CRequestor__Draw(CRequestor *pThis) ;
 
 void CMessageBox__Construct(CMessageBox *pThis, char *String1, char *String2) ;
 INT32 CMessageBox__Update(CMessageBox *pThis) ;
-void CMessageBox__Draw(CMessageBox *pThis, Gfx **ppDLP) ;
+void CMessageBox__Draw(CMessageBox *pThis) ;
 
 
 
@@ -315,11 +315,11 @@ typedef struct CGiveCheatCode_t
 
 void CCheatCode__Construct(CCheatCode *pThis) ;
 INT32 CCheatCode__Update(CCheatCode *pThis) ;
-void CCheatCode__Draw(CCheatCode *pThis, Gfx **ppDLP) ;
+void CCheatCode__Draw(CCheatCode *pThis) ;
 
 void CGiveCheatCode__Construct(CGiveCheatCode *pThis, int *code) ;
 INT32 CGiveCheatCode__Update(CGiveCheatCode *pThis) ;
-void CGiveCheatCode__Draw(CGiveCheatCode *pThis, Gfx **ppDLP) ;
+void CGiveCheatCode__Draw(CGiveCheatCode *pThis) ;
 
 
 

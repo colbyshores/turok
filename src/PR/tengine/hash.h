@@ -31,7 +31,6 @@ typedef struct CHashTable_t
 /////////////////////////////////////////////////////////////////////////////
 
 void 		CHashTable__Construct(CHashTable *pThis, int nBlockSize /*=10*/);
-void		CHashTable__Destruct(CHashTable *pThis);
 
 int 		CHashTable__GetCount(CHashTable *pThis);
 BOOL 		CHashTable__IsEmpty(CHashTable *pThis);
@@ -42,11 +41,9 @@ void		CHashTable__SetAt(CHashTable *pThis, void* key, void* newValue);
 
 // removing existing (key, ?) pair
 BOOL 		CHashTable__RemoveKey(CHashTable *pThis, void* key);
-void 		CHashTable__RemoveAll(CHashTable *pThis);
 
 // iterating all (key, value) pairs
 HASHPOS 	CHashTable__GetStartPosition(CHashTable *pThis);
-void 		CHashTable__GetNextAssoc(CHashTable *pThis, HASHPOS *prNextPosition, void **prKey, void **prValue);
 
 // advanced features for derived classes
 UINT		CHashTable__GetHashTableSize(CHashTable *pThis);

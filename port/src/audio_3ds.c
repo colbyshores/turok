@@ -13,14 +13,20 @@
  */
 #ifdef PLATFORM_3DS
 #include <3ds.h>
+#include <stdio.h>
 #include <string.h>
 #include <PR/ultratypes.h>
-#include "audio.h"
+#include "turok_audio.h"
 #include "turok_audiojob.h"   /* exp/synth-core1: BUILD/MIX split */
 #include "turok_voice.h"
 #include "voice_3ds.h"          /* the hardware backend's statistics window */      /* AUDIO-HW: hardware voices; the report reads their window */
 #include "turok_hwinstr.h"
+#include "plat_3ds.h"
 #include "turok_dev.h"
+#include "turok_log.h"
+#include "turok_config.h"
+#include "turok_audiodiag.h"
+#include "turok_host.h"
 
 #define OUTPUT_RATE_HZ     22050.0f
 /* 8 buffers * the 368-sample (NUM_FIELDS=1) Turok synth frame = ~134ms of ring at 22050 Hz. PD ships 4,
@@ -29,14 +35,11 @@
  * production to the drain regardless, so more buffers cost only latency, not CPU. */
 #define NUM_WAVE_BUFFERS   8
 #define WAVE_BUFFER_BYTES  (4 * 1024)         /* one synth frame is 1472 B (368 stereo S16) — 4 KB is plenty */
-#define AUDIO_QUEUE_LIMIT  4096               /* secondary cap; ringHasFree() is the real back-pressure */
 /* Hardware voices (audio_voices 1): the stream carries only the reverb return, but the DSP plays the dry voices
  * the moment the control pass commits them, so the stream's queue is also how far the reverb lags the dry sound.
  * Keep it to 3 synth frames (~50 ms); the audio thread is cheap now, so it needs no deeper slack. */
 #define VOICE_RING_SAMPLES (3 * 368)
 
-extern int  turok_audio_ready;                /* set at end of initAudio — gate before the synth exists */
-extern void turokAudioManagerFrame(void);     /* audiomgr.c — synth one frame -> audioSetNextBuffer */
 
 static int          sReady    = 0;            /* ndsp opened OK */
 static ndspWaveBuf  sWaveBufs[NUM_WAVE_BUFFERS];
@@ -73,9 +76,9 @@ s32 audioInit(void)
      * because ndspInit() BLOCKS instead of erroring when the DSP firmware (dspfirm.cdc) isn't present (the
      * `!= 0` guard only catches a clean failure, which needs real HW / a firmware-equipped emulator). With
      * dspfirm present (real 3DS, or Mandarine + LLE DSP) `audio_3ds 1` gives working audio. */
-    { extern int g_cfg_audio_3ds; if (!g_cfg_audio_3ds) return 0; }
+    if (!g_cfg_audio_3ds) return 0;
     if (ndspInit() != 0) {                      /* no dspfirm.cdc -> run silent, still boot */
-        plat3dsLogv("[AUD] ndspInit FAILED -> silent");
+        turokLog("[AUD] ndspInit FAILED -> silent");
         return 0;
     }
 
@@ -94,7 +97,7 @@ s32 audioInit(void)
         sWaveBufs[i].status     = NDSP_WBUF_DONE;
     }
     sReady = 1;
-    plat3dsLogv("[AUD] ndspInit OK, sReady=1, rate=%d", (int)OUTPUT_RATE_HZ);
+    turokLog("[AUD] ndspInit OK, sReady=1, rate=%d", (int)OUTPUT_RATE_HZ);
     return 0;
 }
 
@@ -161,7 +164,6 @@ static struct {
 } sAst;
 /* libaudio's event-queue counters (turoksnd/abi event.c, sndplayer.c): every post (read under the synth
  * lock, per BUILD), the posts a full sound-player queue coalesced away, the posts a full queue dropped. */
-extern unsigned long g_alEvtqPosts, g_alEvtqDropped, g_alSndpCoalesced;
 static unsigned long sEvtqLast;
 static int sCore = -1;                        /* the core the audio thread actually runs on */
 /* FPSCR of the audio thread, read once at entry. The MIX is integer-only, but BUILD (libaudio's
@@ -175,17 +177,14 @@ static u32 sFpscr;
  * ring. A one-slot mailbox: the audio thread drops a line if the previous one was not taken yet. */
 static char sRep[4][320];
 static volatile int sRepReady[4];
-static int sMixUnlocked = 0;                  /* cfg synth_unlock_mix, latched at thread start */
 static int sProf = 0;                         /* cfg audio_prof: per-opcode mix profile in the [audio] line */
-extern void turokAudioMixerProfile(int on);
-extern void turokAudioMixerProfileTake(unsigned long long t[16], unsigned n[16]);
 
 /* Main thread, once per present (os_shim.c): write any report the audio thread left. */
 void audioFlushReport(void)
 {
     int k;
     for (k = 0; k < 4; k++)
-        if (sRepReady[k]) { __sync_synchronize(); plat3dsLogv("%s", sRep[k]); sRepReady[k] = 0; }
+        if (sRepReady[k]) { __sync_synchronize(); turokLog("%s", sRep[k]); sRepReady[k] = 0; }
     turokVoiceReport();                         /* voice-pack misses the audio thread recorded */
 }
 
@@ -203,25 +202,10 @@ void audioSynthLock(void)
 void audioSynthUnlock(void)  { if (sActive) RecursiveLock_Unlock(&sSynthLock); }
 int  audioThreadActive(void) { return sActive; }
 
-/* The single seam: silence until the synth/banks exist, then the real synth. */
-static void audio_synth_frame(void)
-{
-    if (turok_audio_ready) { turokAudioManagerFrame(); return; }  /* -> audioSetNextBuffer */
-    /* not ready: emit nothing (the thread loop's audioEndFrame is a no-op with no stash). */
-}
-
 /* True iff the buffer audioEndFrame would next fill (sCurBuf) is free — i.e. the DSP is NOT still
  * reading it. Gate the producer on THIS, exactly like perfect_dark's ringHasFree() and sm64-port's
  * audio_3ds_next_buffer_is_ready(): never synthesize a frame we'd have to DROP.
- *
- * ★ THE STATIC/CHOP BUG (2026-06-26): the old loop gated only on audioGetSamplesBuffered() <
- * AUDIO_QUEUE_LIMIT (2048). But the ndsp ring is just NUM_WAVE_BUFFERS (4) buffers and each Turok synth
- * frame is only frameSize=368 samples (NUM_FIELDS=1), so the ring holds at most 4*368 = 1472 samples —
- * which can NEVER reach 2048. So the gate was always open: the loop produced up to AUDIO_REFILL_GUARD (8)
- * frames per 2ms wake, but only <=4 fit the ring and audioEndFrame SILENTLY DROPPED the rest. The synth
- * timeline raced ~8x ahead of the DSP while ~half its output was discarded -> the DSP got a sparse,
- * discontinuous subset = "cut off on every buffer" + static. The ring (4 buffers) IS the back-pressure;
- * ringHasFree() makes us produce exactly at the DSP drain rate, dropping nothing. */
+ * The ring is the back-pressure: production follows the DSP drain and drops nothing. */
 static int ringHasFree(void)
 {
     if (!sReady) return 0;
@@ -234,7 +218,7 @@ static int ringHasFree(void)
  * The main loop bumps g_turok_hb once per present (os_shim.c) and sets g_turok_phase at each per-frame
  * stage. If the heartbeat stops advancing for ~3s the main thread is hung; log the last phase (gfx_run /
  * present / game) + frame so the next freeze's boot.log NAMES the stuck subsystem. Gated on `debug 1` (via
- * plat3dsBootLog) so a clean play build is silent; logs ONCE per stall.
+ * turokLog) so a clean play build is silent; logs ONCE per stall.
  * The HOME menu and sleep block the main thread inside aptMainLoop (gfx_3ds handle_events, phase
  * "gpu_done") while this thread keeps polling, so the heartbeat stops for as long as the player is away.
  * The APT hooks run on the main thread; the watchdog stays quiet while away and restarts its window
@@ -254,8 +238,6 @@ static void audioAptHook(APT_HookType hook, void *param)
 
 static void audioWatchdogTick(void)
 {
-    extern volatile const char *g_turok_phase;
-    extern volatile unsigned    g_turok_hb;
     static unsigned lastHb = 0xFFFFFFFFu;
     static u32      lastEpoch = 0;
     static u64      lastChangeTick = 0;
@@ -269,7 +251,7 @@ static void audioWatchdogTick(void)
     if (lastChangeTick == 0) { lastChangeTick = now; return; }
     /* SYSCLOCK_ARM11 ticks ~268MHz; ~3s threshold. Only arm once frames have started (hb advanced). */
     if (!fired && lastHb != 0xFFFFFFFFu && (now - lastChangeTick) > (u64)SYSCLOCK_ARM11 * 3ULL) {
-        plat3dsLogv("WATCHDOG STALL: main thread hung in phase=%s after frame hb=%u (~3s no progress)",
+        turokLog("WATCHDOG STALL: main thread hung in phase=%s after frame hb=%u (~3s no progress)",
                     g_turok_phase ? g_turok_phase : "?", hb);
         plat3dsBootLogCommit();
         fired = 1;
@@ -286,7 +268,7 @@ static void audioThreadMain(void *arg)
         /* Refill every free buffer (paced by the DSP drain), capped at the ring size so one wake can't
          * spin. ringHasFree() is the real back-pressure — never synth a frame the ring can't hold. */
         if (sCore < 0) sCore = svcGetProcessorID();
-        while (ringHasFree() && audioGetSamplesBuffered() < AUDIO_QUEUE_LIMIT && n++ < NUM_WAVE_BUFFERS) {
+        while (ringHasFree() && n++ < NUM_WAVE_BUFFERS) {
             u64 a, b, c, l0 = svcGetSystemTick();
             RecursiveLock_Lock(&sSynthLock);
             a = svcGetSystemTick();
@@ -298,7 +280,7 @@ static void audioThreadMain(void *arg)
                     if (posts > sAst.evtqPeak) sAst.evtqPeak = posts; }
                 turokAudioManagerBuild(&job);       /* CPU half: game-shared state, needs the lock */
                 b = svcGetSystemTick();
-                if (sMixUnlocked) RecursiveLock_Unlock(&sSynthLock);
+                RecursiveLock_Unlock(&sSynthLock);  /* the mix runs unlocked: the game thread may post events meanwhile */
                 turokAudioManagerMix(&job);         /* RSP half (-> audioSetNextBuffer) */
                 c = svcGetSystemTick();
                 /* starve = the DSP had ALREADY drained the ring when this frame arrived (an audible gap).
@@ -306,12 +288,10 @@ static void audioThreadMain(void *arg)
                  * descheduled INSIDE this loop, so a wake-time check missed drains it later refilled. */
                 if (sAst.frames && audioGetSamplesBuffered() == 0) sAst.starve++;
                 audioEndFrame();                    /* -> ndsp ring (audio-thread-only state) */
-                if (!sMixUnlocked) RecursiveLock_Unlock(&sSynthLock);
                 sAst.frames++;
                 sAst.build += b - a; if (b - a > sAst.buildMax) sAst.buildMax = b - a;
                 sAst.mix   += c - b; if (c - b > sAst.mixMax)   sAst.mixMax   = c - b;
-                { u64 hold = sMixUnlocked ? b - a : svcGetSystemTick() - a;
-                  if (hold > sAst.holdMax) sAst.holdMax = hold; }
+                if (b - a > sAst.holdMax) sAst.holdMax = b - a;
             } else {
                 RecursiveLock_Unlock(&sSynthLock);
                 break;
@@ -325,16 +305,15 @@ static void audioThreadMain(void *arg)
                 /* realtime%: samples produced vs samples the DSP consumed in the window */
                 u32 rt = (u32)(((u64)sAst.frames * 368ULL * 1000ULL * (u64)SYSCLOCK_ARM11) / (wall * 22050ULL));
                 u64 lt0 = svcGetSystemTick(), prevLog = sAst.logLast;
-                if (!sRepReady[0]) snprintf(sRep[0], sizeof sRep[0], "[audio] core=%d fpscr=%08lx(FZ%d DN%d) unlockMix=%d frames=%u rt=%u.%u%% starve=%u build=%u/%uus mix=%u/%uus holdMax=%uus awaitMax=%uus gapMax=%uus prevFmtMs=%u | game wait n=%u sum=%ums max=%uus",
+                if (!sRepReady[0]) snprintf(sRep[0], sizeof sRep[0], "[audio] core=%d fpscr=%08lx(FZ%d DN%d) frames=%u rt=%u.%u%% starve=%u build=%u/%uus mix=%u/%uus holdMax=%uus awaitMax=%uus gapMax=%uus prevFmtMs=%u | game wait n=%u sum=%ums max=%uus",
                             sCore, (unsigned long) sFpscr, (int)((sFpscr >> 24) & 1), (int)((sFpscr >> 25) & 1),
-                            sMixUnlocked, sAst.frames, rt / 10, rt % 10, sAst.starve,
+                            sAst.frames, rt / 10, rt % 10, sAst.starve,
                             (unsigned)(sAst.build / sAst.frames / us), (unsigned)(sAst.buildMax / us),
                             (unsigned)(sAst.mix / sAst.frames / us), (unsigned)(sAst.mixMax / us),
                             (unsigned)(sAst.holdMax / us), (unsigned)(sAst.awaitMax / us),
                             (unsigned)(sAst.gapMax / us), (unsigned)(prevLog / (us * 1000ULL)), sAst.waitN,
                             (unsigned)(sAst.wait / (us * 1000ULL)), (unsigned)(sAst.waitMax / us));
                 __sync_synchronize(); sRepReady[0] = 1;
-                /* its own line: plat3dsLogv cuts a line at 159 characters, and the line above runs past that */
                 if (!sRepReady[3]) {
                     snprintf(sRep[3], sizeof sRep[3], "[audio] evtq peak=%u merged=%lu dropped=%lu",
                              sAst.evtqPeak, g_alSndpCoalesced, g_alEvtqDropped);
@@ -382,41 +361,29 @@ static void audioThreadMain(void *arg)
 void audioThreadStart(void)
 {
     s32 prio = 0x30;
-    bool isN3ds = false;
     int  core;
 
     if (sActive) return;
     RecursiveLock_Init(&sSynthLock);
-    { extern int g_cfg_synth_unlock_mix; sMixUnlocked = g_cfg_synth_unlock_mix ? 1 : 0; }
-    { extern int g_cfg_audio_prof; sProf = g_cfg_audio_prof ? 1 : 0; turokAudioMixerProfile(sProf); }
-#if TUROK_DEV
-    { extern int g_cfg_amix_selftest;
-      extern int turokAudioMixerSelftest(int frames, unsigned seed);
-      if (g_cfg_amix_selftest) {   /* the ARM paths (SSAT) can only be proven on the device */
-          int bad = 0, s; u64 t0 = svcGetSystemTick();
-          for (s = 1; s <= 8; s++) bad += turokAudioMixerSelftest(400, 0x9E3779B9u * (unsigned) s);
-          plat3dsLogv("[amixtest] 8 seeds x 400 frames x 6 voices: %d mismatching frame(s) -> %s (%ums)",
-                      bad, bad ? "FAIL" : "PASS", (unsigned)((svcGetSystemTick() - t0) / (SYSCLOCK_ARM11 / 1000)));
-      } }
-#endif
+    sProf = g_cfg_audio_prof ? 1 : 0;
+    turokAudioMixerProfile(sProf);
     sQuit = 0;
 
-    APT_CheckNew3DS(&isN3ds);
     svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
     prio -= 1;                       /* slightly above the main thread */
     /* Get the synth OFF the game's core. New-3DS -> spare app core 2; OG-3DS -> system core 1
      * (needs APT_SetAppCpuTimeLimit). Fall back to the app core if the requested core refuses. */
-    core = isN3ds ? 2 : 1;
+    core = plat3dsIsNew() ? 2 : 1;
     if (core == 1) {
-        extern int g_cfg_audio_core1_pct;
-        /* default 50 (#30): an out-of-range dev value clamps into 5..80 instead of silently restoring an old default */
-        u32 pct = (g_cfg_audio_core1_pct < 5) ? 5u : ((g_cfg_audio_core1_pct > 80) ? 80u : (u32) g_cfg_audio_core1_pct);
+        /* The syscore share. At 30 % the software mixer got 46-72 % of its frames out on time in the heaviest scenes,
+         * 50 % removed the underruns, 80 % starves the OS side. */
+        const u32 pct = 50;
         Result r = APT_SetAppCpuTimeLimit(pct);
-        plat3dsLogv("[audio] APT_SetAppCpuTimeLimit(%lu) rc=0x%08lx", (unsigned long) pct, (unsigned long) r);
+        turokLog("[audio] APT_SetAppCpuTimeLimit(%lu) rc=0x%08lx", (unsigned long) pct, (unsigned long) r);
         /* MiniMax pass 3: when the OS refuses the limit the audio thread would run on the shared system core with NO cap, starving the OS
          * side: fall back to the app core (the same fallback a failed threadCreate uses) instead of scheduling uncapped on core 1. */
         if (R_FAILED(r)) {
-            plat3dsLogv("[audio] APT_SetAppCpuTimeLimit refused: audio thread goes to the app core");
+            turokLog("[audio] APT_SetAppCpuTimeLimit refused: audio thread goes to the app core");
             core = -2;
         }
     }

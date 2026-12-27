@@ -41,9 +41,9 @@ def build_run(src, tag):
         return subprocess.run([d + "/t"], capture_output=True, text=True).stdout
 
 # ---- 1 + 2: the sun.c port block ----
-blk0 = sun.index("#ifdef PLATFORM_PORT\n/* Sun occlusion from the rendered depth.")
-blk1 = sun.index("#endif /* PLATFORM_PORT */", blk0)
-block = sun[blk0 + len("#ifdef PLATFORM_PORT\n"):blk1]
+blk0 = sun.index("/* Sun occlusion from the rendered depth.")
+blk1 = sun.index("/* Every frame: takes the last probe", blk0)
+block = sun[blk0:blk1]
 SUN = r'''
 #include <stdio.h>
 #include <stdint.h>
@@ -150,8 +150,7 @@ offline = rows.pop()
 bt = citro[citro.index("static void buildTransform"):]
 bt = bt[:bt.index("\n}\n")]
 check("panel rotation in buildTransform is out.x = in.y, out.y = -in.x",
-      re.search(r"m->r\[0\]\.x = 0\.f;\s+m->r\[0\]\.y = syf;", bt) is not None
-      and re.search(r"m->r\[1\]\.x = -sxf;\s+m->r\[1\]\.y = 0\.f;", bt) is not None)
+      "Mtx_Zeros(m);" in bt and re.findall(r"m->r\[([01])\]\.([xy]) = (-?)1\.f;", bt) == [("0", "y", ""), ("1", "x", "-")])
 
 def memory_xy(sx, sy):
     nx, ny = (sx + 0.5) / 200 - 1, 1 - (sy + 0.5) / 120
@@ -208,10 +207,10 @@ check("PICA: the stamps are read before the next frame's clear",
 # ---- 5: stream position ----
 ds = scene[scene.index("void CScene__DrawSelf(CScene *pThis"):]
 check("play: the probe (CSun__ReadZDepth) is staged before the weapon's depth reset",
-      0 <= ds.find("CSun__ReadZDepth(&sun, ppDLP);") < ds.find("CEngineApp__ClearZBuffer("))
-dr = scene[scene.index("CScene__DrawEnvironment(pThis, ppDLP);"):]
+      0 <= ds.find("CSun__ReadZDepth(&sun);") < ds.find("CEngineApp__ClearZBuffer("))
+dr = scene[scene.index("CScene__DrawEnvironment(pThis);"):]
 check("cinema: the deferred probe is staged after the world and before the play-mode DrawSelf",
-      0 < dr.find("CSun__StageCinemaProbe();") < dr.find("CScene__DrawSelf(pThis, ppDLP, &usInstances);"))
+      0 < dr.find("CSun__StageCinemaProbe();") < dr.find("CScene__DrawSelf(pThis, &usInstances);"))
 check("the star's 2-D quads are placed with tgfx_hud_ndc too", "tgfx_hud_ndc(" in onscrn)
 
 print("test_sun_probe: " + ("FAIL (%d)" % len(fails) if fails else "PASS"))

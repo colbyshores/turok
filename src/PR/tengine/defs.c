@@ -3,20 +3,6 @@
 #include "cppu64.h"
 #include "tengine.h"
 
-void romcpy(const char *src, const char *dest, const int len)
-{
-
-    OSIoMesg dmaIoMesgBuf;
-    OSMesg dummyMesg;
-    
-    osInvalDCache((void *)dest, (s32) len);
-    osPiStartDma(&dmaIoMesgBuf, OS_MESG_PRI_NORMAL, OS_READ,
-                 (u32)src, (void *)dest, (u32)len, &dmaMessageQ);
-    (void) osRecvMesg(&dmaMessageQ, &dummyMesg, OS_MESG_BLOCK);
-
-
-}
-
 
 int BinarySearch(DWORD Keys[], int nItems, DWORD SearchKey)
 {

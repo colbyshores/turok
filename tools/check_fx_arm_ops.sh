@@ -35,13 +35,11 @@ else
 	echo "check_fx_arm_ops: FAIL (no compile line for $TL from make -n)"; exit 1
 fi
 exec python3 -I - "$OD" "$B3DS" "${2:-}" "$AUD/textload_noinline.o" <<'PYEOF'
-import re, subprocess, sys
+import glob, re, subprocess, sys
 od, b3ds, mode, tl_audit = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 OBJS = {
-    "port/src/tgfx_common.c.o": ["port/src/common/08_fx.inc", "port/src/common/09_fxheat.inc",
-                                 "port/src/common/07_stage_replay.inc", "port/src/common/08_hdtex.inc",
-                                 "port/src/common/09_sunlight.inc", "port/src/common/10_mapview.inc",
-                                 "port/src/common/09_fxwater.inc"],
+    **{f + ".o": [f] + sorted(glob.glob("port/src/effects/*.h")) for f in sorted(glob.glob("port/src/effects/*.c") + glob.glob("port/src/effects/c3d/*.c"))},
+    "port/src/tgfx_common.c.o": ["port/src/common/07_stage_replay.inc", "port/src/common/08_hdtex.inc", "port/src/common/10_mapview.inc"],
     tl_audit: ["src/PR/tengine/textload.c"],
     "port/src/tgfx_c3d.c.o": ["port/src/c3d/12_fx.inc", "port/src/c3d/02_shader_init.inc",
                               "port/src/c3d/11_dynamic_2d.inc"],
@@ -52,42 +50,46 @@ OBJS = {
 }
 # function -> its source file (for the pin check)
 PER_FRAME = {
-    # heat warp (common/09_fxheat.inc)
+    # heat warp (effects/fx_heat.c, heat_volume.c)
     "turok_fx_heat_stage": 1, "fxh_build_patches": 1, "fxh_confirm_pools": 1, "fxh_frustum": 1,
-    "fxh_chunk_visible": 1, "fxh_fog_fade": 1, "fxh_material": 1, "turok_fx_heat_replay": 1,
+    "fxh_chunk_visible": 1, "fxh_fog_fade": 1, "heat_volume_poll": 1, "heat_volume_cull": 1, "heat_volume_draw": 1, "fxh_fog_cut": 1, "fxh_push": 1, "turok_fx_heat_use": 1,
     "turok_fx_heat_end_frame": 1, "turok_fx_heat_particle": 1, "fxh_cull_ranges": 1, "fxh_clock_step": 1, "fxh_pool_levels": 1, "fxh_track": 1, "fxh_emit_patch": 1,
-    # the shared seams and the other effects (common/08_fx.inc)
+    # the shared seams and the other effects (effects/fx.c, fx_sources, fx_glow, fx_water, shadow_round)
     "turok_fx_gather": 1, "turok_fx_sources_finish": 1, "turok_fx_view_now": 1, "turok_fx_stage_overlays": 1,
     "turok_fx_fog_at": 1,
-    "turok_fx_halo_capture": 1, "turok_fx_build_halos": 1, "turok_fx_halo_mask": 1,
+    "fxsrc_sprite": 1, "turok_fx_sources_any": 1, "turok_fx_build_halos": 1, "turok_fx_halo_mask": 1,
     "fxgb_bright": 1, "fx_census_note": 1,
     "turok_fx_shadow_frame": 1, "turok_fx_shadow_stretch": 1, "turok_fx_water_stage": 1,
-    "turok_fx_water_replay": 1, "turok_fx_sky_publish": 1, "turok_fx_sky_affine": 1, "turok_fx_end_frame": 1,
+    "turok_fx_params": 1, "turok_native_replay_op": 1, "turok_fx_sky_publish": 1, "turok_fx_sky_affine": 1, "turok_fx_end_frame": 1,
     "turok_fx_preset_get": 1,
-    # the water's reflection overlay / surface warp (common/09_fxwater.inc, c3d/12_fx.inc; seam 2b)
-    "turok_fx_wrefl_stage": 1, "turok_fx_wrefl_replay": 1, "turok_fx_wrefl_end_frame": 1, "turok_fx_wrefl_assign": 1,
-    "fxw_pool_of": 1, "fxw_cell": 1, "fxw_rect_dist": 1, "fxw_group_of": 1, "fxw_join": 1, "fxw_probe_want": 1, "fxw_warp_radius": 1,
-    "fxw_depth_line": 1, "c3d_fx_wrefl_stage": 1,
+    # the water's reflection overlay / surface warp (effects/fx_water.c, c3d/water_c3d.c)
+    "turok_fx_water_overlays": 1, "turok_fx_water_end_frame": 1, "fxw_assign": 1, "fxw_overlay": 1, "fxw_near_groups": 1, "water_in_view": 1, "water_mirror_share": 1,
+    "water_cube_frame": 1, "water_cube_serving": 1, "water_cube_params": 1,
+    "fxw_pool_of": 1, "fxw_cell": 1, "fxw_rect_dist": 1, "fxw_group_of": 1, "fxw_join": 1, "fxw_warp_radius": 1,
+    "fxw_wants_build": 1, "fxw_runs": 1, "c3d_fx_wrefl_stage": 1, "c3d_fx_wrefl_draws": 1,
     "c3d_fx_wrefl_apply": 1, "c3d_fx_wrefl_ready": 1,
     # its mirror image (gfx_citro3d.cpp): the mirrored projection and clip plane, the pass before the eyes
-    "turok_fx_mirror_begin": 1, "turok_fx_mirror_end": 1, "turok_fx_mirror_plane": 1, "tgfx_mirror_on": 1, "tgfx_mirror_off": 1,
+    "turok_fx_mirror_begin": 1, "turok_fx_mirror_end": 1, "mirror_clip_plane": 1, "mirror_plane_pick": 1, "mirror_rect": 1, "tgfx_mirror_on": 1, "tgfx_mirror_off": 1,
     "drawMirror": 1, "mirrorReady": 1, "gfx_citro3d_mirror_tex": 1,
-    # the shaped shadows (common/09_fxshadow.inc, gfx_citro3d.cpp; seam 10)
+    # the shaped shadows (effects/fx_shadows.c, gfx_citro3d.cpp)
     "turok_fx_shadow_begin": 1, "turok_fx_shadow_end": 1, "turok_fx_shadow_collect": 1, "turok_fx_stage_shadows": 1, "turok_fx_shadow_end_frame": 1,
-    "fxs_world_box": 1, "fxl_receives": 1, "fxl_pull": 1, "drawOutlines": 1, "silReady": 1, "tgfx_sil_on": 1, "tgfx_sil_off": 1, "c3d_fx_light_ready": 1,
-    # the flames' light on the world (common/09_fxlight.inc, c3d/12_fx.inc; seam 9)
-    "turok_fx_light_collect": 1, "turok_fx_stage_lights": 1, "turok_fx_light_update": 1, "turok_fx_light_replay": 1, "turok_fx_light_end_frame": 1,
-    "fxl_self_lit": 1, "turok_fx_grass_floor": 1, "c3d_fx_light_stage": 1, "c3d_fx_light_apply": 1, "c3d_fx_stencil_off": 1,
-    # the sun's light shafts (common/09_fxrays.inc, gfx_citro3d.cpp; seam 8)
+    "fx_piece_receives": 1, "fx_piece_pull": 1, "fx_piece_add": 1, "turok_fx_piece_end_frame": 1, "drawOutlines": 1, "silReady": 1, "tgfx_sil_on": 1, "tgfx_sil_off": 1, "c3d_fx_light_ready": 1,
+    # the flames' light on the world (effects/fx_lights.c, fx_worldpiece, c3d/worldpiece_c3d)
+    "turok_fx_light_collect": 1, "turok_fx_stage_lights": 1, "turok_fx_light_update": 1, "turok_fx_light_end_frame": 1,
+    "fx_piece_shines": 1, "turok_fx_grass_floor": 1, "c3d_fx_light_stage": 1, "c3d_fx_light_apply": 1, "c3d_fx_stencil_off": 1,
+    # the sun's light shafts (effects/fx_rays.c, gfx_citro3d.cpp)
     "turok_fx_rays_mask": 1, "turok_fx_rays_draw": 1, "fxr_strength": 1, "tgfx_rays_mask": 1, "tgfx_rays_draw": 1, "drawRays": 1, "raysExec": 1,
     "raysState": 1, "raysBlend": 1, "rayQuad": 1, "rayVert": 1,
-    # PICA side (c3d/12_fx.inc, the copy, the sun probe)
-    "c3d_fx_heat_stage": 1, "c3d_fx_heat_apply": 1, "c3d_fx_water_stage": 1, "c3d_fx_water_apply": 1,
+    # PICA side (c3d/12_fx.inc, effects/c3d/, the copy, the sun probe)
+    "c3d_fx_heat_stage": 1, "c3d_fx_heat_apply": 1, "c3d_fx_water_admit": 1, "c3d_fx_water_stage": 1, "c3d_fx_water_apply": 1, "water_sky_tex": 1,
+    "c3d_fx_mirror_stage": 1, "c3d_fx_cube_stage": 1, "c3d_fx_flat_shade": 1, "c3d_fx_screen_rows": 1, "c3d_fx_none": 1,
+    "c3d_fx_bind0": 1, "c3d_fx_bind1": 1, "c3d_fx_bind2": 1, "c3d_fx_alpha_ref": 1, "c3d_fx_next_shell": 1, "c3d_fx_last_shell": 1,
+    "c3d_fx_grass_stage": 1, "c3d_fx_grass_apply": 1, "c3d_fx_grass_draws": 1,
     "c3d_fx_upload": 1, "tgfx_scene_copy_apply": 1, "tgfx_native_stage_scene_copy": 1, "sceneCopyExec": 1, "copyRows": 1,
     "gfx_citro3d_native_scene_copy": 1, "gfx_citro3d_scene_copy_tex": 1, "sunProbeHarvest": 1,
     "gfx_citro3d_native_sun_probe": 1, "gfx_citro3d_sun_probe_take": 1,
     # game side reads (sun.c)
-    "turok_fx_game_view": 1, "turok_fx_game_heat_clock": 1, "turok_fx_game_ground": 1, "fxgame_norm": 1,
+    "turok_fx_game_view": 1, "turok_fx_game_heat_clock": 1, "fxgame_norm": 1,
     # the second screen (turok_gfx.h) and the bottom-screen touch map (map.c, common/10_mapview.inc): staging tag, replay
     # switch, the bottom queue and its replay, the retained picture, the backlight read; the map's driver, its
     # geometry/marker/panel/stage steps and the view, touch and fade arithmetic
@@ -108,24 +110,24 @@ PER_TEXTURE = {
     "turokNativeDecodeTexture": 1, "turokNativeDecodeTexels": 1, "turokNativeTexelHash": 1, "turokPalTexel": 1,
     "turokRgba5551To8888": 1, "turokIa16To8888": 1, "turokScale5to8": 1, "turokSwap16": 1,
     "turokTxidcBucket": 1, "turokTxidcLookup": 1, "turokTxidcStore": 1, "turokTxidcUnlink": 1,
-    # the halo mask cache (common/08_fx.inc seam 3b): once per texture decode, integer-only
-    "turok_fx_tex_created": 1, "fxgm_needs_mask": 1, "fxgb_note": 1,
+    # the halo mask cache (effects/fx_glow.c): once per texture decode, integer-only
+    "turok_fx_tex_created": 1, "fxgm_needs_mask": 1, "turok_fx_sources_tex": 1,
 }
 # The pack reader thread (common/08_hdtex.inc): off the main thread, listed for review, not judged.
-READER = ["hd_worker", "hd_read_one", "hd_load", "hd_skip", "hd_crc32", "hd_fmt_bits", "hd_slot_take"]
-# Load-time code judged on doubles only (R4 applies everywhere): fx_sunlight's per-level re-bake (seam 5).
+READER = ["hd_worker", "hd_read_one", "hd_load", "hd_skip", "hd_fmt_bits", "hd_slot_take"]
+# Load-time code judged on doubles only (R4 applies everywhere): fx_sunlight's per-level re-bake.
 COLD_NOF64 = ["turok_sunlight_level", "turok_sunlight_regions", "turok_sunlight_actor", "turok_sunlight_section",
-              "turok_sunlight_is_sunlit", "turok_sunlight_active", "turok_sl_build", "turok_sl_stock"]
-COLD = ["fxh_level_update", "fxh_build_pool", "fxh_emit_chunks", "fxh_release_all", "fxh_patch_table",
+              "turok_sunlight_is_sunlit", "turok_sl_build", "turok_sl_stock"]
+COLD = ["fxh_level_update", "fxh_build_pool", "fxh_emit_chunks", "heat_volume_release", "fxh_patch_table",
         "turok_fx_heat_noise_tex", "turok_fx_game_lava",
-        "turok_fx_inv_init", "fxl_textures", "fxs_texture",
+        "turok_fx_inv_init", "fxl_textures", "fxs_strip",
         # the water's per-level regions and baked maps, and the overlay's tessellation (first sight of a water mesh)
-        "fxw_pools_read", "fxw_probes_load", "fxw_level_update", "fxw_group_build", "fxw_probe_pools", "fxw_weights",
+        "fxw_pools_read", "fxw_probes_load", "fxw_level_update", "fxw_group_build", "fxw_section", "fxw_section_cuts", "fxw_level", "fxw_probe_pools", "water_cube_weights",
         "fxw_face_want", "fxw_probe_map", "fxw_map_table", "fxw_mix", "fxw_tri", "fxw_vtx", "fxw_mid",
-        "fxw_groups_release", "fxw_probes_release",
+        "fxw_groups_release", "water_cube_release",
         # the texture packs' open / registration / toggle / teardown (level load, menu, exit)
         "turokHdInit", "hd_open", "hd_register_pack", "turokHdRegisterTextureSets", "turokHdSetEnabled",
-        "hd_drop_all", "hd_free_index", "turokHdShutdown", "hd_crc_init", "hd_pool_open", "hd_pool_close",
+        "hd_drop_all", "hd_free_index", "turokHdShutdown", "hd_pool_open", "hd_pool_close",
         # the bottom-screen map's mesh builds (map opened, zoom / style / level changed: MB_CHUNK regions a frame;
         # the reveal delta: up to MB_DELTA_MAX regions, at most every MB_DELTA_FRAMES frames)
         "MapBtmBuildStep", "MapBtmBuildDelta", "MapBtmRegion", "MapBtmGrow", "MapBtmCreate"]

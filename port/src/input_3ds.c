@@ -16,6 +16,9 @@
 #include <3ds.h>
 #include <PR/ultratypes.h>
 #include "input.h"
+#include "turok_config.h"
+#include "turok_host.h"
+#include "plat_3ds.h"
 #include "turok_padbinds.h"   /* shared gamepad button-remap table + capture seam (defined in config.c) */
 #ifdef THREEDS_UPDATER
 #include "turok_updater.h"
@@ -23,36 +26,8 @@
 #include "turok_mapview.h"     /* turokMapTouchFeed: the bottom-screen map's touch seam */
 #include "turok_gyro.h"
 
-/* N64 OSContPad button bits (match gfx_sdl2.cpp / ultra64 CONT_*). */
-#define N64_A     0x8000u
-#define N64_B     0x4000u
-#define N64_Z     0x2000u
-#define N64_START 0x1000u
-#define N64_DU    0x0800u
-#define N64_DD    0x0400u
-#define N64_DL    0x0200u
-#define N64_DR    0x0100u
-#define N64_L     0x0020u
-#define N64_R     0x0010u
-#define N64_CU    0x0008u
-#define N64_CD    0x0004u
-#define N64_CL    0x0002u
-#define N64_CR    0x0001u
-
-extern void  turokWalkToggle(void);    /* input.c — E-equivalent run/walk toggle (D-left by default) */
-extern int   g_ammo_toggle;            /* input.c — ammo type (D-right by default) */
-extern int   g_cfg_swap_sticks;        /* config.c — 0 (default): nub = analog move; 1: swapped (New 3DS) */
-extern int   g_cfg_invert_look;        /* config.c — 1: up on the look stick looks down */
-extern int   g_cfg_touch_aim;          /* config.c — 1: the bottom screen aims */
-extern int   g_cfg_touch_sensitivity;  /* config.c — 1..10 */
-extern int   g_cfg_gyro_aim, g_cfg_gyro_sensitivity;   /* config.c — 1: turning the console aims; 1..10 */
 #define GYRO_RAD_PER_DEG 0.0034907f    /* times the sensitivity: at 5 the view turns as far as the console */
 #define TOUCH_RAD_PER_PX 0.0015f       /* times the sensitivity: at 5 a stroke across the whole panel turns 137 degrees */
-extern float g_look_yaw, g_look_pitch; /* input.c — look distances since the last logic step (radians) */
-extern int   turokTakesAim(void);      /* tengine.c */
-extern int   turokMapBelowUp(void);    /* map.c */
-extern float g_turok_strafe;           /* input.c — analog strafe level (-1..+1, + = right), read by CTMove */
-extern float g_turok_forward;          /* input.c — analog forward level (-1..+1, + = forward), read by CTMove */
 
 /* Map an abstract PADBTN_* to its 3DS HID key mask (ZL/ZR are New-3DS only; never fire on an OG 3DS). */
 static u32 pad_btn_key(int pb)
@@ -142,7 +117,6 @@ void input3dsScan(void)
                                            fails to populate it, the seams see 0, not stack garbage. */
     u16 btn = 0;
     s8  sx = 0, sy = 0;
-    static int s_new3ds = -1;           /* -1 = not yet probed; 0 = OG 3DS (no nub); 1 = New 3DS */
 
     hidScanInput();
     kHeld = hidKeysHeld();
@@ -156,13 +130,12 @@ void input3dsScan(void)
     }
 #endif
 
-    /* The New 3DS has the C-stick nub; the Old 3DS does not. Probed once. The nub move stick and the swap
+    /* The New 3DS has the C-stick nub; the Old 3DS does not. The nub move stick and the swap
      * need two sticks, so an Old 3DS keeps the Circle Pad on its classic move+turn scheme. */
-    if (s_new3ds < 0) { bool n = false; APT_CheckNew3DS(&n); s_new3ds = n ? 1 : 0; }
 
     /* C-stick (the nub). irrst is a libctru service separate from hid and needs its own init, done once.
      * (vault: 30-architecture/patterns/3ds-cstick-requires-irrstinit) */
-    if (s_new3ds) {
+    if (plat3dsIsNew()) {
         static int s_irrst = 0; if (!s_irrst) { irrstInit(); s_irrst = 1; }
         irrstScanInput();
         hidCstickRead(&cs);             /* macro -> irrstCstickRead */
@@ -197,7 +170,7 @@ void input3dsScan(void)
      * stylus can do the looking, so there swap_sticks 1 makes the Circle Pad move. */
     {
         s8 lkx, lky, mvx, mvy;
-        if (g_cfg_swap_sticks && (s_new3ds || g_cfg_touch_aim)) {      /* nub (none on an Old 3DS: 0) = LOOK, pad = MOVE */
+        if (g_cfg_swap_sticks && (plat3dsIsNew() || g_cfg_touch_aim)) {      /* nub (none on an Old 3DS: 0) = LOOK, pad = MOVE */
             lkx = stick_axis(cs.dx, CSTICK_FULL); lky = stick_axis(cs.dy, CSTICK_FULL);
             mvx = stick_axis(cp.dx, CPAD_MOVE);   mvy = stick_axis(cp.dy, CPAD_MOVE);
         } else {                                                       /* pad = LOOK, nub = MOVE */
@@ -215,11 +188,10 @@ void input3dsScan(void)
      * for sliders), A accepts (N64 A_BUTTON, the menu's UseMenu), B cancels one level, START passes
      * through. The in-game movement, weapon and look buttons are suppressed while a menu is up so they
      * cannot leak into it, and the analog seams are zeroed so the player does not drift while paused. */
-    {   extern int turokMenuActive(void);
-        extern int g_turok_menu_cancel;
+    {
         if (turokMenuActive()) {
             /* Pad rebind capture (armed by the options gamepad submenu). The two meta-actions live on the
-             * bottom touchscreen (drawn by options_pad_draw_bottom, lit by gfx_3ds.c only while capturing),
+             * bottom touchscreen (drawn by menu_controls.c pad_footer, lit by gfx_3ds.c only while capturing),
              * so every physical button, B and SELECT included, stays bindable:
              *   touch left half (px < 160)   = cancel (a stray touch never deletes a binding)
              *   touch right half (px >= 160) = clear  (the binding becomes none, freeing that button)

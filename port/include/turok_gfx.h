@@ -3,7 +3,7 @@
  *
  * Backend-agnostic, plain C, NO N64 types in the API (except the explicit n64mtx
  * helpers, which take the raw N64 Mtx as void*). One implementation file per backend:
- *   port/src/tgfx_gl.c   OpenGL   (PC, GFX=sdl2|egl|osmesa)
+ *   port/src/tgfx_gl.c   OpenGL   (PC, GFX=sdl2|egl)
  *   port/src/tgfx_c3d.c  Citro3D  (3DS)
  *
  * Sep 2025 — skeleton landing (Phase 1, SPEC §4 Phase 1 step 1). The API is frozen;
@@ -23,7 +23,7 @@
 extern "C" {
 #endif
 
-void     tgfx_native_init(void);             /* boot-time HAL self-tests (idempotent) */
+void     tgfx_selftests(void);               /* PC developer builds: TUROK_SELFTEST (common/11_selftest.inc) */
 
 /* ---------- handles ---------- */
 typedef uint32_t TGfxMesh;     /* static VBO+IBO, built once per section */
@@ -156,17 +156,17 @@ typedef enum {
      * texedge cutout is the HW-confirmed 0xC0 foliage rule (tgfx_c3d.c:1768) and it cannot also
      * force alpha to 1, so reusing TEX_EDGE_NODEPTH there would erase every dim map region. */
     TGFX_RM_TEX_EDGE_OPAQUE_NODEPTH,
-    /* Effect overlays (turok_fx.h seam 4): ADDITIVE blend (src * src_alpha + dst), no depth write.
+    /* Effect overlays (effects/fx_draw.h): ADDITIVE blend (src * src_alpha + dst), no depth write.
      * FX_ADD tests depth (glow halos). FX_ADD_NODEPTH is its no-depth
      * twin, for full-screen overlays. */
     TGFX_RM_FX_ADD,
     TGFX_RM_FX_ADD_NODEPTH,
-    /* A distortion overlay (turok_fx.h seam 5, the heat warp): SRC_ALPHA / 1-SRC_ALPHA on colour, the
+    /* A distortion overlay (effects/fx_draw.h, the heat warp): SRC_ALPHA / 1-SRC_ALPHA on colour, the
      * destination ALPHA KEPT (ZERO, ONE), depth test, no depth write. An overlay that blends the picture over
      * itself must not rewrite the framebuffer's alpha: a capture (and any compositor) reads it. */
     TGFX_RM_FX_BLEND,
-    TGFX_RM_FX_LIGHT,            /* a flame's light on the world (turok_fx.h seam 9): dst * (1 + src), depth test, no write;
-                                  * with TGFX_MF_SHADE a shaped shadow (seam 10): dst * (1 - src) */
+    TGFX_RM_FX_LIGHT,            /* a flame's light on the world (effects/fx_draw.h): dst * (1 + src), depth test, no write;
+                                  * with TGFX_MF_SHADE a shaped shadow: dst * (1 - src) */
 
     TGFX_RM_COUNT
 } TGfxRender;
@@ -227,48 +227,48 @@ enum {
      * interpolations. Both tiles are sampled with the SAME uv (they always are: the RDP texrect
      * drives both tiles from one s/t), so no second uv attribute or scale is needed. */
     TGFX_MF_TEX1       = 1u << 13,
-    /* Water surface (turok_fx.h seam 2): set only by the common stage, only while the player's fx_water
+    /* Water surface (effects/fx_draw.h): set only by the common stage, only while the player's fx_water
      * toggle is on, on a flat translucent world section. The backends add the sky-plane reflection to such
      * a draw; the record's object->world rows ride g_turok_fx_water_cur for the draw call. */
     TGFX_MF_WATER      = 1u << 14,
-    /* Heat warp (turok_fx.h seam 6): set only by the effects' own staging (common/09_fxheat.inc), only while
+    /* Heat warp (effects/fx_draw.h): set only by the effects' own staging (effects/fx_heat.c), only while
      * fx_heat is on. The draw samples the frame's scene copy (TGFX_STAGE_SCENE_COPY) at its own projected,
      * displaced screen position; its per-draw parameters ride g_turok_fx_heat_cur for the draw call. */
     TGFX_MF_HEAT       = 1u << 15,
-    /* A heat-source particle (lava flame, ember, torch: the classification table in turok_fx.h). Set by the
+    /* A heat-source particle (lava flame, ember, torch: the classification in effects/fx_heat.c). Set by the
      * game's particle draw only while fx_heat is on, read by the common dynamic stage's source gather and
      * cleared there before the record is stored: no backend ever sees it. */
     TGFX_MF_HEATSRC    = 1u << 16,
     TGFX_MF_HEATLAVA   = 1u << 17,   /* a lava emitter; with HEATSRC it confirms the lava pool under it */
     TGFX_MF_HEATSHOT   = 1u << 18,   /* with HEATSRC: an energy shot (a trail along its velocity, not a plume) */
-    /* Shell grass (turok_fx.h seam 7): set only by the effects' own staging (common/09_fxgrass.inc), only while
+    /* Shell grass (effects/fx_draw.h): set only by the effects' own staging (effects/fx_ground.c), only while
      * fx_grass is on. The draw is a grass shell mesh repeated once per shell; its per-draw parameters (shells,
      * offsets, the water and distance ramp) ride g_turok_fx_grass_cur for the draw call. */
     TGFX_MF_GRASS      = 1u << 19,
     /* With TGFX_MF_GRASS: the record carries a baked grass mask (texture unit 2 / texcoord2): its value thins the
      * blades (poke-through, feathered borders). Absent without the optional pack. */
     TGFX_MF_GRASSMASK  = 1u << 20,
-    /* The scene reflection over a water surface (fx_water 2 and 3, turok_fx.h seam 2b): a second draw of the water,
-     * staged at the overlay point, its parameters in g_turok_fx_wrefl_cur for the draw call. */
+    /* The scene reflection over a water surface (fx_water 2 and 3, effects/fx_draw.h): a second draw of the water,
+     * staged at the overlay point, its parameters in g_turok_fx_water_over for the draw call. */
     TGFX_MF_WREFL      = 1u << 21,
     TGFX_MF_WR_MIRROR    = 1u << 22,   /* with WREFL: the mirror image is this pool's (the PICA plan's unit 0) */
-    TGFX_MF_WR_WARP    = 1u << 23,   /* with WREFL: the surface warp (the PICA plan's unit 2 = the scene copy) */
+    TGFX_MF_WR_WARP    = 1u << 23,   /* with WREFL: the wobble's own draw, the shifted scene copy (TURFX_WARP_PASS) */
     TGFX_MF_WR_BAKED    = 1u << 29,   /* with WREFL: the group's baked map (the PICA plan's unit 0) */
-    /* A blood particle (turok_fx.h seam 3): set by the game's particle draw only while fx_glow is on, read by
+    /* A blood particle (effects/fx_sources.c): set by the game's particle draw only while fx_glow is on, read by
      * the source gather and cleared there before the record is stored: no backend ever sees it (like HEATSRC).
      * Blood must never light up a room, even the bright green option (owner ruling 2026-12-22). */
     TGFX_MF_LITBAKED   = 1u << 24,   /* with LIGHTING: cn is a baked colour lit as a normal (spirit mode lights the
                                       * PRELIT world): it is clamped at 127, not wrapped to a negative normal */
     TGFX_MF_NOGLOW     = 1u << 25,
-    /* A KNOWN emitter by particle identity (turok_fx.h seam 3: the torch / pillar-torch / fire-niche / brazier /
+    /* A KNOWN emitter by particle identity (effects/fx_sources.c: the torch / pillar-torch / fire-niche / brazier /
      * lava-lick types the heat table already census-proved). Set by the game's particle draw only while fx_glow
      * is on, read by the source gather (it glows whatever the sprite's colour pair — a white-hot or blue-white
      * flame fails the colour test but is still a flame), cleared there before the record is stored: no backend
      * ever sees it, like NOGLOW (owner 2026-12-22: pillar torches emitted no halo at any angle). */
-    TGFX_MF_GLOWLIGHT  = 1u << 27,   /* a lit piece of the world (turok_fx.h seam 9): the grass vertex program with the
+    TGFX_MF_GLOWLIGHT  = 1u << 27,   /* a lit piece of the world (effects/fx_draw.h): the grass vertex program with the
                                       * light's rows (g_turok_fx_light_cur), texture = disc x strip x PRIM */
     TGFX_MF_REACH      = 1u << 29,   /* with SHADE (WREFL has the bit too): into the shadow's image, the smaller alpha stays, the colour is kept */
-    TGFX_MF_SHADE      = 1u << 28,   /* with GLOWLIGHT: it darkens (a shaped shadow, seam 10) */
+    TGFX_MF_SHADE      = 1u << 28,   /* with GLOWLIGHT: it darkens (a shaped shadow) */
     TGFX_MF_GLOWFORCE  = 1u << 26,
     TGFX_MF_SHOT       = 1u << 30,   /* it left the weapon in hand (flash, bullet, shell, its trail and halo): in the 3DS's 3D it
                                       * starts at the weapon's depth and takes the world's as it flies (gfx_citro3d.cpp) */
@@ -302,17 +302,15 @@ void tgfx_set_scissor(int x, int y, int w, int h);
  * top of the world by resetting the z-buffer between the world and the weapon, so this clear has to
  * execute at ITS POSITION IN THE STREAM — i.e. at the DL-build phase it can only by RECORDED, and
  * the executor runs when the interpreter reaches the marker the record emitted.
- *   tgfx_clear_depth_rect   — build phase: STORE the rect (the game's 320x240 space).
  *   tgfx_native_stage_depth_clear — build phase: push the staged clear op, returns its marker index
  *                              (0 = failed); the caller emits the usual TGFX_NATIVE_TAG marker.
  *   tgfx_clear_depth_apply  — executor: a REAL depth clear to far (glClear / the C3D depth-far
  *                              quad), never a full-screen quad on GL (vault
  *                              30-architecture/patterns/quad-emulated-clear-inherits-the-raster-
- *                              pipeline.md). Inert unless tgfx_frame_owned().
+ *                              pipeline.md).
  * Faithfulness note: the interpreter's own handling of this fill is `clear_framebuffer(false,true)`
  * (gfx_pc.cpp gfx_dp_fill_rectangle), i.e. a FULL-target depth clear, not the rect — so the
  * executor does the same and the two arms agree by construction. */
-void tgfx_clear_depth_rect(int x0, int y0, int x1, int y1);   /* CEngineApp__ClearZBuffer: STORE */
 uint32_t tgfx_native_stage_depth_clear(void);                 /* -> marker index+1, 0 = failed */
 void tgfx_clear_depth_apply(void);                            /* executor (replayed at the marker) */
 
@@ -338,40 +336,21 @@ uint32_t tgfx_native_stage_sun_probe(const float ndc[][2], int n);
 void     tgfx_sun_probe_apply(const float ndc[][2], int n);
 int      tgfx_sun_probe_result(uint32_t *mask);
 
-/* ---------- the scene-colour copy (turok_fx.h seam 6) ----------
+/* ---------- the scene-colour copy (effects/fx_draw.h) ----------
  * One copy of the eye's colour target, taken where the effects' overlay point stages it (after the world,
  * particles and fx, before the weapon's depth reset), for the distortion effects that sample the picture
  * under them (the heat warp). Staged as an OP like the depth reset and the sun probe, so it lands at its own
  * stream position; each backend executes it per eye (the PICA: a split and a GX texture copy of the eye
  * target, GL: glCopyTexSubImage2D). `x0..x1` is the screen-horizontal extent that will be sampled (GL NDC x,
- * -1..1): a backend may copy only those columns. */
+ * -1..1): a backend may copy only those columns. A second effect of the frame widens the copy already staged. */
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1);
 void     tgfx_scene_copy_apply(float x0, float x1);
 
-/* ---------- S4 frame clear intent (see findings/s4-frame-clear-intent.md) ----------
- * `CEngineApp__ClearBuffers` does not call a clear API: it emits RDP fill-rect opcodes into the
- * display list (`gDPSetColorImage` -> z-buffer, fill to max, then a fog-colour fill of the
- * visible band, black outside it when letterboxed). Fast3D executes them, so on the GBI path
- * the clear is just more display list work.
- *
- * ★ The ORDERING fact that makes a naive clear at frame start wrong: Turok builds the
- * whole frame's display list during `CEngineApp__BuildDispList` and only THEN submits it
- * (`turokGfxRun` -> `gfx_run`), while the port's frame is opened by `gfx_start_frame()` at the
- * END of the previous present. So at frame-open time this frame's fog colour is not
- * known yet. The clear intent is therefore RECORDED at build time and applied by whoever owns
- * the frame, in stream order.
- *
- * `tgfx_frame_owned()` is the ownership switch. Its default is the compile-time DL gate: 0 while
- * Fast3D owns the frame (a `TUROK_GBI_DL=1` build, i.e. the fill rects are still in the display list),
- * 1 when they are compiled out (`TUROK_GBI_DL=0`) and the native path MUST clear instead. Keeping the
- * two facts on one switch is deliberate — a build cannot compile the clear away and still believe
- * Fast3D performs it.
- *
- * The band decomposition lives in ONE place (`tgfx_frame_clear_bands`, tgfx_common.c) and is
- * validated without a GPU by `TUROK_SELFTEST=frame`. Coordinates are the game's own
- * 320x240 display space (SCREEN_WD/SCREEN_HT) because that is the space the fill rects use;
- * `tgfx_frame_clear_apply()` takes the real target size and scales, exactly like Fast3D's
- * RATIO_X/RATIO_Y conversion of those same rects. */
+/* ---------- the frame clear ----------
+ * The game clears while it builds a frame (`CEngineApp__ClearBuffers`): the z-buffer to far, the fog colour over the
+ * visible band, black outside it when letterboxed. The frame it belongs to is not open yet, so the intent is recorded
+ * here and tgfx_frame_clear_apply() runs it when the frame opens. Coordinates are the game's 320x240 display space;
+ * the executor takes the real target size and scales. */
 #define TGFX_SCREEN_WD 320            /* SCREEN_WD: the space the game's fill rects use */
 #define TGFX_SCREEN_HT 240            /* SCREEN_HT */
 typedef struct {
@@ -383,27 +362,14 @@ typedef struct {
 typedef struct { int x0, y0, x1, y1; uint32_t fill5551; } TGfxClearBand;   /* y1 exclusive */
 
 void tgfx_set_frame_clear(const TGfxFrameClear *c);   /* build phase: STORE the intent */
-int  tgfx_frame_owned(void);                          /* 1 = the native path owns clear + present */
 int  tgfx_frame_clear_read(TGfxFrameClear *out);       /* 0 if no intent was recorded this frame */
 /* Decompose the intent into <=3 non-overlapping, gap-free bands (black letterbox + fog band).
  * Returns the band count (0 = full-screen fog band only, i.e. nothing to draw). */
 int  tgfx_frame_clear_bands(const TGfxFrameClear *c, TGfxClearBand *out, int max);
 /* Executor: a REAL clear op (glClear / C3D clear), NOT a full-screen quad — a quad would inherit
  * whatever alpha test / TEV / cull the previous draw left bound (vault pattern
- * 30-architecture/patterns/quad-emulated-clear-inherits-the-raster-pipeline.md). Inert unless
- * tgfx_frame_owned(). */
+ * 30-architecture/patterns/quad-emulated-clear-inherits-the-raster-pipeline.md). */
 void tgfx_frame_clear_apply(int target_w, int target_h);
-
-/* ---------- transforms (CPU stack, top uploaded per draw) ---------- */
-void tgfx_set_projection(const float m[16]);
-void tgfx_load_matrix(const float m[16]);
-/* The game's N64 fixed-point Mtx (the split integer/fraction layout CMtxF__ToMtx produces), fed to BOTH matrix
- * consumers from one decode (turok_n64mtx_to_float): first the native stack's walk feed
- * (turok_native_walk_matrix(flags, ...), what TUROK_MATRIX does), then the backend's CPU transform:
- * tgfx_set_projection for a G_MTX_PROJECTION load, tgfx_load_matrix for a modelview load. The sites that mirror a
- * matrix into the HAL (the camera projection, every static instance's orientation) pass the same bytes to both, so
- * one decode gives the same floats in the same order. Shared by every backend (tgfx_common.c). */
-void tgfx_feed_n64mtx(int flags, const void *mtx);
 
 /* ---------- the native path's own display-list state (fed BY THE WALK) ----------
  * ★ These are fed by the DISPLAY-LIST WALK, not by a call-site mirror in the game's code, for two
@@ -576,8 +542,6 @@ void tgfx_owner_release_span(const void *lo, const void *hi);  /* every owner in
 void tgfx_owner_stats(int *live, int *cap);   /* ledger records in use / allocated */
 int  tgfx_owner_adopt(int kind, uint32_t handle);  /* 1 = first time this owner holds it */
 int  tgfx_owner_adopt_as(const void *owner, int kind, uint32_t handle);  /* adopt under an explicit owner, restoring the current one */
-int  tgfx_owner_selftest(void);   /* TUROK_SELFTEST=owner: falsifiable ownership contract */
-void tgfx_resource_stats(int *mesh_live, int *tex_live);  /* live handles (leak probe) */
 
 /* ---------- Fast3D ⇄ native shared-GPU-state invalidation (PD-revision 1) ----------
  * The native backend keeps a shadow of the GPU state it last programmed (material key +
@@ -622,7 +586,6 @@ void     tgfx_mat_invalidate_alpha(void);   /* alpha test only: a direct C3D_Alp
  * frame is submitted/replayed (both stereo eyes on 3DS) — PD failure-catalogue #7 / §41.2.
  * Do NOT move that rewind to start-of-frame: once the C3D stereo replay reads the list
  * twice during end_frame, resetting before the replay completes frees slots still in use. */
-#define TGFX_NATIVE_TAG_MASK 0x74520000u    /* high 16 bits of the G_NOOP word1; low 16 = index+1 */
 
 /* ★ GBI-free 3DS-3b/3c — the 3DS native-draw QUEUE flag word (shared constant: the recorder lives in
  * port/fast3d/gfx_citro3d.cpp and the backend half in port/src/tgfx_c3d.c).
@@ -732,7 +695,7 @@ uint32_t tgfx_native_stage_state(TGfxMesh m, const TGfxMaterial *mat, const TGfx
  * the same test the stage would (same cached MP, same frame draw state) and answers 1 when the mesh
  * is outside the view; stage_state_pre() then stages the record with that verdict instead of
  * re-testing. See tgfx_native_pretest_culled's comment in tgfx_common.c for why the two are one
- * decision, and TUROK_P1VERIFY for the runtime falsification. */
+ * decision. */
 int      tgfx_native_pretest_culled(TGfxMesh m);
 uint32_t tgfx_native_stage_state_pre(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st,
                                      int pretest_culled);
@@ -753,15 +716,7 @@ uint64_t tgfx_tex_hash(TGfxTex t);
 uint32_t tgfx_native_stage_dyn_state(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
                                      int prim, const TGfxDrawState *st);
 uint32_t tgfx_native_stage_tint_state(const uint8_t rgba[4], const TGfxDrawState *st);
-/* TUROK_NATIVE_ONLYMESH="a,b" filter: returns 0 (-> fall back to the GBI path for this section)
- * for meshes not listed, so a single mesh's native draw can be A/B-ed against the interpreter's
- * rendering of the SAME mesh with the rest of the frame held identical. 1 = selected/unset. */
-int tgfx_native_mesh_selected(TGfxMesh m);
-/* 1 while a per-record isolation probe (TUROK_NATIVE_RANGE / TUROK_NATIVE_ONLYMESH) is armed;
- * levers that remove records must not run under one, or the probe bisects a different stream. */
-int      tgfx_native_debug_isolation_active(void);
-int      tgfx_native_onlymesh_active(void);
-void     tgfx_native_replay(uint32_t idx, const float *mp);       /* called by the interpreter */
+void     tgfx_native_replay(uint32_t idx);
 void     tgfx_native_replay_all(void);   /* DL=0 finale: replay the staged list in order, no walk */
 void     tgfx_native_frame_open(void);   /* DL=0 PC frame-open (tgfx_frame.c; gfx_pc replacement) */
 
@@ -796,26 +751,12 @@ void     tgfx_native_set_lookat(int enabled, const float coeffs[2][3]);
  * `fb_active` mirrors `fbActive`, which SKIPS the adjustment entirely (a render-to-texture pass). */
 void     tgfx_native_set_aspect(float ofs, float scale, float ratio, int fb_active);
 
-/* ---------- PD-revision 3: native near-clip ----------
- * PICA200 has no `GL_DEPTH_CLAMP`, and it clips x/y BEFORE the eye plane, so a triangle with
- * a vertex behind the camera dies whole (a hole) instead of being cut — the interpreter avoids
- * this with its own Sutherland-Hodgman near-clip (§29 in gfx_pc.cpp, ../perfect_dark
- * docs/gbi_removal/44_kill_the_gbi_log.md §44.97 measures the same loss on PD's native path).
- * Our native path submits a whole SECTION mesh with no CPU transform, so it needs the same cut.
- *
- * The clip plane is the interpreter's own: `d = z + w*(1+TGFX_NEAR_GB) >= 0` (Turok's F3DEX 1.x
- * clip space is N64/guPerspective, lib/ultralib/src/gu/perspective.c: m[2][3] = -1 => w = -z_view,
- * i.e. z = -w at near and z = +w at far in the GL/PICA clip volume; this predicate is the
- * eye-plane guard-band the 3DS §29 code has shipped on), so a clipped native draw is cut where
- * Fast3D cuts it. `tgfx_clip_near_tri` is pure and backend-agnostic (kept in tgfx_common.c so both backends
- * and the self-test share one implementation). */
-#define TGFX_NEAR_GB 1e-4f     /* same guard band as gfx_pc.cpp §29 */
-typedef struct { float x, y, z, w; } TGfxClipPos;
-/* Returns the number of output vertices (3 or 4) and fills out[]; 0 = entirely behind (drop).
- * Does NOT interpolate u/v — callers that need attributes lerp with the same t (see PD
- * pdgfx_c3d.cpp's near-clip pool: position-only clipping is enough for a CPU clip of a retained
- * mesh because the PICA re-fetches attributes interpolated from the ORIGINAL vertices). */
-int  tgfx_clip_near_tri(const TGfxClipPos in[3], TGfxClipPos out[4]);
+/* ---------- the near clip ----------
+ * Neither GL nor the PICA can take a triangle with a vertex behind the eye as it is, so a mesh is tested against the near
+ * plane before it is drawn. Turok's clip space is guPerspective's: w = -z_view, z = -w at the near plane and +w at the far
+ * one, so the plane is `z + w >= 0`, here with a small guard band: d = z + w * (1 + TGFX_NEAR_GB) >= 0.
+ * Never clamp z instead of cutting: for w < 0 the clamped value is huge and positive, and the depth is wrong. */
+#define TGFX_NEAR_GB 1e-4f
 /* Fan a clipped polygon into a TRIANGLE LIST: writes 0-based indices into the polygon and
  * returns how many (3 for a triangle, 6 for a quad) — ALWAYS a multiple of 3, so the caller can
  * append the listed vertices to a flat vertex list and submit it as GL_TRIANGLES / C3D_TRI.
@@ -838,6 +779,20 @@ enum { TGFX_NEAR_IN = 0, TGFX_NEAR_STRADDLE = 1, TGFX_NEAR_BEHIND = 2 };
  * the pointers stay valid for as long as nothing creates or frees a mesh, i.e. for the whole of any
  * caller below, none of which touches the mesh table between the fetch and the last read. */
 int  tgfx_mesh_bounds(TGfxMesh m, const float **pmn, const float **pmx);
+int  tgfx_mesh_is_dynamic(TGfxMesh m);         /* 1 = a morph destination, rewritten in place */
+int  tgfx_mesh_draw_verts(TGfxMesh m);         /* the vertices a draw of it takes (PC statistics) */
+extern int g_tgfx_near_tested;                 /* the next draw's near test was answered when it was staged */
+uint32_t tgfx_native_frame_no(void);           /* the frames staged so far */
+
+/* The N64 viewport and scissor as a clip rect of the output (tgfx_frame.c). */
+void turok_gfx_viewport_rect(const short vscale[4], const short vtrans[4], int out[4]);
+void turok_gfx_scissor_rect(int ulx, int uly, int lrx, int lry, int out[4]);
+
+#ifdef PLATFORM_3DS
+/* camera.c publishes its warp zoom here (1 = none): gfx_citro3d.cpp applies it in clip space, because the PICA
+ * cannot draw through the oversized viewport the N64 uses. */
+extern float g_turok_warp_zoom;
+#endif
 
 /* GBI-free S2 — combine-mode selector table (built in geometry.c from the game's own
  * G_CC_* macros via the SAME token-paste gDPSetCombineMode uses, so it can never drift).
@@ -890,9 +845,6 @@ void tgfx_target_size(int *w, int *h);
 void tgfx_hud_ndc(float px, float py, float *ox, float *oy);
 /* An N64 fill rect -> NDC (tgfx_common.c): tgfx_hud_ndc, but a full-WIDTH fill spans the whole target. */
 void tgfx_fill_rect_ndc(float x1, float y1, float x2, float y2, float *ox0, float *oy0, float *ox1, float *oy1);
-void tgfx_2d_begin(int w, int h);                  /* ortho, depth off */
-void tgfx_2d_fill(float x, float y, float w, float h, const uint8_t rgba[4], TGfxRender rm);
-void tgfx_2d_end(void);
 
 #ifdef __cplusplus
 }

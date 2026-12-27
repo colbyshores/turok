@@ -32,7 +32,6 @@
 
 
 // output control
-#define		CT_CENTER_THRESHOLD			8				// centering threshold
 #define		CT_MAX_OUTPUT					-1				// digital operation
 #define		CT_MAX_STICK					80				// max stick value in any direction
 
@@ -91,8 +90,6 @@ typedef struct
 							SwimBurstForward,
 							MapLeft,
 							MapRight,
-							MapDown,
-							MapUp,
 							StartJump,
 							AnalogLeft,
 							AnalogRight,
@@ -169,8 +166,6 @@ typedef struct
 							PreSwimBurstForward,
 							PreMapLeft,
 							PreMapRight,
-							PreMapDown,
-							PreMapUp,
 							PreStartJump,
 							PreAnalogLeft,
 							PreAnalogRight,
@@ -247,8 +242,6 @@ typedef struct
 							NotSwimBurstForward,
 							NotMapLeft,
 							NotMapRight,
-							NotMapDown,
-							NotMapUp,
 							NotStartJump,
 							NotAnalogLeft,
 							NotAnalogRight,
@@ -325,8 +318,6 @@ typedef struct
 							TypeSwimBurstForward,
 							TypeMapLeft,
 							TypeMapRight,
-							TypeMapDown,
-							TypeMapUp,
 							TypeStartJump,
 							TypeAnalogLeft,
 							TypeAnalogRight,
@@ -375,21 +366,15 @@ float						CTControl__IsLeft							(CTControl *pThis);
 float						CTControl__IsRight						(CTControl *pThis);
 float						CTControl__IsDuck							(CTControl *pThis);
 float						CTControl__IsJump							(CTControl *pThis);
-float						CTControl__IsJumpReleased				(CTControl *pThis);
 float						CTControl__IsDoubleJump					(CTControl *pThis);
 float						CTControl__IsMapToggle					(CTControl *pThis);
 float						CTControl__IsSideStepLeft				(CTControl *pThis);
 float						CTControl__IsSideStepRight				(CTControl *pThis);
 float						CTControl__IsSelectWeaponPrev			(CTControl *pThis);
 float						CTControl__IsSelectWeaponNext			(CTControl *pThis);
-float						CTControl__IsSelectEnemyPrev			(CTControl *pThis);
-float						CTControl__IsSelectEnemyNext			(CTControl *pThis);
-float						CTControl__IsOpenDoor					(CTControl *pThis);
 float						CTControl__IsRollLeft					(CTControl *pThis);
 float						CTControl__IsRollRight					(CTControl *pThis);
-float						CTControl__IsPause						(CTControl *pThis);
 float						CTControl__IsStart						(CTControl *pThis);
-float						CTControl__IsStartHeld					(CTControl *pThis);
 float						CTControl__IsUseMenu						(CTControl *pThis);
 float						CTControl__IsLookUp						(CTControl *pThis);
 float						CTControl__IsLookDown					(CTControl *pThis);
@@ -402,8 +387,6 @@ float						CTControl__IsRollSpeedR					(CTControl *pThis);
 float						CTControl__IsFirstFire					(CTControl *pThis);
 float						CTControl__IsDetonate					(CTControl *pThis);
 float						CTControl__IsDetonateAll				(CTControl *pThis);
-float						CTControl__IsGrenadeLauncherFired	(CTControl *pThis);
-float						CTControl__IsToggleOnScreen			(CTControl *pThis);
 float						CTControl__IsClickUp						(CTControl *pThis);
 float						CTControl__IsClickDown					(CTControl *pThis);
 float						CTControl__IsClickLeft					(CTControl *pThis);
@@ -417,8 +400,6 @@ float						CTControl__IsSwimUp						(CTControl *pThis);
 float						CTControl__IsSwimBurstForward			(CTControl *pThis);
 float						CTControl__IsMapLeft						(CTControl *pThis);
 float						CTControl__IsMapRight					(CTControl *pThis);
-float						CTControl__IsMapDown						(CTControl *pThis);
-float						CTControl__IsMapUp						(CTControl *pThis);
 float						CTControl__IsStartJump					(CTControl *pThis);
 float						CTControl__IsAnalogLeft					(CTControl *pThis);
 float						CTControl__IsAnalogRight				(CTControl *pThis);
@@ -427,21 +408,13 @@ float						CTControl__IsAnalogUp					(CTControl *pThis);
 float						CTControl__IsClimbLookLeft				(CTControl *pThis);
 float						CTControl__IsClimbLookRight			(CTControl *pThis);
 float						CTControl__IsClimbUp						(CTControl *pThis);
-float						CTControl__IsClimbDown					(CTControl *pThis);
 float						CTControl__IsClimbLeft					(CTControl *pThis);
 float						CTControl__IsClimbRight					(CTControl *pThis);
-float						CTControl__IsBurstSwimToggle			(CTControl *pThis);
 float						CTControl__IsDigitalUp					(CTControl *pThis);
 float						CTControl__IsDigitalDown				(CTControl *pThis);
 float						CTControl__IsZRotTog						(CTControl *pThis);
 float						CTControl__IsZRotLeft					(CTControl *pThis);
 float						CTControl__IsZRotRight					(CTControl *pThis);
-float						CTControl__IsEnemyForward				(CTControl *pThis);
-float						CTControl__IsEnemyBackward				(CTControl *pThis);
-float						CTControl__IsEnemyLeft					(CTControl *pThis);
-float						CTControl__IsEnemyRight					(CTControl *pThis);
-float						CTControl__IsEnemyRotLeft				(CTControl *pThis);
-float						CTControl__IsEnemyRotRight				(CTControl *pThis);
 float						CTControl__IsFlyUp						(CTControl *pThis);
 float						CTControl__IsFlyDown						(CTControl *pThis);
 float						CTControl__IsFlyLeft						(CTControl *pThis);

@@ -6,7 +6,7 @@ linear heap holds every GPU image. A malloc/free per texture, per read or per fr
 reader did: run-data/hdtex_read_pool_2026-12-18). New allocation sites must be a decision, not an accident.
 
 What: every TU Makefile.3ds compiles (src/PR/tengine/*.c, turoksnd/abi/*.c, port/src/gu/*, port/src/*.c except the PC
-SDL sink, port/fast3d/gfx_3ds.c, port/fast3d/gfx_citro3d.cpp, port/src/updater_3ds_host.cpp), with its local
+SDL sink, port/src/effects/*.c, port/fast3d/gfx_3ds.c, port/fast3d/gfx_citro3d.cpp, port/src/updater_3ds_host.cpp), with its local
 `#include "*.inc"` slices inlined, comments and string literals stripped; counts calls to malloc, calloc, realloc,
 free, strdup, linearAlloc, linearMemAlign, linearFree. A text census: #ifdef branches of other platforms count too.
 
@@ -27,7 +27,8 @@ def tus():
     out = sorted(glob.glob(os.path.join(ROOT, "src/PR/tengine/*.c")))
     out += sorted(glob.glob(os.path.join(ROOT, "turoksnd/abi/*.c")))
     out += [os.path.join(ROOT, "port/src/gu", f) for f in ("mtxutil.c", "ortho.c", "perspective.c", "lookat.c", "lookatref.c")]
-    out += sorted(p for p in glob.glob(os.path.join(ROOT, "port/src/*.c")) if rel(p) != "port/src/audio.c")
+    out += sorted(p for p in glob.glob(os.path.join(ROOT, "port/src/*.c")) if rel(p) not in ("port/src/audio.c", "port/src/png_write.c"))
+    out += sorted(glob.glob(os.path.join(ROOT, "port/src/effects/*.c")))
     out += [os.path.join(ROOT, p) for p in ("port/fast3d/gfx_3ds.c", "port/fast3d/gfx_citro3d.cpp", "port/src/updater_3ds_host.cpp")]
     return [p for p in out if os.path.exists(p)]
 

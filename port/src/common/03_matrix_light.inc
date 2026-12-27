@@ -80,8 +80,7 @@ static void turok_nmtx_mul(float *out, const float *a, const float *b)
     memcpy(out, t, sizeof t);
 }
 
-/* The RSP's G_MTX_* flags (F3DEX, not F3DEX2) — asserted against the build's own gbi.h by
- * tools/check_gbi_flags.sh, so a GBI variant change cannot silently desync the mirror. */
+/* The RSP's G_MTX_* flags (F3DEX, not F3DEX2). geometry.c asserts that gbi.h has the same values. */
 #define TUROK_G_MTX_PROJECTION 0x01
 #define TUROK_G_MTX_LOAD       0x02
 #define TUROK_G_MTX_PUSH       0x04
@@ -122,15 +121,6 @@ void turok_native_walk_matrix_n64(int flags, const void *mtx)
     turok_n64mtx_to_float(mtx, f);
     turok_native_walk_matrix(flags, f);
 }
-/* turok_gfx.h: one decode feeds the walk, then the backend's CPU transform (projection or modelview), in that order. */
-void tgfx_feed_n64mtx(int flags, const void *mtx)
-{
-    float f[16];
-    turok_n64mtx_to_float(mtx, f);
-    turok_native_walk_matrix(flags, f);
-    if (flags & TUROK_G_MTX_PROJECTION) tgfx_set_projection(f);
-    else                                tgfx_load_matrix(f);
-}
 void turok_native_walk_lookat_pair(const void *la)
 {
     /* gSPLookAt: X record at la+0 -> index 0, Y record at la+16 -> index 1
@@ -164,7 +154,6 @@ void turok_native_walk_matrix(int flags, const float m[16])
         {   /* The interpreter's 2D-ortho classification (gfx_pc.cpp:1701): the perspective
              * column's L1 norm; the native C3D arm reads g_turok_proj_is_2d for its
              * pillarbox decision, and at DL=0 this walk is its only source. */
-            extern int g_turok_proj_is_2d;
             float p0 = s_nmtx_proj[3], p1 = s_nmtx_proj[7], p2 = s_nmtx_proj[11];
             float persp = (p0 < 0 ? -p0 : p0) + (p1 < 0 ? -p1 : p1) + (p2 < 0 ? -p2 : p2);
             g_turok_proj_is_2d = (persp < 0.5f) ? 1 : 0;
@@ -201,8 +190,6 @@ void turok_native_walk_pop(void)
      * the group that follows a pop.) */
 }
 
-/* The native modelview stack's current depth (the RSP's level index). */
-int turok_native_mtx_depth(void) { return s_nmtx_depth; }
 
 /* The MP that applies to the draw being staged: modelview * projection, in the interpreter's flat
  * layout (so the bytes are identical to the interpreter's `rsp.MP_matrix`). */
@@ -245,7 +232,6 @@ static void turok_native_mtx_get_mp(float out[16])
  * the second light.
  */
 #define TUROK_N64_LIGHT_SZ   12
-#define TUROK_N64_AMBIENT_SZ  8
 #define TUROK_NATIVE_MAX_LIGHTS 8
 
 static int    s_nat_num_lights = 2;      /* the interpreter's `current_num_lights` (ambient included) */

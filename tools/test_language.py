@@ -56,9 +56,14 @@ def read(path):
 
 
 def names(path):
-    """The English strings a source file names: {variable: string}."""
+    """The English strings a source file names: {variable: string}, {variable_i: string} for an array
+    and for the rows of a menu table."""
     src = re.sub(r'/\*.*?\*/|//[^\n]*', '', read(path), flags=re.S)
-    return dict(re.findall(r'char\s+(\w+)\[\w*\]\s*=\s*\{?\s*"([^"]*)"', src))
+    found = dict(re.findall(r'char\s+(\w+)\[\w*\]\s*=\s*\{?\s*"([^"]*)"', src))
+    for name, body in re.findall(r'char \*const\s+(\w+)\[\w*\]\s*=\s*\{(.*?)\}', src, re.S):      # a setting's texts, one a value
+        found.update({f'{name}_{i}': s for i, s in enumerate(re.findall(r'"([^"]*)"', body))})
+    found.update({f'text_row_{i}': s for i, s in enumerate(re.findall(r'(?:\.text = |LEVEL\()"([^"]*)"', src))})    # a menu row's own text
+    return found
 
 
 def width(path, name):
@@ -69,13 +74,9 @@ def width(path, name):
 def places():
     """(what, its strings, the most characters of the large font that fit)"""
     options, save, cheats, pause = (f'{ENGINE}/{f}.c' for f in ('options', 'loadsave', 'cheats', 'pause'))
+    display, effects, controls, updates = (f'{ENGINE}/menu_{f}.c' for f in ('display', 'effects', 'controls', 'updates'))
     opt, sav, che, pau = names(options), names(save), names(cheats), names(pause)
     title = ('text_load', 'text_startgame', 'text_training', 'text_options', 'text_entercheat', 'text_cheatmenu')
-    display = ('text_fpscap', 'text_hdtex', 'text_models', 'text_language', 'text_effects', 'text_perf', 'text_crosshair', 'text_back',
-               'text_3d', 'text_hud', 'text_aa', 'text_str')
-    big = ('text_control_', 'text_blood', 'text_music', 'text_sfx', 'text_opacity', 'text_hanalog', 'text_vanalog', 'text_exit',
-           'text_drawdist', 'text_move', 'text_recenter', 'text_invert', 'text_display', 'text_updates', 'text_padcontrols',
-           'text_controls', 'text_fullscreen', 's_res_label')
     pick = lambda d, prefixes: [v for k, v in d.items() if k.startswith(tuple(prefixes))]
     config = read(f'{ROOT}/port/src/config.c')
     actions = re.findall(r'case BIND_\w+:\s+return "([^"]+)"', config) + ['touch aim', 'aim speed', 'gyro aim', 'gyro speed']
@@ -85,17 +86,17 @@ def places():
     boxes += ['do you wish to', 'save your game', 'quit training', 'are you sure', 'restart game', 'how do you', 'wish to play',
               'tutorial', 'time challenge']
     cheat = [v for k, v in sav.items() if k in re.findall(r'\{(text_\w+),\s*sizeof', read(save))]
-    row = lambda name, scale: (width(options, name) - 12 - 4) / (12 * scale)       # text starts 12 px into the box
+    row = lambda path, name, scale: (width(path, name) - 12 - 4) / (12 * scale)       # text starts 12 px into the box
     return [
-        ('options', pick(opt, big), width(options, 'OPTIONS_WIDTH') / 12),
-        ('display', pick(opt, display), row('DISPLAY_WIDTH', .8)),
-        ('effects', pick(opt, ['text_fx_']), (width(options, 'FX_WIDTH') - 12 - 24 - 12) / 9.6),
-        ('ground detail', pick(opt, ['text_fx_grass']), (width(options, 'FX_WIDTH') - 12 - 24 - 27 - 12) / 9.6),
-        ('updates', pick(opt, ['text_upd_']), row('UPD_WIDTH', .8) + .5),
-        ('gamepad', [opt['text_pad_hint'], 'defaults'], row('PAD_WIDTH', .8) + .5),
+        ('options', pick(opt, ['text_']) + ['desktop'], width(options, 'OPTIONS_WIDTH') / 12),
+        ('display', pick(names(display), ['text_']) + ['back'], row(display, 'DISPLAY_WIDTH', .8)),
+        ('effects', pick(names(effects), ['text_fx_']), (width(effects, 'FX_WIDTH') - 12 - 24 - 12) / 9.6),
+        ('ground detail', pick(names(effects), ['text_fx_grass']), (width(effects, 'FX_WIDTH') - 12 - 24 - 27 - 12) / 9.6),
+        ('updates', pick(names(updates), ['text_upd_']), row(updates, 'UPD_WIDTH', .8) + .5),
+        ('gamepad', [names(controls)['text_pad_hint'], 'defaults'], row(controls, 'PAD_WIDTH', .8) + .5),
         ('an action', actions, 10),
         ('its button', buttons, 12),
-        ('its key', ['press a key', 'none'], row('CONTROLS_WIDTH', .8) - 11),
+        ('its key', ['press a key', 'none'], row(controls, 'CONTROLS_WIDTH', .8) - 11),
         ('bottom buttons', ['cancel', 'clear'], 8.5),
         ('pause menu', [v for k, v in pau.items() if re.match('text_(resume|options|keys|load|enter|cheat|restart|quit)', k)],
          (width(pause, 'PAUSE_WIDTH') - 4) / 12),
@@ -112,7 +113,7 @@ def places():
         ('save menu', ['save', 'delete', 'show all', 'exit'], (width(save, 'SAVE_OPTIONSW') - 8) / 8.4),
         ('new save, small font', ['new note'], (160 - 6) / 8),
         ('best time, small font', ['best time'], 14),
-        ('keys', ['level icons', 'exit'], (width(options, 'KEYS_WIDTH') - 4) / 12),
+        ('keys', ['level icons', 'exit'], (width(f'{ENGINE}/levelkeys.c', 'KEYS_WIDTH') - 4) / 12),
         ('in the game', [v for f in ('pickup', 'tmove', 'introcam', 'cinecam', 'onscrn') for k, v in names(f'{ENGINE}/{f}.c').items()
                          if k.startswith('text_')], 320 / 9.6),
     ]

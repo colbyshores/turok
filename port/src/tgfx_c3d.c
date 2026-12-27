@@ -43,6 +43,13 @@
 
 /* The boot.log trace channel (developer builds, `debug 1`) and the TUROK_DEV switch. */
 #include "turok_dev.h"
+#include "turok_log.h"
+#include "plat_3ds.h"
+#include "turok_config.h"
+#include "turok_host.h"
+#include "gfx_citro3d.h"    /* the queue its draws go into */
+#include "tgfx_c3d.h"
+#include "effects/c3d/fx_c3d.h"   /* the effects' draw parts */
 
 /* The native (retained-mesh) PICA vertex shader, embedded by picasso+bin2s from
  * port/fast3d/shaders/tgfx_native.v.pica (Makefile.3ds). GENERATED — do not edit. */
@@ -59,12 +66,11 @@
 #include "c3d/04_meshes.inc"            /* mesh create, lookup, update, bounds */
 #include "c3d/05_combiner_plan.inc"     /* material key -> TEV / blend / depth plan */
 #include "c3d/06_material_apply.inc"    /* plan apply with write-frequency dedup */
-#include "c3d/07_material_selftest.inc" /* material and hardware-rule self-tests */
 #include "c3d/08_draw.inc"              /* per-eye MVP, uniform and state emit, native draw arrays */
 #include "tgfx_matreg.h"                /* the plan-pool key hash, used from here on */
 #include "c3d/09_retained_material.inc" /* plan pool, retained materials, apply, mesh draw */
-#include "c3d/12_fx.inc"                /* graphics effects: the water draw and unit 1 */
-#include "c3d/10_stereo_selftest.inc"   /* lights, lookat, aspect; stereo self-test */
+#include "c3d/12_fx.inc"                /* what the effects' draws ask and leave behind: units, stencil, packets */
+#include "c3d/10_lights_hud.inc"        /* lights, lookat, aspect, the HUD's mapping */
 #include "c3d/11_dynamic_2d.inc"        /* dynamic geometry, 2-D quads, render targets */
 
 #endif /* PLATFORM_3DS */

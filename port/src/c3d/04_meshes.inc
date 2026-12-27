@@ -32,8 +32,7 @@ TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int 
         {
             C3dMesh *m = &s_meshes[id];
             memset(m, 0, sizeof *m);
-            /* Store a linearAlloc (GPU-visible) copy, keyed by content hash. The C3D_BufInfo +
-             * retained draw land with S1's 3DS verification. */
+            /* The source copy, keyed by content hash. */
             if (nv > 0 && v) {
                 m->verts = (TGfxVtxN64 *)linearAlloc((size_t)nv * sizeof(TGfxVtxN64));
                 if (m->verts) memcpy(m->verts, v, (size_t)nv * sizeof(TGfxVtxN64));
@@ -55,26 +54,8 @@ TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int 
                 if (m->verts) linearFree(m->verts);
                 if (m->idx) linearFree(m->idx);
                 memset(m, 0, sizeof *m);
-                if (s_moomlog++ < 4) plat3dsBootLog("[tgfx3ds] mesh create rolled back (linear alloc failed)");
+                if (s_moomlog++ < 4) turokLog("[tgfx3ds] mesh create rolled back (linear alloc failed)");
                 return TGFX_NULL;
-            }
-            /* 3DS-3: the retained BufInfo (see the C3dMesh field note). Built here, once. */
-            if (m->verts) {
-                int b0, b1, b2;
-                BufInfo_Init(&m->bi);
-                b0 = BufInfo_Add(&m->bi, (const void *)((const char *)m->verts + 0),
-                                 (ptrdiff_t)sizeof(TGfxVtxN64), 1, 0);
-                b1 = BufInfo_Add(&m->bi, (const void *)((const char *)m->verts + 8),
-                                 (ptrdiff_t)sizeof(TGfxVtxN64), 1, 1);
-                b2 = BufInfo_Add(&m->bi, (const void *)((const char *)m->verts + 12),
-                                 (ptrdiff_t)sizeof(TGfxVtxN64), 1, 2);
-                m->bi_ok = (b0 >= 0 && b1 >= 0 && b2 >= 0);
-                if (!m->bi_ok) {
-                    char line[128];
-                    snprintf(line, sizeof line,
-                             "[tgfx3ds] mesh BufInfo REJECTED (pos=%d uv=%d cn=%d)", b0, b1, b2);
-                    plat3dsBootLog(line);
-                }
             }
             m->hash = content_hash;
             m->used = 1;
@@ -90,27 +71,6 @@ TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int 
               }
               for (int k = 0; k < 3; k++) { m->mn[k] = mn[k]; m->mx[k] = mx[k]; } }
         }
-        /* ★ 3DS-0 DEVICE INSTRUMENT — prove the S1 seam EXECUTES on ARM and measure what its
-         * retained table costs the LINEAR heap (where PICA textures live; the tightest FCRAM slice
-         * on an Old 3DS, so this number is the budget 3DS-3's draw and 3DS-5's linear-memory rule
-         * are judged against). Free unless `debug 1`. With `native s1` on device the world still
-         * renders through Fast3D (the native draw is 3DS-1..3), so this table is the ONLY
-         * observable of the gate — and it is exactly the table the C3D draw will consume, so
-         * "did the seam arm on hardware?" becomes a measurement instead of an assumption. */
-        {   extern int g_cfg_debug;
-            static unsigned s_creates, s_kb; static int s_logged;
-            const unsigned b = (unsigned)((size_t)nv * sizeof(TGfxVtxN64) + (size_t)ni * sizeof(uint16_t));
-            s_creates++; s_kb += (b + 1023u) / 1024u;
-            if (!s_logged && g_cfg_debug) {
-                char line[128];
-                s_logged = 1;
-                snprintf(line, sizeof line,
-                         "[tgfx3ds] seam live: mesh #1 nv=%d ni=%d linear=%uKB total=%uKB",
-                         nv, ni, (b + 1023u) / 1024u, s_kb);
-                plat3dsBootLog(line);
-                (void)s_creates;
-            }
-        }
         tgfx_owner_adopt(TGFX_RES_MESH, (uint32_t)(id + 1));
         return (TGfxMesh)(id + 1);
     }
@@ -123,8 +83,7 @@ TGfxMesh tgfx_mesh_lookup(uint64_t content_hash) {
 }
 /* Morph destination sections (CGeometry__Morph) rewrite the live Vtx array each frame. The retained
  * `verts` copy is exactly what the current draw expands per vertex, so an in-place memcpy is the
- * whole upload; refresh the object-space AABB too. (The retained BufInfo is built once and is not
- * the draw's source today — see the struct comment for the flush a revived BufInfo path would need.) */
+ * whole upload; refresh the object-space AABB too. */
 void tgfx_mesh_update_verts(TGfxMesh m, const TGfxVtxN64 *v, int nv) {
     int i = (int)m - 1;
     if (!s_inited || i < 0 || i >= s_nmesh || !s_meshes[i].used) return;
@@ -150,15 +109,6 @@ void tgfx_mesh_release(TGfxMesh m) {
     tgfx_resid_untrack(TGFX_RK_MESH, i);
     s_meshes[i].verts = NULL; s_meshes[i].idx = NULL; s_meshes[i].exp = NULL;
     s_meshes[i].used = 0; s_meshes[i].hash = 0; s_meshes[i].refs = 0;
-}
-
-/* PD-revision 4 leak probe (TUROK_NATIVE_RESLOG=1): live handle counts. */
-void tgfx_resource_stats(int *mesh_live, int *tex_live) {
-    int m = 0, t = 0, i;
-    for (i = 0; i < s_nmesh; i++) if (s_meshes[i].used) m++;
-    for (i = 0; i < s_ntex; i++)  if (s_textures[i].used) t++;
-    if (mesh_live) *mesh_live = m;
-    if (tex_live)  *tex_live = t;
 }
 
 /* PD-revision 3: classify a mesh against the eye plane (see turok_gfx.h). Lives here because the
@@ -188,8 +138,8 @@ int tgfx_mesh_is_dynamic(TGfxMesh m) {
 }
 
 /* Hands back the mesh's object-space AABB by reference: two pointer stores instead of two 12-byte
- * copies, which is what the frustum cull pays per staged draw (246 calls a frame —
- * docs/perf/PMU_COUNTERS_2026-12.md). Returns the vertex count; 0 = no such mesh / no vertices. */
+ * copies, which is what the frustum cull pays per staged draw (246 calls a frame).
+ * Returns the vertex count; 0 = no such mesh / no vertices. */
 int tgfx_mesh_bounds(TGfxMesh m, const float **pmn, const float **pmx) {
     int i = (int)m - 1;
     if (i < 0 || i >= s_nmesh || !s_meshes[i].used || s_meshes[i].nv <= 0) return 0;
@@ -198,7 +148,7 @@ int tgfx_mesh_bounds(TGfxMesh m, const float **pmn, const float **pmx) {
     return s_meshes[i].nv;
 }
 
-/* turok_fx.h seam 2b: the mesh's own vertices and indices, read by the water reflection's tessellation (cold). */
+/* effects/fx_draw.h: the mesh's own vertices and indices, read by the water reflection's tessellation (cold). */
 int tgfx_mesh_geometry(TGfxMesh m, const TGfxVtxN64 **v, int *nv, const uint16_t **idx, int *ni) {
     int i = (int)m - 1;
     if (i < 0 || i >= s_nmesh || !s_meshes[i].used || !s_meshes[i].verts || !s_meshes[i].idx) return 0;

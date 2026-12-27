@@ -28,7 +28,7 @@ OUT="$(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")"
 # bake, the ground detail module, the packer, the level list); a change anywhere else that alters a level's meshes
 # would change the engine too, so `FORCE=1` after an engine change that touches geometry.
 KEY=$( { sha256sum "$ROM" | cut -d' ' -f1; cd "$ROOT" && cat port/host/grass_bake.c port/include/turok_grassbake.h \
-	port/src/common/09_fxgrass.inc src/PR/tengine/scene.c tools/ground/build_ground_pack.py tools/ground/make_ground_pack.sh \
+	port/src/effects/fx_ground.c port/src/effects/grass_mesh.c port/src/effects/grass_masks.c port/src/effects/grass.h src/PR/tengine/scene.c tools/ground/build_ground_pack.py tools/ground/make_ground_pack.sh \
 	tools/tex_census_warps.txt | sha256sum | cut -d' ' -f1; } | sha256sum | cut -d' ' -f1)
 if [ "${FORCE:-0}" != 1 ] && [ -s "$OUT" ] && [ "$(cat "$OUT.stamp" 2>/dev/null)" = "$KEY" ]; then
 	echo "[groundpack] up to date: $OUT ($(stat -c %s "$OUT") bytes)"; exit 0

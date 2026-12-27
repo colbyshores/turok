@@ -29,13 +29,11 @@ typedef struct CGeometry_t
 void 		CGeometry__RequestBlock(CGeometry *pThis, CCartCache *pCache,
 	  						 		  		ROMAddress *rpGeometryAddress, DWORD GeometrySize,
 									  		CCacheEntry *pceTextureSetsIndex);
-void 		CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache,
+void 		CGeometry__DrawPart(CGeometry *pThis, CCartCache *pCache,
 									  int nNode, int nPart,
 									  BOOL Inter, int nFrame);
-#ifdef PLATFORM_PORT
-void		CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame);
-#endif
-void		CGeometry__DrawShadow(Gfx **ppDLP, Mtx *pmShadow, BOOL Decal, BYTE Alpha);
+void		CGeometry__DrawSection(CGeometry *pThis, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame);
+void		CGeometry__DrawShadow(Mtx *pmShadow, BOOL Decal, BYTE Alpha);
 #define	CGeometry__IsModelLoaded(pThis) ((pThis)->m_pceGeometry != NULL)
 void		CGeometry__Morph(CGeometry *pThis, int nNode, float Frame);
 void		CGeometry__MorphInc(CGeometry *pThis, int nNode, float Increment);
@@ -187,10 +185,7 @@ extern float			fx_color[5];
 #define	G_CC_MODULATERGB__G_CC_MODULATERGB											33
 // ROMSTRUC
 #define	G_CC_ROB_BLACK_PRIMALPHA__G_CC_PASS2										34
-// PORT-ONLY (G_CC-free S10): TEXEL0*SHADE with A = TEXEL0.a*SHADE.a -- the single-texture
-// equivalent of G_CC_16RGBA_4A once the 2-D precombine has folded the I4 opacity into the
-// texel alpha. G_CC_MODULATERGB (33) is NOT usable for that: its alpha row is `0,0,0,SHADE`,
-// so a white-shaded quad came out fully OPAQUE (G_CC_MODULATEI, PR/gbi.h:480-485).
+// the HUD's own mode: one texture whose alpha is the block's opacity, times the vertex colour, alpha too
 #define	G_CC_MODULATERGBA__G_CC_MODULATERGBA										35
 
 // valid render modes
@@ -229,11 +224,9 @@ extern float			fx_color[5];
 #define	G_RM_PASS__G_RM_CLD_SURF2										26
 
 void CGeometry__ResetDrawModes(void) ;
-#ifdef PLATFORM_PORT
 void CGeometry__ResetEffect(void);
-#endif
-void CGeometry__SetCombineMode(Gfx **ppDLP, DWORD mode) ;
-BOOL CGeometry__SetRenderMode(Gfx **ppDLP, DWORD mode) ;
+void CGeometry__SetCombineMode(DWORD mode) ;
+void CGeometry__SetRenderMode(DWORD mode) ;
 
 /////////////////////////////////////////////////////////////////////////////
 #endif // _INC_GEOMETRY

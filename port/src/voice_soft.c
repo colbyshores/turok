@@ -16,7 +16,6 @@
 #include "turok_voicepack.h"
 #include "voice_soft.h"
 
-#ifdef TUROK_VOICES
 
 #include <stdlib.h>
 #include <string.h>
@@ -295,9 +294,8 @@ int turokVoiceInit(const TurokVoicePack *pack, int outputRate)
     return softVoiceInit(pack, outputRate, SOFT_FULL);
 }
 
-void turokVoiceStart(int voice, const TurokVoiceSample *sample, int priority, float rateHz, const TurokVoiceMix *mix)
+void turokVoiceStart(int voice, const TurokVoiceSample *sample, float rateHz, const TurokVoiceMix *mix)
 {
-    (void)priority;                             /* every voice has a slot: nothing is ever stolen here */
     softVoiceStart(voice, sample, rateHz, mix);
 }
 void turokVoiceSetRate(int voice, float rateHz) { softVoiceSetRate(voice, rateHz); }
@@ -307,4 +305,3 @@ void turokVoiceFrame(int nSamples) { softVoiceFrame(nSamples); }
 const TurokVoiceBus *turokVoiceBus(void) { return softVoiceBus(); }
 #endif /* !PLATFORM_3DS */
 
-#endif /* TUROK_VOICES */

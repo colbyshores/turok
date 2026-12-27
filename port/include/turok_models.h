@@ -55,6 +55,5 @@ int           turokModelFind(int object, const uint8_t *part, int nnodes);   /* 
 unsigned      turokModelBody(const TModel *m, int node, int part);          /* the sections of that part the look replaces */
 const TModel *turokModelGet(int look);          /* NULL = being read, or unreadable */
 TGfxTex       turokModelTexture(int look, int skin);     /* created under the caller's owner scope */
-uint32_t      turokCrc32(const uint8_t *p, size_t n);                       /* zlib's, as every pack's tables use */
 TGfxTex       turokModelDamaged(int look, unsigned regions);     /* ... the clean body with these regions (bit r) damaged */
 #endif

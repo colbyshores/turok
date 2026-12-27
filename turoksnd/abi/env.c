@@ -22,19 +22,11 @@
 #include "synthInternals.h"
 #include <em.h>
 #include <os.h>
-#include <stddef.h>
 #include <stdio.h>
 #include <math.h>
 #include <assert.h>
-#ifdef PLATFORM_PORT
 #include "turok_cvt.h"
-#endif
 
-#ifdef AUD_PROFILE
-extern u32 cnt_index, env_num, env_cnt, env_max, env_min, lastCnt[];
-extern u32 rate_num, rate_cnt, rate_max, rate_min;
-extern u32 vol_num, vol_cnt, vol_max, vol_min;
-#endif
 
 #define EQPOWER_LENGTH 128
 s16 eqpower[ EQPOWER_LENGTH ] = {
@@ -73,14 +65,9 @@ static  s16 _getRate(f64 vol, f64 tgt, s32 count, u16* ratel);
 
 static  f32 _getVol(f32 ivol, s32 samples, s16 ratem, u16 ratel);
 
-#ifdef TUROK_VOICES
 static void _voiceStart(ALEnvMixer *e, ALWaveTable *wave);
 static void _voiceStop(ALEnvMixer *e);
 static void _voiceAdvance(ALEnvMixer *e, s32 samples);
-#else
-#define _voiceStart(e, w)   ((void)0)
-#define _voiceStop(e)       ((void)0)
-#endif
 
 /***********************************************************************
  * Enveloper filter public interfaces
@@ -98,9 +85,6 @@ Acmd *alEnvmixerPull(void *filter, s16 *outp, s32 outCount, s32 sampleOffset,
     s32         fVol;
     ALParam     *thisParam;
     
-#ifdef AUD_PROFILE
-    lastCnt[++cnt_index] = osGetCount();
-#endif
 
     /*
      * Force the input to be the resampler output
@@ -327,9 +311,6 @@ Acmd *alEnvmixerPull(void *filter, s16 *outp, s32 outCount, s32 sampleOffset,
     if (e->delta > e->segEnd)
         e->delta = e->segEnd;
 
-#ifdef AUD_PROFILE
-    PROFILE_AUD(env_num, env_cnt, env_max, env_min);
-#endif
     return ptr;
 }
 
@@ -387,13 +368,11 @@ Acmd* _pullSubFrame(void *filter, s16 *inp, s16 *outp, s32 outCount,
     if (!outCount)
         return ptr;
 
-#ifdef TUROK_VOICES
     if (AL_VOICE_MODE()) {
         /* control only: track the envelope, build no audio commands (the voice interface plays it) */
         _voiceAdvance(e, outCount);
         return ptr;
     }
-#endif
 
     /*
      * ask all filters upstream from us to build their command
@@ -494,9 +473,6 @@ s16 _getRate(f64 vol, f64 tgt, s32 count, u16* ratel)
     f64         invn = 1.0/count, eps, a, fs, mant;
     s32         i_invn, ex, indx;
 
-#ifdef AUD_PROFILE
-    lastCnt[++cnt_index] = osGetCount();
-#endif
     
     if (count == 0){
         if (tgt >= vol){
@@ -569,16 +545,9 @@ s16 _getRate(f64 vol, f64 tgt, s32 count, u16* ratel)
 
     a *= (a *= (a *= a));
     s = (s16) a;
-#ifdef PLATFORM_PORT
     /* the fraction word is 0..65535 and is meant to wrap into the s16 (TUROK_F2S16) */
     *ratel = TUROK_F2S16(0xffff * (a - (f32) s));
-#else
-    *ratel = (s16)(0xffff * (a - (f32) s));
-#endif
 
-#ifdef AUD_PROFILE
-    PROFILE_AUD(rate_num, rate_cnt, rate_max, rate_min);
-#endif
     return (s16)a;
 
 }
@@ -589,9 +558,6 @@ f32 _getVol(f32 ivol, s32 samples, s16 ratem, u16 ratel)
     f32	        r, a;
     s32	      	i;
 
-#ifdef AUD_PROFILE
-    lastCnt[++cnt_index] = osGetCount();
-#endif
     
     /*
      * Rate values are actually rate^8
@@ -612,9 +578,6 @@ f32 _getVol(f32 ivol, s32 samples, s16 ratem, u16 ratel)
 	r *= r;
     }
     ivol *= a;
-#ifdef AUD_PROFILE
-    PROFILE_AUD(vol_num, vol_cnt, vol_max, vol_min);
-#endif
     return ivol;
 }
 
@@ -625,7 +588,6 @@ f32 _getVol(f32 ivol, s32 samples, s16 ratem, u16 ratel)
 
 
 
-#ifdef TUROK_VOICES
 /***********************************************************************
  * Voice mode: the envelope mixer as control engine
  *
@@ -677,7 +639,6 @@ static float _voiceRate(const ALEnvMixer *e)
 
 static void _voiceStart(ALEnvMixer *e, ALWaveTable *wave)
 {
-    const PVoice *pv = (const PVoice *)((const char *)e - offsetof(PVoice, envmixer));
     const TurokVoiceSample *sample = turokVoiceResolve((const struct ALWaveTable_s *)wave);
     TurokVoiceMix m;
 
@@ -687,7 +648,7 @@ static void _voiceStart(ALEnvMixer *e, ALWaveTable *wave)
         return;
     }
     _voiceGains(e->dryamt, e->wetamt, e->cvolL, e->cvolR, &m);
-    turokVoiceStart(e->vidx, sample, pv->vvoice->priority, _voiceRate(e), &m);
+    turokVoiceStart(e->vidx, sample, _voiceRate(e), &m);
     e->vlive = 1;
 }
 
@@ -739,4 +700,3 @@ void __voiceFrameEnd(ALSynth *drvr)
         turokVoiceSetRate(e->vidx, _voiceRate(e));
     }
 }
-#endif /* TUROK_VOICES */

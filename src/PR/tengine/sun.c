@@ -11,10 +11,8 @@
 
 #include "debug.h"
 
-#ifdef PLATFORM_PORT
-#include "turok_gfx.h"      /* the sun probe: rendered depth at the sun (S12) */
+#include "turok_gfx.h"      /* the sun probe: the depth where the sun stands */
 #include "turok_fx.h"       /* the effects' game-side reads (below) */
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -27,47 +25,12 @@ CSun		sun;
 void CSunFrameData__Construct(CSunFrameData *pThis)
 {
 	pThis->m_Visible = FALSE;
-	pThis->m_VisibleZ = FALSE;
 }
 
-// called every frame when RDP is complete
+/* The frame is shown: what it found out about the sun holds for the next one. sun.m_Opacity comes from the
+ * renderer's depth probe (Sun__TakeProbe). */
 void CSunFrameData__RDPComplete(CSunFrameData *pThis)
 {
-	unsigned short		*zValues;
-	int					i, v;
-
-	// depth data must be on own cache line
-	osInvalDCache(pThis->m_DepthData, 2*sizeof(u64));
-
-	// should only be called by scheduler when last RDP task is complete
-
-#ifdef PLATFORM_PORT
-	/* The port has no z-block in m_DepthData: CSun__ReadZDepth takes sun.m_Opacity from the
-	 * renderer's own depth probe (Sun__TakeProbe). Propagate visibility only. */
-	{
-		sun.m_Visible = pThis->m_Visible;
-		return;
-	}
-#endif
-
-	if (pThis->m_Visible)
-	{
-		zValues = (unsigned short*) pThis->m_DepthData;
-		
-		v = 0;
-		for (i=0; i<8; i++)
-		{
-			if (zValues[i] > 0xfff0)
-			{
-				if (i == pThis->m_DepthPos)
-					v += 3;	// sun pixel is weighted 3 times surrounding pixels
-				else
-					v++;		// surrounding pixel
-			}
-		}
-		sun.m_Opacity = v*(1.0/10.0);
-	}
-
 	sun.m_Visible = pThis->m_Visible;
 }
 
@@ -84,32 +47,18 @@ void CSun__Construct(CSun *pThis)
 	pThis->m_Visible = FALSE;
 }
 
-void CSun__SetSunDir(CSun *pThis, CVector3 *pvDir)
-{
-	pThis->m_vDir = *pvDir;
-	
-	CVector3__Normalize(&pThis->m_vDir);
-}
 
 // read sun visibility and position
 void CSun__GetSunData(CSun *pThis, BOOL *pVisible, float *pX, float *pY, float *pOpacity)
 {
-	OSPri					ospri;
-
-	ospri = osGetThreadPri(NULL);
-	osSetThreadPri(NULL, PRIORITY_SCHEDLOCK);
-
-	// m_Visible and m_Opacity are accessed by two threads, so they need synchronization
 	*pVisible = pThis->m_Visible;
 	*pOpacity = pThis->m_Opacity;
 
-	osSetThreadPri(NULL, ospri);
 
 	*pX = pThis->m_ScreenX;
 	*pY = pThis->m_ScreenY;
 }
 
-#ifdef PLATFORM_PORT
 /* Sun occlusion from the rendered depth. The N64 copies an 8x1 z-block around the sun's pixel after the
  * world is drawn and counts the samples still at the far value: the sun is hidden exactly where drawn
  * geometry covers it. The port asks its renderer the same question (tgfx_native_stage_sun_probe): the
@@ -227,22 +176,16 @@ void CSun__StageCinemaProbe(void)
 	Sun__StageProbe(sun.m_ScreenX, sun.m_ScreenY);
 }
 
-#endif /* PLATFORM_PORT */
 
-// must call every frame for CSunFrame__RDPComplete() to work properly
-void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
+/* Every frame: takes the last probe of the depth around the sun and stages the next one. */
+void CSun__ReadZDepth(CSun *pThis)
 {
-	int					alignedX;
-	unsigned short		*pSource, *pDest;
 	CVector3				vOffset, vPos;
-	int					x, y,
-							xm3;
 	CSunFrameData		*pSunFrame;
 
 	
 	pSunFrame = CEngineApp__GetSunFrameData(GetApp());
 
-#ifdef PLATFORM_PORT
 	Sun__TakeProbe();
 
 	if (!CSun__InSun() && !Sun__RaysOn())
@@ -250,15 +193,6 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 		pSunFrame->m_Visible = FALSE;
 		return;
 	}
-#else
-
-	if (		(!CTurokMovement.InSun)
-			&& (!(GetApp()->m_WarpID == CREDITS_WARP_ID)) )
-	{
-		pSunFrame->m_Visible = FALSE;
-		return;
-	}
-#endif
 	
 	// calculate visibility
 
@@ -270,52 +204,22 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 
 	if (!pSunFrame->m_Visible)
 		return;
-#ifdef PLATFORM_PORT
 	pSunFrame->m_Visible = CSun__InSun();	/* the star shows only there; the shafts need the rings alone */
-#endif
 
 	CEngineApp__GetScreenCoordinates(GetApp(), &vPos, &pThis->m_ScreenX, &pThis->m_ScreenY);
 
-	x = (int) pThis->m_ScreenX;
-	y = (int) pThis->m_ScreenY;
-
-	x = max(0, min(SCREEN_WD-1, x));
-	y = max(0, min(SCREEN_HT-1, y));
-
-	xm3 = max(0, x-3);
-
-#ifdef PLATFORM_PORT
-	/* The z-block copy becomes the renderer's probe. Nothing is emitted into the display list, so on
-	 * the port this function is state-free apart from m_Visible / m_Opacity. In a cinema the game
-	 * draws the player, and so calls this, BEFORE the world: the N64's copy then read an empty z-buffer
-	 * and never hid the sun (its glare still draws in cinemas). The probe waits for the world there. */
-	{
-		if (CCamera__InCinemaMode(&GetApp()->m_Camera))
-			s_bSunProbeDeferred = TRUE;
-		else
-			Sun__StageProbe(pThis->m_ScreenX, pThis->m_ScreenY);
-		(void) pSource; (void) alignedX; (void) xm3; (void) x; (void) y;
-		return;
-	}
-#endif
-
-	alignedX = xm3 & 0xfffffffc;
-	pSunFrame->m_DepthPos = x - alignedX;
-
-	pSource = &zbuffer[alignedX + y*SCREEN_WD];
-	pDest = (unsigned short*) pSunFrame->m_DepthData;
-
-	CTextureLoader__InvalidateTextureCache();
-
-	// leaves in copy mode
+	/* In a cinema the game draws the player, and so calls this, before the world: there is nothing in the depth
+	 * buffer yet to hide the sun. The probe waits for the world there. */
+	if (CCamera__InCinemaMode(&GetApp()->m_Camera))
+		s_bSunProbeDeferred = TRUE;
+	else
+		Sun__StageProbe(pThis->m_ScreenX, pThis->m_ScreenY);
 }
 
 
-#ifdef PLATFORM_PORT
 // -------- graphics effects: the game-side reads (port/include/turok_fx.h) --------
 // Read-only: the camera eye and axes and the sun's screen position, visibility, probe opacity and
-// direction, copied into the per-frame FX input block. Nothing here writes game state. The sun is read
-// field by field: CSun__GetSunData raises the calling thread's priority, which is not a read.
+// direction, copied into the per-frame FX input block. Nothing here writes game state.
 
 static void fxgame_norm(float v[3])
 {
@@ -365,15 +269,6 @@ void turok_fx_game_view(TurokFxFrame *f)
 		turok_fx_game_heat_clock(&f->heat_fields, &f->heat_sub);
 }
 
-float turok_fx_game_ground(float x, float z, int *ok)
-{
-	CScene	*sc = &GetApp()->m_Scene;
-	*ok = 0;
-	if (!sc->m_pPlayer || !sc->m_pPlayer->ah.ih.m_pCurrentRegion)
-		return 0.0f;
-	*ok = 1;
-	return CGameRegion__GetGroundHeight(sc->m_pPlayer->ah.ih.m_pCurrentRegion, x, z);
-}
 
 // -------- the heat warp's game-side reads (port/include/turok_fx.h seam 6) --------
 // Both read only. The collision block is PEEKED (CCacheEntry__GetDataPtr): CCacheEntry__GetData stamps the
@@ -419,8 +314,8 @@ static void fxgame_corner(const CGameRegion *r, int c, float o[3])
 static uint32_t fxgame_mix(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
 
 // The collision's content signature: the region count and three regions' corners, as raw bits (a cart-cache move
-// keeps them). 0 when a probed region is bad.
-static int fxgame_signature(const CGameRegion *regions, int nReg, uint32_t *out)
+// keeps them).
+static uint32_t fxgame_signature(const CGameRegion *regions, int nReg)
 {
 	int				probe[3], i, c;
 	uint32_t		h = 2166136261u;
@@ -429,8 +324,6 @@ static int fxgame_signature(const CGameRegion *regions, int nReg, uint32_t *out)
 	for (i = 0; i < 3; i++)
 	{
 		const CGameRegion *r = &regions[probe[i]];
-		if (PORT_REGION_BAD(r))
-			return 0;
 		for (c = 0; c < 3; c++)
 		{
 			float p[3];
@@ -440,8 +333,7 @@ static int fxgame_signature(const CGameRegion *regions, int nReg, uint32_t *out)
 			h = fxgame_mix(fxgame_mix(fxgame_mix(h, b[0]), b[1]), b[2]);
 		}
 	}
-	*out = h;
-	return 1;
+	return h;
 }
 
 int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molten, int max, uint32_t *sig)
@@ -450,13 +342,10 @@ int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molte
 	CROMRegionSet	*sets = NULL;
 	int				nReg = fxgame_lava_regions(&regions, &sets), i, c, k, nl = 0, npool = 0;
 	int32_t			*map;
-	uint32_t		h;
 	if (nReg <= 0 || !regions || !sets)
 		return -1;
-	if (!fxgame_signature(regions, nReg, &h))
-		return -1;
 	if (sig)
-		*sig = h;
+		*sig = fxgame_signature(regions, nReg);
 	if (!tri)
 		return 0;
 	map = (int32_t *) malloc((__SIZE_TYPE__) nReg * sizeof(int32_t));
@@ -468,7 +357,7 @@ int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molte
 		const CGameRegion *r = &regions[i];
 		const CROMRegionSet *rs = &sets[r->m_nRegionSet];
 		map[i] = -1;
-		if (!((rs->m_dwFlags & REGFLAG_LAVA) || rs->m_GroundMat == REGMAT_LAVA) || PORT_REGION_BAD(r) || nl >= max)
+		if (!((rs->m_dwFlags & REGFLAG_LAVA) || rs->m_GroundMat == REGMAT_LAVA) || nl >= max)
 			continue;
 		map[i] = nl;
 		for (c = 0; c < 3; c++)
@@ -526,8 +415,7 @@ int turok_fx_game_region_active_flags(unsigned char seen[256])
 	if (nReg <= 0 || !regions || !sets)
 		return -1;
 	for (i = 0; i < nReg; i++)
-		if (!PORT_REGION_BAD(&regions[i]))
-			seen[sets[regions[i].m_nRegionSet].m_bActiveFlags] = 1;
+		seen[sets[regions[i].m_nRegionSet].m_bActiveFlags] = 1;
 	return nReg;
 }
 #endif
@@ -537,20 +425,17 @@ int turok_fx_game_water_boxes(float *box, float *elev, int max, uint32_t *sig)
 	CGameRegion		*regions = NULL;
 	CROMRegionSet	*sets = NULL;
 	int				nReg = fxgame_lava_regions(&regions, &sets), i, c, n = 0;
-	uint32_t		h;
 	if (nReg <= 0 || !regions || !sets)
 		return -1;
-	if (!fxgame_signature(regions, nReg, &h))
-		return -1;
 	if (sig)
-		*sig = h;
+		*sig = fxgame_signature(regions, nReg);
 	if (!box)
 		return 0;
 	for (i = 0; i < nReg && n < max; i++)
 	{
 		const CGameRegion *r = &regions[i];
 		float p[3], b[4];
-		if (!(r->m_wFlags & REGFLAG_HASWATER) || PORT_REGION_BAD(r))
+		if (!(r->m_wFlags & REGFLAG_HASWATER))
 			continue;
 		fxgame_corner(r, 0, p);
 		b[0] = b[1] = p[0];
@@ -589,8 +474,6 @@ int turok_fx_game_water(float *tri, float *elev, uint16_t *pool, int max, uint32
 		{
 			float p[3];
 			uint32_t b[3];
-			if (PORT_REGION_BAD(&regions[i]))
-				return -1;
 			fxgame_corner(&regions[i], 0, p);
 			memcpy(b, p, sizeof b);
 			h = fxgame_mix(fxgame_mix(fxgame_mix(h, b[0]), b[1]), b[2]);
@@ -606,7 +489,7 @@ int turok_fx_game_water(float *tri, float *elev, uint16_t *pool, int max, uint32
 	{
 		const CGameRegion *r = &regions[i];
 		map[i] = -1;
-		if (!(r->m_wFlags & REGFLAG_HASWATER) || PORT_REGION_BAD(r) || nw >= max)
+		if (!(r->m_wFlags & REGFLAG_HASWATER) || nw >= max)
 			continue;
 		map[i] = nw;
 		for (c = 0; c < 3; c++)
@@ -652,8 +535,6 @@ int turok_fx_game_water(float *tri, float *elev, uint16_t *pool, int max, uint32
 // Called once per rendered frame (the FX input block's view fetch).
 void turok_fx_game_heat_clock(uint32_t *fields, float *sub)
 {
-	extern float turok_render_alpha(void);
-	extern unsigned long g_turok_step_fields;
 	static uint32_t s_clock, s_step;
 	CEngineApp *a = GetApp();
 	if (a->m_bPause)
@@ -671,4 +552,3 @@ void turok_fx_game_heat_clock(uint32_t *fields, float *sub)
 	*sub = turok_render_alpha() * (float) s_step;
 }
 
-#endif

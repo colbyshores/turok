@@ -10,11 +10,7 @@
 
 typedef struct CSunFrameData_t
 {
-	u64			m_DepthData[2];
-	int			m_DepthPos;
-	BOOL			m_Visible,
-					m_VisibleZ,
-					align;
+	BOOL			m_Visible;
 } CSunFrameData;
 
 // CSunFrameData operations
@@ -39,12 +35,9 @@ typedef struct CSun_t
 /////////////////////////////////////////////////////////////////////////////
 
 void		CSun__Construct(CSun *pThis);
-void		CSun__SetSunDir(CSun *pThis, CVector3 *pvDir);
 void		CSun__GetSunData(CSun *pThis, BOOL *pVisible, float *pX, float *pY, float *pOpacity);
-void		CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP);
-#ifdef PLATFORM_PORT
+void		CSun__ReadZDepth(CSun *pThis);
 void		CSun__StageCinemaProbe(void);
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 

@@ -48,23 +48,17 @@
 #define	MANTIS_TILT_Z_SPEED						ANGLE_DTOR(1)
 
 #define	MANTIS_TARGET_DIST						(0*SCALING_FACTOR)
-#define	MANTIS_VICTORY_DIST						(80*SCALING_FACTOR)
-#define	MANTIS_WALK_TO_TARGET_DIST				(80*SCALING_FACTOR)
 #define	MANTIS_FLY_TO_TARGET_DIST				(140*SCALING_FACTOR)
 
 #define	MANTIS_ATTACK_AT_TARGET_DIST			(50*SCALING_FACTOR)
 #define	MANTIS_ATTACK_CLOSE_DIST				(35*SCALING_FACTOR)
-#define	MANTIS_VICTORY_AT_TARGET_DIST			(10*SCALING_FACTOR)
 #define	MANTIS_BREAK_WALL_AT_TARGET_DIST		(18*SCALING_FACTOR)
 
 #define	MANTIS_STAY_ON_WALL_MAX_DIST			(250*SCALING_FACTOR)
-#define	MANTIS_STAY_ON_CEILING_MAX_DIST		(250*SCALING_FACTOR)
 
 #define	MANTIS_SURFACE_TURN_SPEED				ANGLE_DTOR(4)
 #define	MANTIS_FLY_TURN_SPEED					ANGLE_DTOR(6)
-#define	MANTIS_MAX_JUMP_FLY_TIME				1.5f
 
-#define	MANTIS_GOTO_ATTACK_ACTION_RADIUS 	(500*SCALING_FACTOR)
 
 #define	WALL_AT_SIDE_MAX_LOOK_DIST				(150 * SCALING_FACTOR)
 #define	WALL_AT_SIDE_MIN_LOOK_DIST				(5 * SCALING_FACTOR)
@@ -72,7 +66,6 @@
 
 
 // Head tracking stuff
-#define	MANTIS_ROTY_OFFSET						ANGLE_DTOR(0)
 
 #define	MANTIS_WALL_HEIGHT						(60*SCALING_FACTOR)		// Height when on wall
 
@@ -97,8 +90,8 @@ void Mantis_Update(CGameObjectInstance *pThis, CMantis *pMantis) ;
 INT32 Mantis_SetupMode(CGameObjectInstance *pThis, INT32 nNewMode) ;
 void Mantis_UpdateAnimSpeed(CGameObjectInstance *pThis, CMantis *pMantis) ;
 void Mantis_CheckForDeath(CGameObjectInstance *pThis, CMantis *pMantis) ;
-void Mantis_PreDraw(CGameObjectInstance *pThis, CMantis *pMantis, Gfx **ppDLP) ;
-void Mantis_PostDraw(CGameObjectInstance *pThis, CMantis *pMantis, Gfx **ppDLP) ;
+void Mantis_PreDraw(CGameObjectInstance *pThis, CMantis *pMantis) ;
+void Mantis_PostDraw(CGameObjectInstance *pThis, CMantis *pMantis) ;
 void Mantis_GetTarget(CGameObjectInstance *pThis, CMantis *pMantis) ;
 BOOL Mantis_FacingTurok(CGameObjectInstance *pThis, CMantis *pMantis) ;
 BOOL Mantis_WallAtSide(CGameObjectInstance *pThis, CMantis *pMantis, FLOAT Dir) ;
@@ -487,11 +480,6 @@ END_SPECIALFX_SCRIPT
 DEFINE_SPECIALFX_SCRIPT(MantisFxGlowGreen)
 	SPECIALFX_SCRIPT_FADE_COLOR(50,255,50, MAX_COL/2, SECONDS_TO_FRAMES(0.40f))
 	SPECIALFX_SCRIPT_FADE_COLOR(50,255,50, MIN_COL, SECONDS_TO_FRAMES(0.40f))
-END_SPECIALFX_SCRIPT
-
-DEFINE_SPECIALFX_SCRIPT(MantisFxGlowBlue)
-	SPECIALFX_SCRIPT_FADE_COLOR(0,128,255, MAX_COL/2, SECONDS_TO_FRAMES(0.40f))
-	SPECIALFX_SCRIPT_FADE_COLOR(0,128,255, MIN_COL, SECONDS_TO_FRAMES(0.40f))
 END_SPECIALFX_SCRIPT
 
 DEFINE_SPECIALFX_SCRIPT(MantisFxGlowPurple)
@@ -1001,7 +989,7 @@ void Mantis_UpdateAnimSpeed(CGameObjectInstance *pThis, CMantis *pMantis)
 *	Outputs:			None
 *
 *****************************************************************************/
-void Mantis_PreDraw(CGameObjectInstance *pThis, CMantis *pMantis, Gfx **ppDLP)
+void Mantis_PreDraw(CGameObjectInstance *pThis, CMantis *pMantis)
 {
 	// Do flinch flash?
 	if ((BOSS_Health(pThis) > 0) && (!pMantis->m_FlinchGlow) &&
@@ -1044,7 +1032,7 @@ void Mantis_PreDraw(CGameObjectInstance *pThis, CMantis *pMantis, Gfx **ppDLP)
 *	Outputs:			None
 *
 *****************************************************************************/
-void Mantis_PostDraw(CGameObjectInstance *pThis, CMantis *pMantis, Gfx **ppDLP)
+void Mantis_PostDraw(CGameObjectInstance *pThis, CMantis *pMantis)
 {
 	turok_native_walk_lights1(&thelight);
 }

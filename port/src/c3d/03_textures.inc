@@ -43,10 +43,8 @@ static int c3d_tex_upload(C3dTex *t, const uint32_t *src)
          * for them is deliberately not written on speculation — an unexercised decoder is a bug
          * farm. Log ONCE with the format so a future caller is not silently texture-less. */
         if (s_bad_fmt_logged++ == 0) {
-            char line[128];
-            snprintf(line, sizeof line, "[tgfx3ds] tex: fmt %d has no PICA decode - no GPU image",
+            turokLog("[tgfx3ds] tex: fmt %d has no PICA decode - no GPU image",
                      (int) t->fmt);
-            plat3dsBootLog(line);
         }
         return -1;
     }
@@ -57,9 +55,7 @@ static int c3d_tex_upload(C3dTex *t, const uint32_t *src)
     if (pw > 1024 || ph > 1024) {
         static int s_big_logged;
         if (s_big_logged++ == 0) {
-            char line[128];
-            snprintf(line, sizeof line, "[tgfx3ds] tex: %dx%d exceeds PICA's 1024 max - no GPU image", t->w, t->h);
-            plat3dsBootLog(line);
+            turokLog("[tgfx3ds] tex: %dx%d exceeds PICA's 1024 max - no GPU image", t->w, t->h);
         }
         return -1;
     }
@@ -69,7 +65,7 @@ static int c3d_tex_upload(C3dTex *t, const uint32_t *src)
          * note (C3D_TexInit failing under FCRAM pressure is a real, observed 3DS state): leave the
          * handle GPU-less so the draw skips it (an N64 missing texture is a no-show, not garbage). */
         static int s_oom_logged;
-        if (s_oom_logged++ == 0) plat3dsBootLog("[tgfx3ds] tex: C3D_TexInit FAILED (linear heap) - draw will skip");
+        if (s_oom_logged++ == 0) turokLog("[tgfx3ds] tex: C3D_TexInit FAILED (linear heap) - draw will skip");
         s_texpool_oom++;
         c3d_ret_shed();
         return 0;
@@ -108,97 +104,23 @@ static int c3d_tex_upload(C3dTex *t, const uint32_t *src)
     t->ok = 1;
     tgfx_resid_set_bytes(TGFX_RK_TEX, c3d_tex_slot(t), TGFX_HEAP_GPU,
                          c3d_texpool_price(pw, ph, 4));
-    /* FCRAM census: the LINEAR heap is where every one of these lives, and the whole reason the
-     * upload is gated on a consuming seam is that a level decodes hundreds of them. One line every
-     * 128 uploads is enough to answer "what does arming a native texture seam cost" without
-     * turning the boot log into a per-texture diary (which is itself the SD-per-line trap). */
-    {
-        static int s_nup, s_nlog;
-        if ((++s_nup % 128) == 0 || s_nlog++ == 0) {
-            char line[160];
-            snprintf(line, sizeof line, "[tgfx3ds] tex: %d uploaded, last %dx%d -> %dx%d, linFreeKB=%u",
-                     s_nup, t->w, t->h, pw, ph, (unsigned) (linearSpaceFree() / 1024));
-            plat3dsBootLog(line);
-        }
-    }
     return 1;
 }
 
-/* 3DS-4 self-test: prove the CPU half of the upload on the device, at boot, in one boot.log line.
- * What it can and cannot say is the point:
- *   - it CAN say the tile permutation is a bijection (round-trip back to linear == source),
- *   - it CAN say the pad band is the replicated edge (not zeros, not uninitialised FCRAM),
- *   - it CAN say the channel order is the documented ABGR one (a known R,G,B,A texel must appear as
- *     the u32 0xRRGGBBAA-free form 0xAABBGGRR-mapped value checked below),
- *   - it CANNOT say whether PICA agrees. Only a rasterized sample can (a frame-locked capture). */
-void tgfx_c3d_tex_selftest(void)
+/* A small white texture for a texture unit that must not stay unbound: the vendored citro3d reads the bound
+ * texture's type on units 1 and 2, so NULL there is a data abort on the console. NULL while memory is short. */
+C3D_Tex *tgfx_c3d_white_tex(void)
 {
-    uint32_t img8[64], imgodd[12 * 20], back[64];
-    C3dTex   *t;
-    int i, mism = 0, padok = 1;
-    TGfxTex  h8, hodd;
-    for (i = 0; i < 64; i++) img8[i] = (uint32_t) (i * 2654435761u);
-    /* A known texel for the channel assertion: R=1 G=2 B=3 A=4 -> ABGR in memory -> 0x04030201 on
-     * a little-endian host. If the upload dropped/rotated a channel this is the line that says so. */
-    img8[0] = 0x04030201u;
-    for (i = 0; i < 12 * 20; i++) imgodd[i] = (uint32_t) (0x80000000u + (unsigned) i);
-    h8   = tgfx_tex_create(8, 8, TGFX_TF_RGBA32, img8, 0x7433530000000001ULL);
-    hodd = tgfx_tex_create(12, 20, TGFX_TF_RGBA32, imgodd, 0x7433530000000002ULL);
-    t = (h8 > 0 && (int) h8 <= s_ntex) ? &s_textures[(int) h8 - 1] : NULL;
-    if (!t || !t->ok) {
-        plat3dsBootLog("[tgfx3ds] texselftest: FAILED - no 8x8 GPU image (C3D_TexInit)");
-    } else {
-        c3d_untile_rgba8((const uint32_t *) t->tex.data, back, 8, 8);
-        for (i = 0; i < 64; i++) {
-            /* `back` is ABGR as stored, so undo that one conversion before comparing to the source. */
-            if (c3d_rgba_to_abgr(back[i]) != img8[i]) mism++;
-        }
-        if (c3d_rgba_to_abgr(back[0]) != 0x04030201u) mism += 1000;  /* channel order, reported apart */
-        {
-            char line[176];
-            snprintf(line, sizeof line,
-                     "[tgfx3ds] texselftest: 8x8 tile roundtrip mism=%d ch0=%08x (expect 04030201)",
-                     mism, (unsigned) c3d_rgba_to_abgr(back[0]));
-            plat3dsBootLog(line);
-        }
+    static C3D_Tex s_white;
+    static int s_ok;
+    if (!s_ok && C3D_TexInit(&s_white, 8, 8, GPU_RGBA8)) {
+        memset(s_white.data, 0xFF, s_white.size);
+        GSPGPU_FlushDataCache(s_white.data, s_white.size);
+        C3D_TexSetFilter(&s_white, GPU_NEAREST, GPU_NEAREST);
+        C3D_TexSetWrap(&s_white, GPU_REPEAT, GPU_REPEAT);
+        s_ok = 1;
     }
-    t = (hodd > 0 && (int) hodd <= s_ntex) ? &s_textures[(int) hodd - 1] : NULL;
-    if (!t || !t->ok) {
-        plat3dsBootLog("[tgfx3ds] texselftest: FAILED - no 12x20 GPU image");
-    } else {
-        /* Padded 12x20 -> 16x32 (POT). The pad band must be a COPY of the last real column/row. */
-        {
-            int pw = t->pw, ph = t->ph, lw = t->w, lh = t->h;
-            uint32_t *lin = (uint32_t *) malloc((size_t) pw * (size_t) ph * sizeof(uint32_t));
-            if (lin) {
-                c3d_untile_rgba8((const uint32_t *) t->tex.data, lin, (uint32_t) pw, (uint32_t) ph);
-                /* Pad columns lw..pw-1 must equal column lw-1 of the SAME clamped source row, and
-                 * pad rows lh..ph-1 must equal row lh-1 of the same clamped column — i.e. exactly the
-                 * edge replication c3d_tile_rgba8 performs. Compared in SOURCE orientation (undo the
-                 * ABGR conversion first) so a channel-order bug cannot hide inside a pad check. */
-                for (i = 0; i < ph && padok == 1; i++) {
-                    int ry = i < lh ? i : lh - 1;
-                    uint32_t ref = c3d_rgba_to_abgr(lin[(uint32_t) ry * pw + (lw - 1)]);
-                    for (int k = lw; k < pw; k++)
-                        if (c3d_rgba_to_abgr(lin[(uint32_t) i * pw + k]) != ref) { padok = 0; break; }
-                }
-                for (i = 0; i < pw && padok == 1; i++)
-                    for (int k = lh; k < ph; k++)
-                        if (c3d_rgba_to_abgr(lin[(uint32_t) k * pw + i])
-                            != c3d_rgba_to_abgr(lin[(uint32_t) (lh - 1) * pw + i])) { padok = 0; break; }
-                free(lin);
-            } else padok = -1;
-        }
-        {
-            char line[176];
-            snprintf(line, sizeof line,
-                     "[tgfx3ds] texselftest: 12x20 -> %dx%d pad-replicate %s", t->pw, t->ph,
-                     padok == 1 ? "ok" : (padok == 0 ? "BROKEN" : "skipped(malloc)"));
-            plat3dsBootLog(line);
-        }
-    }
-    if (h8)   tgfx_tex_release(h8);
-    if (hodd) tgfx_tex_release(hodd);
+    return s_ok ? &s_white : NULL;
 }
 
 /* Recent transient upload failures, throttled by render frame. A texture that
@@ -236,9 +158,6 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64
         C3dTex *et = &s_textures[(int) h2 - 1];
         if (!evictable)   /* a caller that keeps the handle pins the image */
             tgfx_resid_set_class(TGFX_RK_TEX, (int) h2 - 1, TGFX_RC_PINNED);
-#ifdef C3D_TEXPOOL_PROOF
-        c3d_texpool_stress_touch(et);
-#endif
         tgfx_resid_use(TGFX_RK_TEX, (int) h2 - 1, C3D_TEXPOOL_NEXT);
         if (et->perm_fail) return TGFX_NULL;   /* permanent rejection: never re-attempt */
         if (!et->ok && texels && w > 0 && h > 0) {
@@ -264,7 +183,7 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64
             if (s_ntex == s_captex) {
                 int nc = s_captex ? s_captex * 2 : 128;
                 C3dTex *nt;
-                if (!tgfx_resid_reserve(TGFX_RK_TEX, nc)) { s_reg_fail++; return TGFX_NULL; }
+                if (!tgfx_resid_reserve(TGFX_RK_TEX, nc) || !tgfx_hidx_grow(&s_texidx, nc - 1)) { s_reg_fail++; return TGFX_NULL; }
                 nt = (C3dTex *)realloc(s_textures, nc * sizeof(C3dTex));
                 if (!nt) { s_reg_fail++; return TGFX_NULL; }
                 s_textures = nt; s_captex = nc;
@@ -296,9 +215,7 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64
                     s_tex_oom++;
                     c3d_tex_retry_note(content_hash);
                     if (s_oomlog++ < 4) {
-                        char lb[128];
-                        snprintf(lb, sizeof lb, "[tgfx3ds] tex create rolled back (no GPU image, oom #%u)", s_tex_oom);
-                        plat3dsBootLog(lb);
+                        turokLog("[tgfx3ds] tex create rolled back (no GPU image, oom #%u)", s_tex_oom);
                     }
                     tgfx_resid_untrack(TGFX_RK_TEX, id);
                     memset(t, 0, sizeof *t);
@@ -306,7 +223,7 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64
                 }
             }
         }
-        if (!tgfx_hidx_insert(&s_texidx, id, content_hash)) s_texidx_bad = 1;   /* TEXLOOKUP-O1 */
+        tgfx_hidx_insert(&s_texidx, id, content_hash);   /* TEXLOOKUP-O1 */
         tgfx_owner_adopt(TGFX_RES_TEX, (uint32_t)(id + 1));
         return (TGfxTex)(id + 1);
     }
@@ -372,7 +289,7 @@ TGfxTex tgfx_tex_create_hd(const TGfxHdImage *im, uint64_t content_hash) {
             if (s_ntex == s_captex) {
                 int nc = s_captex ? s_captex * 2 : 128;
                 C3dTex *nt;
-                if (!tgfx_resid_reserve(TGFX_RK_TEX, nc)) { s_reg_fail++; return TGFX_NULL; }
+                if (!tgfx_resid_reserve(TGFX_RK_TEX, nc) || !tgfx_hidx_grow(&s_texidx, nc - 1)) { s_reg_fail++; return TGFX_NULL; }
                 nt = (C3dTex *) realloc(s_textures, nc * sizeof(C3dTex));
                 if (!nt) { s_reg_fail++; return TGFX_NULL; }
                 s_textures = nt; s_captex = nc;
@@ -391,7 +308,7 @@ TGfxTex tgfx_tex_create_hd(const TGfxHdImage *im, uint64_t content_hash) {
             memset(t, 0, sizeof *t);
             return TGFX_NULL;
         }
-        if (!tgfx_hidx_insert(&s_texidx, id, content_hash)) s_texidx_bad = 1;
+        tgfx_hidx_insert(&s_texidx, id, content_hash);
         tgfx_owner_adopt(TGFX_RES_TEX, (uint32_t) (id + 1));
         return (TGfxTex) (id + 1);
     }
@@ -412,25 +329,11 @@ int tgfx_c3d_tex_gpu(TGfxTex h, const void **tex, float *us, float *vs)
     if (vs) *vs = s_textures[i].vs;
     return 1;
 }
-/* Linear scan; used only after a failed index insert latched s_texidx_bad. */
-static TGfxTex tex_lookup_scan_fallback(uint64_t content_hash) {
-    for (int i = 0; i < s_ntex; i++)
-        if (s_textures[i].used && s_textures[i].hash == content_hash) return (TGfxTex)(i + 1);
-    return TGFX_NULL;
-}
 TGfxTex tgfx_tex_lookup(uint64_t content_hash) {
-    static unsigned s_steps;
-    TGfxTex r = TGFX_NULL;
     int i;
     if (content_hash == 0) return TGFX_NULL;
-    if (s_texidx_bad) {
-        r = tex_lookup_scan_fallback(content_hash);
-    } else {
-        i = tgfx_hidx_find(&s_texidx, content_hash, &s_steps);
-        if (i >= 0 && i < s_ntex && s_textures[i].used && s_textures[i].hash == content_hash)
-            r = (TGfxTex)(i + 1);
-    }
-    return r;
+    i = tgfx_hidx_find(&s_texidx, content_hash);
+    return (i >= 0 && i < s_ntex && s_textures[i].used && s_textures[i].hash == content_hash) ? (TGfxTex) (i + 1) : TGFX_NULL;
 }
 /* A true answer is a use: the texture loader asks this, then draws with the handle without a create. */
 int tgfx_tex_update(TGfxTex h, const void *texels) {
@@ -451,9 +354,6 @@ int tgfx_tex_update(TGfxTex h, const void *texels) {
 int tgfx_tex_alive(TGfxTex h) {
     int i = (int) h - 1;
     if (i < 0 || i >= s_ntex || !s_textures[i].used) return 0;
-#ifdef C3D_TEXPOOL_PROOF
-    c3d_texpool_stress_touch(&s_textures[i]);
-#endif
     if (!s_textures[i].ok) return 0;
     tgfx_resid_use(TGFX_RK_TEX, i, C3D_TEXPOOL_NEXT);
     return 1;

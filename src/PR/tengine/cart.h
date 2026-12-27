@@ -11,7 +11,6 @@
 /////////////////////////////////////////////////////////////////////////////
 
 // preallocated cache and notify entries
-#if defined(PLATFORM_PORT)
 /* PORT: 512 entries matched the N64's 1448 KB pool (~2.8 KB of pool per entry). The port's pool is
  * larger (tengine.h MEMORY_POOL_SIZE), and 512 entries hold only ~1.7-2 MB there, so the table filled
  * first and each further miss discarded the LRU tail while the pool still had room. One entry per
@@ -25,15 +24,9 @@
 #define	CARTCACHE_CACHEENTRY_COUNT		16384		// 32 MB pool
 #define	CARTCACHE_HASH_BUCKETS			15131
 #endif
-#else
-#define	CARTCACHE_CACHEENTRY_COUNT		512
-#endif
 #define	CARTCACHE_NOTIFYENTRY_COUNT	16
 
 // compression types
-#define	CMPTYPE_FASTER						0
-#define	CMPTYPE_MIXED						1
-#define	CMPTYPE_BETTER						2
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -43,7 +36,6 @@
 		(((a) >> 8) & 0x0000ff00) | 		\
 		((unsigned long)(a) >>24) )
 
-#if defined(PLATFORM_PORT)
 /* PORT endianness (CLAUDE.md §2): little-endian host reading big-endian ROM data — every
  * ORDERBYTES read must byte-swap (the N64 path is a no-op, being natively big-endian). It is a
  * TYPE-GENERIC swap.
@@ -61,9 +53,6 @@
 #define ORDERBYTES(data) __builtin_choose_expr(sizeof(data) == 4, __TUROK_OB32(data),  \
                          __builtin_choose_expr(sizeof(data) == 2, __TUROK_OB16(data),  \
                          (data)))
-#else
-#define ORDERBYTES(data) (data)                    /* N64: native big-endian, no swap */
-#endif
 
 #define FixAlignment(Size, Alignment) ( ( (Size) + ((Alignment) - 1) ) & ~((DWORD) (Alignment) - 1) )
 
@@ -76,7 +65,6 @@ typedef ROMAddress;    	// for type checking cartrridge ptrs vs. memory ptrs
 #define SS_SIZE         0
 
 #define SS_HEADER_SIZE (SS_NHEADERS*sizeof(DWORD))
-#define SS_TOTAL_SIZE(Size) (US_HEADER_SIZE + Size)
 
 typedef struct CStreamSet_t
 {
@@ -91,14 +79,12 @@ typedef struct CStreamSet_t
 void		CStreamSet__Construct(CStreamSet *pThis);
 void		CStreamSet__ConstructFromRawData(CStreamSet *pThis,
 														void *pData, BOOL AutoDeleteData /*=FALSE*/);
-#define 	CStreamSet__Destruct(pThis)
 
 void 		CStreamSet__AddBlock(CStreamSet *pThis, const void *pBlock, const DWORD Size);
 void		CStreamSet__AddBlockBYTE(CStreamSet *pThis, BYTE bData);
 void		CStreamSet__AddBlockWORD(CStreamSet *pThis, WORD wData);
 void		CStreamSet__AddBlockDWORD(CStreamSet *pThis, DWORD dwData);
 
-#define	CStreamSet__GetBasePtr(pThis) ( (void*) ( ((BYTE*)((pThis)->m_pData)) + SS_HEADER_SIZE ) )
 void* 	CStreamSet__GetBasePtrAndSize(CStreamSet *pThis, DWORD *pSize);
 
 // storage
@@ -127,16 +113,12 @@ struct CIndexedSet_t;
 // CUnindexedSet operations
 /////////////////////////////////////////////////////////////////////////////
 
-void		CUnindexedSet__Construct(CUnindexedSet *pThis);
-void		CUnindexedSet__ConstructWithSize(CUnindexedSet *pThis,
-													 	int BlockSize, int BlockCount, BOOL AutoDeleteData /*=TRUE*/);
 void		CUnindexedSet__ConstructFromRawData(CUnindexedSet *pThis,
 															void *pData, BOOL AutoDeleteData /*=FALSE*/);
 void		CUnindexedSet__ConstructWithAllocatedBlock(CUnindexedSet *pThis,
 																	 void *pData, int BlockSize, int BlockCount, BOOL AutoDeleteData /*=FALSE*/);
 #define	CUnindexedSet__Destruct(pThis)
 
-void		CUnindexedSet__PreAllocate(CUnindexedSet *pThis, int BlockSize, int BlockCount);
 
 int		CUnindexedSet__AddBlock(CUnindexedSet *pThis, const void *pBlock, const DWORD Size);
 int		CUnindexedSet__AddBlockBYTE(CUnindexedSet *pThis, BYTE bData);
@@ -148,14 +130,12 @@ int		CUnindexedSet__AddBlockUS(CUnindexedSet *pThis, CUnindexedSet *pusBlock);
 int		CUnindexedSet__AddBlockSS(CUnindexedSet *pThis, CStreamSet *ssBlock);
 
 #define	CUnindexedSet__GetBasePtr(pThis) ( (void*) ( ((BYTE*)((pThis)->m_pData)) + US_HEADER_SIZE ) )
-void* 	CUnindexedSet__GetBasePtrAndSize(CUnindexedSet *pThis, DWORD *pSize);
 
 #define 	CUnindexedSet__GetBlockSize(pThis) ( (DWORD) ORDERBYTES(((DWORD*) (pThis)->m_pData)[US_BLOCKSIZE]) )
 #define 	CUnindexedSet__GetBlockCount(pThis) ( (DWORD) ORDERBYTES(((DWORD*) (pThis)->m_pData)[US_BLOCKCOUNT]) )
 #define	CUnindexedSet__GetBlock(pThis, nBlock) ( (void*) ( ((BYTE*) CUnindexedSet__GetBasePtr(pThis)) + (nBlock)*CUnindexedSet__GetBlockSize(pThis) ) )
 
 // storage
-void 		CUnindexedSet__GetRawData(CUnindexedSet *pThis, void **ppData, DWORD *pSize);
 void 		CUnindexedSet__AttatchRawData(CUnindexedSet *pThis, void *pData, BOOL AutoDeleteData /*=FALSE*/);
 void		CUnindexedSet__DeinterleaveCopy(CUnindexedSet *pThis, void *pDest, BOOL CopyBack);
 
@@ -179,7 +159,6 @@ typedef struct CIndexedSet_t
 // CIndexedSet operations
 /////////////////////////////////////////////////////////////////////////////
 
-void		   CIndexedSet__Construct(CIndexedSet *pThis);
 void		   CIndexedSet__ConstructFromRawData(CIndexedSet *pThis, void *pData, BOOL AutoDeleteData /*=FALSE*/);
 #define		CIndexedSet__Destruct(pThis)
 
@@ -215,8 +194,6 @@ DWORD 	   CIndexedSet__GetOffsetAndSize(CIndexedSet *pThis, const int nBlock, DW
 
 // storage
 void 		   CIndexedSet__GetRawData(CIndexedSet *pThis, void **ppData, DWORD *pSize);
-void 		   CIndexedSet__AttatchRawData(CIndexedSet *pThis, void *pData, BOOL AutoDeleteData /*=FALSE*/);
-void			CIndexedSet__DetatchRawData(CIndexedSet *pThis, void **ppData, DWORD *pSize);
 /////////////////////////////////////////////////////////////////////////////
 
 #define CACHE_BLOCK_VERSION_MASK			0xc0000000
@@ -253,15 +230,9 @@ typedef struct CCacheEntry_t
 // CCacheEntry operations
 /////////////////////////////////////////////////////////////////////////////
 
-// PERF (item 5): the head-hit case (~35% of calls: census 37.4%/35.3%/34.8% head-hits in
-// warps 0/4002/6000, dettick, 150 frames; up to 3,130 calls/frame in warp 4002) is an age
-// store + an identity list op, so the store and the head test are inlined here and the
-// out-of-line call only happens for a real relink. Exact by construction: the age store must
-// stay on the head path too (the discard policy reads m_LastAccessed, and a head entry can be
-// re-accessed on later frames without relinking), and CCartCache__ResetAge re-stores the same
-// frame_number on the relink path, so list state and ages are bit-identical either way.
+// Most accesses hit the entry that is already the head of the list, so that case is inline: it only stamps the age,
+// which the eviction reads. The call relinks the entry.
 extern DWORD		frame_number;	// defs.h; redeclared so the macro is self-contained
-#ifdef PLATFORM_PORT
 // PEEK (the render-only far draws): while g_cartPeekOnly is set, a use of a block is not an access. Every age
 // stamp and LRU relink outside RequestBlock goes through this macro (CCacheEntry__GetData, the section
 // replay, the texture loader), so skipping it here leaves the cache list exactly as it was.
@@ -270,9 +241,6 @@ extern BOOL			g_cartPeekOnly;
 // The port keeps the whole cart image in RAM (romdata.c) and a ROM address is a host pointer into it, so a raw
 // (never compressed) block can be read in place, as the DMA would copy it, without asking the cache for it.
 #define		CART_ROM_BYTES(rp)	((void*) (rp))
-#else
-#define		CART_PEEKING()		(FALSE)
-#endif
 #define		CCacheEntry__ResetAge(pThis)			\
 	do {								\
 		CCacheEntry *_raCe = (pThis);			\
@@ -288,7 +256,6 @@ void* 		CCacheEntry__GetData(CCacheEntry *pThis);
 #define		CCacheEntry__GetRequestedAddress(pThis) ((pThis)->m_rpAddress)
 // use to decompress data during decompress message
 #define		CCacheEntry__AllocDataForReplacement(pThis, NewSize) CCacheEntry__DoAllocDataForReplacement(pThis, NewSize, FALSE)
-#define		CCacheEntry__AllocTempDataForReplacement(pThis, NewSize) CCacheEntry__DoAllocDataForReplacement(pThis, NewSize, TRUE)
 void*			CCacheEntry__DoAllocDataForReplacement(CCacheEntry *pThis, DWORD NewSize, BOOL AllocTop);
 void 			CCacheEntry__DeallocAndReplaceData(CCacheEntry *pThis, void *pNewData, DWORD NewLength);
 void 			CCacheEntry__DeallocData(CCacheEntry *pThis);
@@ -340,7 +307,6 @@ typedef struct CCartCache_t
 /////////////////////////////////////////////////////////////////////////////
 
 void 		CCartCache__Construct(CCartCache *pThis);
-void		CCartCache__Destruct(CCartCache *pThis);
 void 		CCartCache__RequestBlock(CCartCache *pThis,
 											 void *pNotifyPtr,	               // pointer to pass to callback functions
                   					 pfnCACHENOTIFY pfnDecompress,		// decompression callback (can be NULL)
@@ -349,13 +315,8 @@ void 		CCartCache__RequestBlock(CCartCache *pThis,
                   					 ROMAddress *rpRequestAddress, DWORD rLength, // where on cartridge
                   					 const char *szDescription /*=""*/);// debugging description
 
-BOOL		CCartCache__InCache(CCartCache *pThis, ROMAddress *rpAddress);
-#define	CCartCache__SetDiscardAge(pThis, DiscardAge) (pThis)->m_DiscardAge = DiscardAge
-void 		CCartCache__Empty(CCartCache *pThis);
 BOOL 		CCartCache__Compress(CCartCache *pThis);
 void 		CCartCache__ResetAge(CCartCache *pThis, CCacheEntry *pCacheEntry);
-void		CCartCache__KeepAroundAnotherFrame(CCartCache *pThis);
-#ifdef PLATFORM_PORT
 void		CCartCache__FarStoreFlush(void);	// empty the far store (cart.c, the render-only blocks of the far draws)
 BOOL		CCartCache__FarStoreHeld(CCacheEntry *pEntry, ROMAddress *rpAddress);
 // HELD: the one test a replay cache (geometry.c WORLD-RETAIN, SECTION-FAST) makes that a cart entry it kept
@@ -367,7 +328,6 @@ BOOL		CCartCache__FarStoreHeld(CCacheEntry *pEntry, ROMAddress *rpAddress);
 	(		((pEntry)->m_Allocated == CACHEENTRY_ALLOCATED && (pEntry)->m_rpAddress == (rpAddress)						\
 				&& !(pEntry)->m_Compressed && (pEntry)->m_InHashTable)													\
 		||	(CART_PEEKING() && CCartCache__FarStoreHeld((pEntry), (rpAddress))) )
-#endif
 
 // Compression operations
 /////////////////////////////////////////////////////////////////////////////

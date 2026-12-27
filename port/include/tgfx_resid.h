@@ -1,5 +1,4 @@
-/* tgfx_resid.h -- the residency owner for native renderer resources (docs/RENDER_FEATURES_ROADMAP.md
- * section 4.2, step T1).
+/* tgfx_resid.h -- the residency owner for native renderer resources.
  *
  * One record per backend slot and kind: whether the resource may be dropped (class), what it costs in each
  * heap, and the frame it was last used. The backends own the objects (GL names, C3D_Tex images, linear
@@ -40,13 +39,10 @@ typedef struct {
 int      tgfx_resid_reserve(TGfxResKind k, int nslots);
 void     tgfx_resid_track(TGfxResKind k, int slot, TGfxResClass c);     /* bytes 0, used now */
 void     tgfx_resid_untrack(TGfxResKind k, int slot);                   /* its bytes leave the totals */
-int      tgfx_resid_tracked(TGfxResKind k, int slot);
 void     tgfx_resid_set_class(TGfxResKind k, int slot, TGfxResClass c);
 TGfxResClass tgfx_resid_class(TGfxResKind k, int slot);
 void     tgfx_resid_set_bytes(TGfxResKind k, int slot, TGfxResHeap h, uint32_t bytes);
-uint32_t tgfx_resid_bytes(TGfxResKind k, int slot, TGfxResHeap h);
 void     tgfx_resid_use(TGfxResKind k, int slot, uint32_t frame);
-uint32_t tgfx_resid_last_use(TGfxResKind k, int slot);
 
 /* The frame ages are measured against; the backend advances it at its frame boundary. */
 void     tgfx_resid_set_now(uint32_t frame);

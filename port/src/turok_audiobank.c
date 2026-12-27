@@ -21,6 +21,7 @@
 #include <string.h>
 #include <PR/ultratypes.h>
 #include <PR/libaudio.h>
+#include "turok_audio.h"
 #include "turok_audiodiag.h"
 
 #define BSW16(x) ((s16)__builtin_bswap16((u16)(x)))
@@ -61,8 +62,9 @@ static void turok_swap_loop(ALADPCMloop *l)
     for (i = 0; i < n; i++) st[i] = BSW16(st[i]);
 }
 
-void turokBnkfNew(ALBankFile *file, u8 *table)
+void turokBnkfNew(void *bankFile, u8 *table)
 {
+    ALBankFile *file = (ALBankFile *) bankFile;
     s32 offset = (s32)file, woffset = (s32)table, i;
 
     file->revision  = BSW16(file->revision);
@@ -198,9 +200,6 @@ void turokCSeqHeaderSwap(u8 *ptr)
         w[i] = (u32)__builtin_bswap32(w[i]);
 }
 
-/* Referenced by turoksnd/abi/synsetfxtype.c (alSynSetFXtype), defined nowhere in the leak.
- * No-op resolves the link; reverb plays dry until a real implementation is ported. */
-void alReverbSetType(void *fx, int fxid, int rate) { (void)fx; (void)fxid; (void)rate; }
 
 /* ---- bank registry: lets host tooling name a wave by (bank, offset in the sample table) ----
  * A wave's `base` is a host pointer into the loaded .tbl, so it differs per run and per platform;

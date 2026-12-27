@@ -2,9 +2,9 @@
  * turok_binds.h — user-remappable input bindings (PC only).
  *
  * The bind TOKENS (human-readable strings persisted in turok.cfg) live in config.c — an always-linked,
- * SDL-free TU — so both the game options menu (options.c, C) and the SDL2 backend (gfx_sdl2.cpp, C++)
- * reference the SAME storage on every PC gfx backend (sdl2/egl/osmesa). SDL scancode-name<->code
- * resolution and raw-key capture live ONLY in gfx_sdl2.cpp. On the headless EGL/OSMesa builds nothing
+ * SDL-free TU — so both the game options menu (menu_controls.c, C) and the SDL2 backend (gfx_sdl2.cpp, C++)
+ * reference the SAME storage on every PC gfx backend (sdl2/egl). SDL scancode-name<->code
+ * resolution and raw-key capture live ONLY in gfx_sdl2.cpp. On the headless EGL build nothing
  * consumes the tokens (rebinding is inert there), but the symbols still link because they are in config.c.
  *
  * Gated PC-only; on 3DS/N64 this header is EMPTY (input mapping is input_3ds.c / the raw N64 pad), so a
@@ -13,7 +13,7 @@
 #ifndef TUROK_BINDS_H
 #define TUROK_BINDS_H
 
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 
 #ifdef __cplusplus
 extern "C" {
@@ -21,7 +21,7 @@ extern "C" {
 
 /* Rebindable actions. The first 8 assert a HELD N64 pad bit (polled each frame); the last 6 are EDGE
  * seams (fire once on the key/button/wheel DOWN event). An action's CONSUMPTION mechanism is fixed;
- * only its TRIGGER input is remappable. Order is load-bearing (config.c/gfx_sdl2/options.c index it). */
+ * only its TRIGGER input is remappable. Order is load-bearing (config.c/gfx_sdl2/menu_controls.c index it). */
 enum {
     BIND_FORWARD = 0, BIND_BACK, BIND_STRAFE_L, BIND_STRAFE_R,  /* HELD: N64 C-up/C-down/C-left/C-right */
     BIND_FIRE, BIND_JUMP, BIND_MAP, BIND_PAUSE,                 /* HELD: N64 Z / R_TRIG / L_TRIG / START */
@@ -39,7 +39,7 @@ enum {
  *   "wheelup" / "wheeldown"    mouse-wheel notches
  *   "none"                     empty slot                                                            */
 extern char g_cfg_bind[BIND_MAX][TUROK_BIND_SLOTS][TUROK_BIND_TOKLEN];
-extern int  g_cfg_bind_dirty;     /* options.c sets on a rebind/reset; gfx_sdl2 clears it and re-resolves. */
+extern int  g_cfg_bind_dirty;     /* menu_controls.c sets on a rebind/reset; gfx_sdl2 clears it and re-resolves. */
 
 /* Capture seam: the options menu ARMS it for an action; the SDL2 backend FILLS it on the next raw press
  * (and, while armed, suppresses the pad so the pressed key does not leak into the game). */
@@ -57,5 +57,5 @@ void        turokBindDisplayName(const char *token, char *out, int outsz);  /* t
 }
 #endif
 
-#endif /* PLATFORM_PORT && !PLATFORM_3DS */
+#endif /* !PLATFORM_3DS */
 #endif /* TUROK_BINDS_H */

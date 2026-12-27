@@ -20,7 +20,6 @@
 /* A squared radius of the enemy's reach, out to the draw distance: an enemy the player can see and shoot sees him, fires
  * at him and keeps after him from as far (owner, 2026-12-23). Draw distance 1 is the N64's reach. How far an enemy strays
  * from its post, and its close attack, are not scaled. */
-extern float	g_cfg_drawdist;
 #define AI_REACH(radius2) ((radius2) * g_cfg_drawdist * g_cfg_drawdist)
 #define AI_GetDyn(pThis) (&((pThis)->m_AI))
 #define AI_GetPos(pThis) ((pThis)->ah.ih.m_vPos)
@@ -90,7 +89,6 @@ float						AI_GetWaterHeight					(CGameObjectInstance *pThis);
 void						AI_Make_Swim						(CGameObjectInstance *pAI, float ang);
 void						AI_Make_Swim_AtHeight			(CGameObjectInstance *pAI);
 void						AI_Make_SwimRetreat				(CGameObjectInstance *pAI, float ang);
-void						AI_StayInWater						(CGameObjectInstance *pThis);
 BOOL						AI_DoesItFloat						(CGameObjectInstance *pThis);
 BOOL						AI_Make_Teleport_Away			(CGameObjectInstance *pAI);
 BOOL						AI_Make_Teleport_Appear			(CGameObjectInstance *pAI);
@@ -104,7 +102,6 @@ BOOL						AI_IsPickup							(int nType);
 BOOL						AI_IsWarp							(int nType);
 BOOL						AI_IsMorph							(int nType);
 BOOL						AI_IsBouncy							(int nType);
-BOOL						AI_DoesItAvoidWater				(CGameObjectInstance *pThis);
 BOOL						AI_DoesItRegenerate				(CGameObjectInstance *pThis);
 BOOL						AI_DoTeleport						(CGameObjectInstance *pAI, CVector3 vDestPos);
 BOOL						AI_DoesItFireProjectiles		(CGameObjectInstance *pThis);
@@ -176,7 +173,6 @@ void AI_SEvent_WeaponFire							(CInstanceHdr *pThis, CVector3 vPos, float Value
 void AI_SEvent_WeaponRound							(CInstanceHdr *pThis, CVector3 vPos, float Value);
 void AI_SEvent_WeaponCock							(CInstanceHdr *pThis, CVector3 vPos, float Value);
 void AI_SEvent_LookOffset							(CInstanceHdr *pThis, float Value);
-void AI_SEvent_Test									(CInstanceHdr *pThis, CVector3 vPos, float Value);
 void AI_SEvent_SurfaceImpact						(CInstanceHdr *pThis, CVector3 vPos, float Value);
 void AI_SEvent_Chitter								(CInstanceHdr *pThis, CVector3 vPos, float Value);
 void AI_SEvent_Alert									(CInstanceHdr *pThis, CVector3 vPos, float Value);

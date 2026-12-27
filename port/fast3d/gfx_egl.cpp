@@ -3,8 +3,7 @@
  * Surfaceless EGL (EGL_PLATFORM_SURFACELESS_MESA / EGL_DEFAULT_DISPLAY) gives a real GPU OpenGL
  * context with no display server. A surfaceless context has no default framebuffer 0, so the
  * frame renders into an FBO (RGBA8 colour renderbuffer + packed depth/stencil) that
- * glReadPixels reads for capture. About 100x faster than software OSMesa for the texrect-heavy
- * 2D screens.
+ * glReadPixels reads for capture.
  *
  * The FBO is created lazily on the first start_frame: by then gfx_opengl's init has run
  * gladLoadGLLoader (via eglGetProcAddress), so the GL entry points exist. */
@@ -20,6 +19,7 @@
 #include <gbm.h>
 #include "glad/glad.h"
 #include "gfx_egl.h"
+#include "png_write.h"
 
 #ifndef EGL_PLATFORM_GBM_KHR
 #define EGL_PLATFORM_GBM_KHR 0x31D7
@@ -61,23 +61,24 @@ static void egl_make_fbo(void) {
     }
     glViewport(0, 0, s_w, s_h);
     s_buf = (uint8_t *)calloc((size_t)s_w * s_h, 4);
-    fprintf(stderr, "gfx_egl: %dx%d FBO ready (hardware GL)\n", s_w, s_h);
+    fprintf(stderr, "gfx_egl: %dx%d FBO ready (%s)\n", s_w, s_h, (const char *)glGetString(GL_RENDERER));
 }
 
 /* ------------------------------------------------------------------ WM impl */
 
-static void egl_init(const struct GfxWindowInitSettings *set) {
-    s_w = (int)set->width ? (int)set->width : 320;
-    s_h = (int)set->height ? (int)set->height : 240;
+static void egl_init(uint32_t width, uint32_t height) {
+    s_w = (int)width;
+    s_h = (int)height;
 
     PFNEGLGETPLATFORMDISPLAYEXTPROC getPlatformDisplay =
         (PFNEGLGETPLATFORMDISPLAYEXTPROC)eglGetProcAddress("eglGetPlatformDisplayEXT");
 
     /* Preferred path: GBM on an explicit DRM render node. This forces the real hardware
      * driver (radeonsi here) with NO display server, so it sidesteps both the surfaceless
-     * eglInitialize hang AND any X-server contention. Surfaceless/default is the fallback. */
-    const char *force_sl = getenv("TUROK_EGL_SURFACELESS");
-    if (!(force_sl && *force_sl == '1') && getPlatformDisplay) {
+     * eglInitialize hang AND any X-server contention. Surfaceless/default is the fallback, and the way to
+     * Mesa's software renderer: with LIBGL_ALWAYS_SOFTWARE=1 the graphics card is not opened. */
+    const char *software = getenv("LIBGL_ALWAYS_SOFTWARE");
+    if (!(software && *software == '1') && getPlatformDisplay) {
         const char *node = getenv("TUROK_DRI_NODE");
         const char *cands[3]; int nc = 0;
         if (node && *node) cands[nc++] = node;
@@ -112,7 +113,7 @@ static void egl_init(const struct GfxWindowInitSettings *set) {
     }
 
     const EGLint cfg_attr[] = {
-        EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+        EGL_SURFACE_TYPE, 0,                 /* it draws into its own framebuffer object */
         EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT,
         EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
         EGL_DEPTH_SIZE, 24,
@@ -151,103 +152,23 @@ static void egl_init(const struct GfxWindowInitSettings *set) {
     /* FBO is created lazily in start_frame, after gfx_opengl loaded GL via glad. */
 }
 
-static void egl_close(void) {
-    if (s_dpy != EGL_NO_DISPLAY) {
-        eglMakeCurrent(s_dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-        if (s_ctx != EGL_NO_CONTEXT) eglDestroyContext(s_dpy, s_ctx);
-        eglTerminate(s_dpy);
-    }
-    if (s_gbm) { gbm_device_destroy(s_gbm); s_gbm = nullptr; }
-    if (s_drm_fd >= 0) { close(s_drm_fd); s_drm_fd = -1; }
-    free(s_buf); s_buf = nullptr;
-}
-
-static int  egl_get_display_mode(int n, int *w, int *h) { (void)n; *w = s_w; *h = s_h; return 1; }
-static int  egl_get_current_display_mode(int *w, int *h) { *w = s_w; *h = s_h; return 1; }
-static int  egl_get_num_display_modes(void) { return 1; }
-static int32_t egl_zero32(void) { return 0; }
-static void egl_set_fs_changed_cb(void (*cb)(bool)) { (void)cb; }
-static void egl_set_bool(bool b) { (void)b; }
-static void egl_set_i32(int32_t m) { (void)m; }
-static int32_t egl_get_fs_flag_mode(void) { return 0; }
-static void egl_get_refresh_rate(uint32_t *r) { *r = 30; }
-static void egl_set_closest_res(int32_t w, int32_t h, bool c) { (void)w; (void)h; (void)c; }
-static void egl_set_dimensions(uint32_t w, uint32_t h, int32_t x, int32_t y) { (void)w;(void)h;(void)x;(void)y; }
-static void egl_get_dimensions(uint32_t *w, uint32_t *h, int32_t *x, int32_t *y) {
-    *w = (uint32_t)s_w; *h = (uint32_t)s_h; if (x) *x = 0; if (y) *y = 0;
-}
-static void egl_get_centered(int32_t w, int32_t h, int32_t *x, int32_t *y) { (void)w;(void)h; *x = 0; *y = 0; }
-static void egl_handle_events(void) {}
-static bool egl_start_frame(void) {
+static void egl_get_dimensions(uint32_t *w, uint32_t *h) { *w = (uint32_t)s_w; *h = (uint32_t)s_h; }
+static void egl_start_frame(void) {
     egl_make_fbo();                                   /* lazy: GL is loaded by now */
     glBindFramebuffer(GL_FRAMEBUFFER, s_fbo);         /* keep our FBO the render target */
     glViewport(0, 0, s_w, s_h);
-    return true;
 }
-static void egl_noop(void) {}
-static double egl_get_time(void) { return 0.0; }
-static int32_t egl_get_target_fps(void) { return 30; }
-static void egl_set_target_fps(int f) { (void)f; }
-static bool egl_true(void) { return true; }
-static void *egl_get_window_handle(void) { return nullptr; }
-static void egl_set_title(const char *t) { (void)t; }
-static int  egl_get_swap_interval(void) { return 0; }
-static bool egl_set_swap_interval(int i) { (void)i; return false; }
+static void egl_nothing(void) {}
 /* There is no default framebuffer 0 in this surfaceless context (see the file header):
  * s_fbo is the real screen. The internal-resolution present uses this to blit onto the correct
  * target instead of assuming GL id 0, which every other PC backend treats as the real screen. */
 static uint32_t egl_get_screen_framebuffer(void) { egl_make_fbo(); return (uint32_t)s_fbo; }
 
 extern "C" struct GfxWindowManagerAPI gfx_egl_wm = {
-    egl_init,
-    egl_close,
-    egl_get_display_mode,
-    egl_get_current_display_mode,
-    egl_get_num_display_modes,
-    egl_zero32,                 /* get_fullscreen_state */
-    egl_set_fs_changed_cb,
-    egl_set_bool,               /* set_fullscreen */
-    egl_set_bool,               /* set_fullscreen_exclusive */
-    egl_set_i32,                /* set_fullscreen_flag */
-    egl_get_fs_flag_mode,
-    egl_zero32,                 /* get_maximized_state */
-    egl_set_bool,               /* set_maximize */
-    egl_get_refresh_rate,
-    egl_set_bool,               /* set_cursor_visibility */
-    egl_set_closest_res,
-    egl_set_dimensions,
-    egl_get_dimensions,
-    egl_get_centered,
-    egl_handle_events,
-    egl_start_frame,
-    egl_noop,                   /* swap_buffers_begin */
-    egl_noop,                   /* swap_buffers_end */
-    egl_get_time,
-    egl_get_target_fps,
-    egl_set_target_fps,
-    egl_true,                   /* can_disable_vsync */
-    egl_get_window_handle,
-    egl_set_title,
-    egl_get_swap_interval,
-    egl_set_swap_interval,
-    egl_get_screen_framebuffer,
+    egl_init, egl_nothing, egl_get_dimensions, egl_start_frame, egl_nothing, egl_get_screen_framebuffer,
 };
 
 /* --------------------------------------------------------------- capture */
-static uint32_t crc32_buf(const uint8_t *p, size_t n, uint32_t crc) {
-    static uint32_t tab[256]; static int init = 0;
-    if (!init) { for (uint32_t i=0;i<256;i++){ uint32_t c=i; for(int k=0;k<8;k++) c=(c&1)?0xEDB88320u^(c>>1):c>>1; tab[i]=c; } init=1; }
-    crc ^= 0xFFFFFFFFu;
-    for (size_t i=0;i<n;i++) crc = tab[(crc^p[i])&0xFF]^(crc>>8);
-    return crc ^ 0xFFFFFFFFu;
-}
-static void put_be32(FILE *f, uint32_t v){ uint8_t b[4]={(uint8_t)(v>>24),(uint8_t)(v>>16),(uint8_t)(v>>8),(uint8_t)v}; fwrite(b,1,4,f); }
-static void png_chunk(FILE *f, const char *type, const uint8_t *data, size_t len){
-    put_be32(f,(uint32_t)len); fwrite(type,1,4,f); if(len) fwrite(data,1,len,f);
-    uint8_t *tmp=(uint8_t*)malloc(4+len); memcpy(tmp,type,4); if(len) memcpy(tmp+4,data,len);
-    uint32_t crc=crc32_buf(tmp,4+len,0); free(tmp); put_be32(f,crc);
-}
-
 int gfx_egl_save_png(const char *path) {
     if (!s_fbo || !s_buf || s_w <= 0 || s_h <= 0) return -1;
     glFinish();
@@ -269,27 +190,7 @@ int gfx_egl_save_png(const char *path) {
     { size_t c = ((size_t)(s_h/2)*s_w + s_w/2)*4;
       fprintf(stderr, "gfx_egl: center px = (%u,%u,%u,%u)\n", s_buf[c],s_buf[c+1],s_buf[c+2],s_buf[c+3]); }
 
-    FILE *f = fopen(path, "wb"); if (!f) return -1;
-    static const uint8_t sig[8]={0x89,'P','N','G',0x0D,0x0A,0x1A,0x0A}; fwrite(sig,1,8,f);
-    uint8_t ihdr[13];
-    ihdr[0]=(uint8_t)(s_w>>24);ihdr[1]=(uint8_t)(s_w>>16);ihdr[2]=(uint8_t)(s_w>>8);ihdr[3]=(uint8_t)s_w;
-    ihdr[4]=(uint8_t)(s_h>>24);ihdr[5]=(uint8_t)(s_h>>16);ihdr[6]=(uint8_t)(s_h>>8);ihdr[7]=(uint8_t)s_h;
-    ihdr[8]=8; ihdr[9]=6; ihdr[10]=ihdr[11]=ihdr[12]=0; png_chunk(f,"IHDR",ihdr,13);
-
-    size_t raw_len=(size_t)s_h*(1+(size_t)s_w*4);
-    uint8_t *raw=(uint8_t*)malloc(raw_len); size_t o=0;
-    for (int y=0;y<s_h;y++){ const uint8_t *src=s_buf+(size_t)(s_h-1-y)*s_w*4; raw[o++]=0; memcpy(raw+o,src,(size_t)s_w*4); o+=(size_t)s_w*4; }
-
-    size_t max_z=2+raw_len+(raw_len/65535+1)*5+4; uint8_t *z=(uint8_t*)malloc(max_z); size_t zo=0;
-    z[zo++]=0x78; z[zo++]=0x01; size_t pos=0;
-    while (pos<raw_len){ size_t blk=raw_len-pos; if(blk>65535)blk=65535; int fin=(pos+blk>=raw_len)?1:0;
-        z[zo++]=(uint8_t)fin; z[zo++]=(uint8_t)(blk&0xFF); z[zo++]=(uint8_t)(blk>>8);
-        uint16_t nlen=(uint16_t)~blk; z[zo++]=(uint8_t)(nlen&0xFF); z[zo++]=(uint8_t)(nlen>>8);
-        memcpy(z+zo,raw+pos,blk); zo+=blk; pos+=blk; }
-    uint32_t a=1,b=0; for(size_t i=0;i<raw_len;i++){ a=(a+raw[i])%65521; b=(b+a)%65521; }
-    uint32_t adler=(b<<16)|a; z[zo++]=(uint8_t)(adler>>24);z[zo++]=(uint8_t)(adler>>16);z[zo++]=(uint8_t)(adler>>8);z[zo++]=(uint8_t)adler;
-    png_chunk(f,"IDAT",z,zo); png_chunk(f,"IEND",nullptr,0);
-    free(z); free(raw); fclose(f);
+    if (png_write(path, s_buf, s_w, s_h) != 0) return -1;
     fprintf(stderr, "gfx_egl: wrote %s (%dx%d)\n", path, s_w, s_h);
     return 0;
 }

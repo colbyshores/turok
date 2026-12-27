@@ -24,9 +24,6 @@
 #include <os.h>
 #include <stdio.h>
 
-#ifdef AUD_PROFILE
-extern u32 cnt_index, resampler_num, resampler_cnt, resampler_max, resampler_min, lastCnt[];
-#endif
 
 /***********************************************************************
  * Resampler filter public interfaces
@@ -41,9 +38,6 @@ Acmd *alResamplePull(void *filter, s16 *outp, s32 outCnt, s32 sampleOffset, Acmd
     s32		incr;
     f32         finCount;
     
-#ifdef AUD_PROFILE
-    lastCnt[++cnt_index] = osGetCount();
-#endif
     
     inp = AL_DECODER_OUT;
 
@@ -94,9 +88,6 @@ Acmd *alResamplePull(void *filter, s16 *outp, s32 outCnt, s32 sampleOffset, Acmd
 	f->first = 0;
     }
     
-#ifdef AUD_PROFILE
-    PROFILE_AUD(resampler_num, resampler_cnt, resampler_max, resampler_min);
-#endif
     return ptr;
 }
 

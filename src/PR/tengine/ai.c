@@ -5,8 +5,6 @@
 #include "debug.h"
 
 #include "ai.h"
-#ifdef PLATFORM_PORT
-#endif
 #include "aistand.h"
 #include "romstruc.h"
 #include "tengine.h"
@@ -29,8 +27,6 @@
 #include "wallcoll.h"
 #include "cammodes.h"
 
-#ifdef PLATFORM_PORT
-#endif
 
 // if defined uses turn animations in sniping
 // if not defined sniper will turn on spot
@@ -39,13 +35,8 @@
  * the retail IDO build read the next local array on the stack (asm-verified: retail 0x80072880 and
  * 0x800722dc copy every table from rodata, so the extra words are constants). Spell those words out so
  * any compiler picks the same turn animations as the N64; without this the host reads its own stack. */
-#ifdef PLATFORM_PORT
 #define RETAIL_TAIL(a, b, c)	, a, b, c
-#else
-#define RETAIL_TAIL(a, b, c)
-#endif
 
-#define AI_IsValid(pThis) ((pThis)->ah.ih.m_Type == I_ANIMATED)
 void AI_AssistSniperTurn(CGameObjectInstance *pAI);
 
 
@@ -59,12 +50,7 @@ void AI_SEvent_GenerateBouncy(CInstanceHdr *pThis, CVector3 vPos, int nType) ;
 /////////////////////////////////////////////////////////////////////////////
 
 // Zig zag defines
-#define CGameObjectInstance__MagicNumber(pThis)		(((INT32)pThis) * 2823445331)
 
-#define ZIG_ZAG_SPEED				ANGLE_DTOR(15)			// Speed of sine
-#define ZIG_ZAG_SCALE_FACTOR		2							// Makes it's bigger or smaller
-#define MAX_ZIG_ZAG_RADIUS			(80*SCALING_FACTOR)	// Max dist to side of player
-#define ZIG_ZAG_CUT_OFF_DIST		(15*SCALING_FACTOR)	// Dist from target when zig zag stops
 
 
 
@@ -2027,7 +2013,6 @@ void AI_Advance(CGameObjectInstance *pMe)
 		else
 		{
 			AI_GetDyn(pMe)->m_dwStatusFlags2 &= ~AI_REGENERATEAPPEARANCEDELAY;
-#ifdef PLATFORM_PORT
 			/* PORT (FPS>TICK regen-appear loop fix): nudge the appearance counter off its EXACT initial
 			 * value so the "appear just started" check above (m_cRegenerateAppearance == APPEARANCE_LENGTH*7/8)
 			 * cannot re-fire. The appear-fade decrement below is frame_increment-gated (= 0 on render-only
@@ -2037,7 +2022,6 @@ void AI_Advance(CGameObjectInstance *pMe)
 			 * exist); at FPS==TICK the decrement always fires so == is true only on the genuine first frame. */
 			if (AI_GetDyn(pMe)->m_cRegenerateAppearance == APPEARANCE_LENGTH*7/8)
 				AI_GetDyn(pMe)->m_cRegenerateAppearance -= 0.01f ;
-#endif
 			AI_DoParticle(&pMe->ah.ih, PARTICLE_TYPE_REGENERATION_APPEARANCE, AI_GetPos(pMe));
 			AI_DoSound(&pMe->ah.ih, SOUND_HIGH_PRIEST_TELEPORT, 1, 0);
 		}
@@ -3467,7 +3451,6 @@ void AI_MEvent_Damage (CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CVector3
 
 
 
-#define EXPLOSION_SCALE_FACTOR 0.01f
 
 //	"Explosion -",
 void AI_MEvent_Explosion(CGameObjectInstance	*pAI,
@@ -3828,34 +3811,6 @@ void AI_MEvent_WeaponImpact(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CVe
 	}
 }
 
-//	"'Test'              Particles -",
-void AI_SEvent_Test (CInstanceHdr *pThis, CVector3 vPos, float Value )
-{
-	CEngineApp				*pApp;
-	CVector3					vParticlePos;
-	CGameRegion				*pParticleRegion;
-	CGameObjectInstance	*pAnim;
-
-
-	switch (pThis->m_Type)
-	{
-		case I_ANIMATED:
-			pAnim = (CGameObjectInstance*) pThis;
-
-			// get pointer to engine app
-			pApp = GetApp();
-			if ( pApp == NULL ) return;
-
-			// get particle position
-			CInstanceHdr__GetNearPositionAndRegion(&pAnim->ah.ih, vPos, &vParticlePos, &pParticleRegion, INTERSECT_BEHAVIOR_STICK, INTERSECT_BEHAVIOR_STICK);
-
-			CParticleSystem__CreateParticle(&pApp->m_Scene.m_ParticleSystem, pThis, PARTICLE_TYPE_TEST,
-													  pAnim->ah.m_vVelocity,
-													  CGameObjectInstance__GetAimRotation(pAnim),
-													  vParticlePos, pParticleRegion, PARTICLE_NOEDGE, TRUE);
-			break;
-	}
-}
 
 //	"Surface Impact      Particles (Any)",
 void AI_SEvent_SurfaceImpact (CInstanceHdr *pThis, CVector3 vPos, float Value )
@@ -9438,31 +9393,6 @@ int AI_GetWaterStatus(CGameObjectInstance *pThis)
 }
 
 
-// make sure dead water ai's stays in the water
-//
-void AI_StayInWater(CGameObjectInstance *pThis)
-{
-	int		waterFlag;
-	float		waterHeight,
-				insHeight,
-				dm;
-
-
-	waterFlag = AI_GetWaterStatus(pThis);
-
-	if (    (!AI_GetDyn(pThis)->m_Health)
-		  && (    (waterFlag == AI_ON_WATERSURFACE)
-		       || (waterFlag == AI_ABOVE_WATERSURFACE) ) )
-	{
-		waterHeight = AI_GetWaterHeight(pThis);
-		insHeight = AI_GetPos(pThis).y ;
-		dm = (waterHeight - insHeight) / 5;
-		AI_GetPos(pThis).y += dm * frame_increment * 2;
-		pThis->ah.m_vVelocity.y = 0;
-	}
-}
-
-
 // does this ai float when dead ?
 //
 BOOL AI_DoesItFloat(CGameObjectInstance *pThis)
@@ -9772,12 +9702,6 @@ BOOL AI_IsMorph(int nType)
 BOOL AI_IsBouncy(int nType)
 {
 	return ((nType >= AI_OBJECT_BOUNCY_START) && (nType <= AI_OBJECT_BOUNCY_END));
-}
-
-
-BOOL AI_DoesItAvoidWater(CGameObjectInstance *pThis)
-{
-	return (AI_GetEA(pThis)->m_dwTypeFlags & AI_TYPE_AVOIDWATER);
 }
 
 

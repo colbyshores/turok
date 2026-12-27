@@ -2,52 +2,15 @@
  * The staged draw record (TGfxNativeDraw), the light-block pool, the frame draw state and the staging
  * list with its dynamic vertex pool.
  * Not a header; the include order in the host file is load-bearing. */
+#include "../tgfx_stage.h"   /* the record and its kinds */
 /* ============================ native draw transport (S2) ============================
  * Platform-agnostic staging for the marker/replay draw (see turok_gfx.h). A TGfxMaterial is
  * copied by value so the record is self-contained; tgfx_native_replay() just consults it and
  * calls the backend. Kept in the shared TU so both backends (and the interpreter, which calls
  * the replay) agree on the one list. */
-typedef struct {
-    TGfxMesh mesh;      /* static section mesh (S1/S2), or TGFX_NULL for a dynamic draw (S6/S8) */
-    TGfxMaterial mat;
-    int dyn_off;   /* vertex offset into s_dynpool for a dynamic draw; -1 = use `mesh`.
-                    * An OFFSET, never a pointer: the pool reallocs as it grows, and a
-                    * pointer stored here would dangle for every record staged before a
-                    * growth (host probe: staging 3 dyn quads across one relocation left
-                    * 2 of 3 records addressing retired storage). Resolved at replay. */
-    int ndyn, prim;
-    uint8_t kind;       /* TGFX_STAGE_*: a draw, or a stream op (depth reset, sun probe) */
-    uint8_t tested;     /* 3DS, cfg stagecull: 1 = the stage cull ran this record's stereo X and near tests (replay
-                         * skips them); 0 = not tested */
-    uint8_t screen;     /* TGFX_SCREEN_*: the screen this draw was staged for (tgfx_stage_screen) */
-    /* The MP captured at STAGE (DL-build) time: modelview * projection in the INTERPRETER's flat
-     * layout, so the bytes are identical to the `rsp.MP_matrix` the interpreter hands over
-     * (verified element-by-element). The native modelview stack's top is this draw's modelview
-     * while the draw is staged, and replay draws with this captured matrix — not a live stack read.
-     * That stage-time timing is the one that agrees with the interpreter (the coefficients are a
-     * CACHE, keyed to the modelview at the last invalidation, so a per-draw recomputation at replay
-     * would NOT agree with it). */
-    float    mp[16];
-    /* Todo 8/9: fog/combiner/depth/aspect CAPTURED AT STAGE TIME from the native copies.
-     * Used only in TUROK_GBI_DL=0 builds, where game sites feed the native copies directly
-     * at build time (in stream order, immediately before staging) — there is no walk left
-     * to publish at marker time. In DL=1 builds the marker publishes walk-fed state and
-     * these fields are unused. */
-    uint8_t  st_fog[4]; int16_t st_fmul, st_foff;
-    uint8_t  st_gf, st_df, st_cy2, st_dt, st_du, st_dc, st_dsp, st_zm;
-    float    st_ao, st_asc, st_arat; int st_afb;
-    /* Lights published at STAGE time (DL=0): the coefficient cache applied to the
-     * build-time modelview stack, snapshotted. Replay must not recompute from the
-     * final stack — per-object (glare) lights would shade with the wrong matrix.
-     * The block itself lives in the side pool below; this names it. */
-    uint32_t lit_i;
-    uint32_t skin;      /* turok_skin.h: 1 + this draw's entry in s_skins, 0 = not skinned */
-} TGfxNativeDraw;
 #if defined(PLATFORM_3DS)
-static void turok_native_sc_mark(TGfxNativeDraw *d, const TGfxDrawState *st);
-extern int tgfx_mesh_is_dynamic(TGfxMesh m);   /* tgfx_c3d.c: a morph destination, rewritten in place */
+static void turok_native_sc_mark(TGfxNativeDraw *d);
 int g_tgfx_near_tested;                       /* the next draw's near test was answered at stage */
-extern int g_cfg_stagecull;
 #endif
 _Static_assert(sizeof(TGfxNativeDraw) == 168,
                "staging record: 168 B with the light block in the side pool (perf item 2B)");
@@ -335,20 +298,9 @@ static void turok_native_capture_state(TGfxNativeDraw *d, const TGfxDrawState *s
  * 30-architecture/patterns/the-command-stream-is-the-ordering-authority.md — the DL position IS the
  * ordering, so anything that must happen "between the world and the weapon" must be a stream
  * entry, not a call from the build phase). */
-#define TGFX_STAGE_DRAW        0
-#define TGFX_STAGE_DEPTH_CLEAR 1
 /* The depth clear has been staged / replayed this frame: what follows is the weapon in hand, whose stereo depth is its own. */
 static int s_stage_gun, s_replay_gun;
-#define TGFX_STAGE_CULLED      2   /* a mesh draw outside the view volume (stage_impl): never drawn */
-#define TGFX_STAGE_SUN_PROBE   3   /* S12: the depth at the sun, read between the world and the weapon */
-#define TGFX_STAGE_SCENE_COPY  4   /* turok_fx.h seam 6: the scene-colour copy the distortion effects sample */
-#define TGFX_STAGE_MIRROR_ON   5   /* turok_fx.h seam 2b: the draws up to MIRROR_OFF go into the water's mirror image */
-#define TGFX_STAGE_RAYS_MASK  7   /* turok_fx.h seam 8: the open-sky mask of the light shafts */
-#define TGFX_STAGE_RAYS_DRAW  8   /* ... and the shafts over the picture */
-#define TGFX_STAGE_SIL_ON     9   /* turok_fx.h seam 10: the draws up to SIL_OFF go into an outline image */
-#define TGFX_STAGE_SIL_OFF    10
-#define TGFX_STAGE_MIRROR_OFF  6
-#define TGFX_STAGE_WATER_BAKE  11  /* turok_fx.h seam 2b, host build tool: the cube bake capture */
+static uint32_t s_scene_copy_op;   /* this frame's scene copy (07_stage_replay.inc), 0 = none staged yet */
 
 #define TGFX_NATIVE_MAX_DRAWS 65534   /* index+1 must fit the 16-bit tag payload (hard sanity ceiling) */
 /* The staging table grows geometrically from 512 records instead of reserving the

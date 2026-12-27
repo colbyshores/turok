@@ -9,13 +9,8 @@
  * CGridGraphic structs below. On a little-endian host every multi-byte header field
  * (block counts, dimensions) must be byte-swapped at READ time (the blobs are const,
  * so never swap in place). SW16/SW32 are read-time value swaps; identity off-port. */
-#ifdef PLATFORM_PORT
 #define	ONSCRN_SW16(x)	((UINT16)__builtin_bswap16((UINT16)(x)))
 #define	ONSCRN_SW32(x)	((UINT32)__builtin_bswap32((UINT32)(x)))
-#else
-#define	ONSCRN_SW16(x)	(x)
-#define	ONSCRN_SW32(x)	(x)
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 // Onscreen defines
@@ -260,14 +255,12 @@ typedef struct COnScreen_t
 void		COnScreen__Construct(COnScreen *pThis);
 void		COnScreen__Reset(COnScreen *pThis);
 void		COnScreen__Update(COnScreen *pThis) ;
-void		COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP);
-#ifdef PLATFORM_PORT
+void		COnScreen__Draw(COnScreen *pThis);
 BOOL		COnScreen__HudBelow(void);		/* health, lives and ammo go to the bottom screen */
 BOOL		COnScreen__BelowChanged(COnScreen *pThis);	/* once a frame: their picture there is out of date */
-void		COnScreen__DrawBelow(COnScreen *pThis, Gfx **ppDLP);
+void		COnScreen__DrawBelow(COnScreen *pThis);
 void		COnScreen__StageCrosshair(void);	/* the crosshair, where there is something to aim */
-#endif
-void		COnScreen__DrawWeaponSelection(COnScreen *pThis, Gfx **ppDLP) ;
+void		COnScreen__DrawWeaponSelection(COnScreen *pThis) ;
 void		COnScreen__SetHealth(COnScreen *pThis, int nHealth);
 void		COnScreen__SetLives(COnScreen *pThis, int nLives);
 void		COnScreen__SetTokens(COnScreen *pThis, int nTokens) ;
@@ -283,10 +276,10 @@ void		COnScreen__SetWalkRunIcon(COnScreen *pThis, INT32 nIcon) ;
 void		COnScreen__DisplayWeaponChoice(COnScreen *pThis, int nSelectPosition, BOOL Direction);
 void		COnScreen__QuickWeaponChange(COnScreen *pThis, int SelectPosition);
 BOOL		COnScreen__IsWeaponOverlayOn(COnScreen *pThis);
-void		COnScreen__DrawParticleLensFlares(COnScreen *pThis, Gfx **ppDLP);
-void		COnScreen__DrawLensFlare(COnScreen *pThis, Gfx **ppDLP, float sx, float sy, float Opacity, BOOL Sun, BOOL Blocked);
-void		COnScreen__DrawSunLensFlare(COnScreen *pThis, Gfx **ppDLP);
-void		COnScreen__DrawSun(Gfx **ppDL);
+void		COnScreen__DrawParticleLensFlares(COnScreen *pThis);
+void		COnScreen__DrawLensFlare(COnScreen *pThis, float sx, float sy, float Opacity, BOOL Sun, BOOL Blocked);
+void		COnScreen__DrawSunLensFlare(COnScreen *pThis);
+void		COnScreen__DrawSun(void);
 
 
 
@@ -300,14 +293,12 @@ void		COnScreen__DrawSun(Gfx **ppDL);
 // Box draw functions
 /////////////////////////////////////////////////////////////////////////////
 
-void COnScreen__InitBoxDraw(Gfx **ppDLP) ;
+void COnScreen__InitBoxDraw(void) ;
 
-void COnScreen__DrawBox(Gfx **ppDLP, INT32 X1, INT32 Y1, INT32 X2, INT32 Y2,
+void COnScreen__DrawBox(INT32 X1, INT32 Y1, INT32 X2, INT32 Y2,
 								UINT8 Red, UINT8 Green, UINT8 Blue, UINT8 Alpha) ;
 
-void COnScreen__DrawBoxOutLine(Gfx **ppDLP, INT32 X1, INT32 Y1, INT32 X2, INT32 Y2, INT32 Thickness,
-										 UINT8 Red, UINT8 Green, UINT8 Blue, UINT8 Alpha) ;
-void COnScreen__DrawHilightBox(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2, INT32 thick, BOOL invert,
+void COnScreen__DrawHilightBox(INT32 x1, INT32 y1, INT32 x2, INT32 y2, INT32 thick, BOOL invert,
 										 UINT8 red, UINT8 green, UINT8 blue, UINT8 alpha) ;
 
 
@@ -316,40 +307,26 @@ void COnScreen__DrawHilightBox(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 
 /////////////////////////////////////////////////////////////////////////////
 
 
-void COnScreen__DrawDigits(Gfx **ppDLP,
-									int nNumber,
+void COnScreen__DrawDigits(int nNumber,
 									int nX,
 									int nY) ;
 
-void COnScreen__DrawText(Gfx **ppDLP,
-								 char *String,
+void COnScreen__InitFontDraw(void) ;
+void COnScreen__DrawText(char *String,
 								 int nX, int nY,
 								 int Opacity, BOOL centre, BOOL shadow) ;
-void COnScreen__SetFontColor(Gfx **ppDLP, int tr, int tg, int tb, int br, int bg, int bb) ;
+void COnScreen__SetRowColor(BOOL selected) ;		/* the row of a menu */
+void COnScreen__SetFontColor(int tr, int tg, int tb, int br, int bg, int bb) ;
 void COnScreen__SetFontScale(float XScale, float YScale) ;
-void COnScreen__PrepareLargeFont(Gfx **ppDLP) ;
-void COnScreen__PrepareSmallFont(Gfx **ppDLP) ;
-void COnScreen__PrepareNintendoFont(Gfx **ppDLP) ;
+void COnScreen__PrepareLargeFont(void) ;
+void COnScreen__PrepareSmallFont(void) ;
+void COnScreen__PrepareNintendoFont(void) ;
 
-void COnScreen__Init16BitDraw(Gfx **ppDLP, int opacity) ;
-/* P5: publish the live ENV for a `gDPSetEnvColor` that is emitted OUTSIDE this file, so the native
- * S10 arm's precombine texels carry the same tint the GBI does (see the note above on16_env()). */
+void COnScreen__Init16BitDraw(int opacity) ;
+/* the tint of the next 16-bit block, for callers outside onscrn.c */
 void COnScreen__Set16BitEnv(int r, int g, int b, int a) ;
-void COnScreen__Draw16BitTexture(Gfx **ppDLP,
-										void *pTexture,
-										void *pOpacity,
-										int XPos, int YPos,
-										int TextureWidth, int TextureHeight) ;
-void COnScreen__Draw16BitScaledTexture(Gfx **ppDLP,
-											void *pTexture,
-											void *pOpacity,
-											float XPos, float YPos,
-											int TextureWidth, int TextureHeight,
-											float XScale, float YScale) ;
-
-
-void COnScreen__Draw16BitGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, INT16 X, INT16 Y) ;
-void COnScreen__Draw16BitScaledGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, float X, float Y, float XScale, float YScale) ;
+void COnScreen__Draw16BitGraphic(C16BitGraphic *Graphic, INT16 X, INT16 Y) ;
+void COnScreen__Draw16BitScaledGraphic(C16BitGraphic *Graphic, float X, float Y, float XScale, float YScale) ;
 
 
 
@@ -371,12 +348,10 @@ t_GameText *COnScreen__AddGameText(char *String) ;
 t_GameText *COnScreen__AddGameTextForTime(char *String, FLOAT Secs) ;
 t_GameText *COnScreen__AddGameTextWithId(char *String, int id) ;
 BOOL COnScreen__SearchForId(int id) ;
-void COnScreen__UpdateGameText(Gfx **ppDLP) ;
-#ifdef PLATFORM_PORT
-void COnScreen__DrawPerfReadout(Gfx **ppDLP, int WarpID, BOOL Paused) ;
+void COnScreen__UpdateGameText(void) ;
+void COnScreen__DrawPerfReadout(int WarpID, BOOL Paused) ;
 #ifdef THREEDS_UPDATER
-void COnScreen__DrawUpdateLine(Gfx **ppDLP) ;
-#endif
+void COnScreen__DrawUpdateLine(void) ;
 #endif
 
 
@@ -412,8 +387,8 @@ typedef struct s_CBarrel
 			m_YStep ;
 	int	m_Direction ;
 
-	void(*InitGraphics)(Gfx **ppDLP) ;
-	void(*DrawItem)(Gfx **ppDLP, int index, float x, float y, float xscale, float yscale, int alpha) ;
+	void(*InitGraphics)(void) ;
+	void(*DrawItem)(int index, float x, float y, float xscale, float yscale, int alpha) ;
 
 } CBarrel ;
 
@@ -421,7 +396,7 @@ void CBarrel__Construct(CBarrel *pThis, int items,
 								int x, int y, int xstep, int ystep,
 								float speed, int display) ;
 void CBarrel__Update(CBarrel *pThis) ;
-void CBarrel__Draw(CBarrel *pThis, Gfx **ppDLP) ;
+void CBarrel__Draw(CBarrel *pThis) ;
 
 
 /////////////////////////////////////////////////////////////////////////////

@@ -134,7 +134,7 @@ static void upload_material_uniforms(const TGfxMaterial *m) {
     if (s_u_prim >= 0) glUniform4f(s_u_prim, m->prim[0] / 255.0f, m->prim[1] / 255.0f, m->prim[2] / 255.0f, m->prim[3] / 255.0f);
     if (s_u_env  >= 0) glUniform4f(s_u_env,  m->env[0] / 255.0f,  m->env[1] / 255.0f,  m->env[2] / 255.0f,  m->env[3] / 255.0f);
     if (s_u_lit >= 0) glUniform1i(s_u_lit, (m->key.flags & TGFX_MF_LIGHTING) ? ((m->key.flags & TGFX_MF_LITBAKED) ? 2 : 1) : 0);
-    fx_gl_material(m);   /* graphics effects: the water reflection (gl/09_fx.inc) */
+    fx_gl_material(m);   /* the graphics effects (effects/gl/fx_gl.c) */
     if (s_u_shadeGain >= 0) glUniform1f(s_u_shadeGain, 1.0f);
     /* Texgen is per material; the coefficients are per frame (published at the marker) and
      * re-uploaded here so a de-duped material cannot inherit the previous flag. */
@@ -210,10 +210,8 @@ static void upload_uv_bias(const TGfxMaterial *m) {
     if (s_u_uvBias >= 0) glUniform2f(s_u_uvBias, bs, bt);
 }
 
-/* Upload current MVP + common uniforms. */
+/* Upload the common uniforms. */
 static void set_frame_uniforms(const TGfxMaterial *m, float texscale_s, float texscale_t, int use_tex) {
-    float mvp[16];
-    mat_mul(mvp, s_proj, s_mvstack[s_mvdepth]);
     glUseProgram(s_prog);
     s_native_prog_bound = 1;
     if (s_u_texScale >= 0) glUniform2f(s_u_texScale, texscale_s, texscale_t);

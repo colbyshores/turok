@@ -50,7 +50,7 @@ def main():
     rng = np.random.default_rng(7)
     worst = 0.0
     n = 0
-    off = dict(uv_quant=False, fog_en=False, fogwinv=False, shade_white=False, eye3d=False, water_en=False,
+    off = dict(uv_quant=False, fog_en=False, eye3d=False, water_en=False,
                heat_en=False, grass_en=False, wrefl_en=False)
     for k in range(4000):
         attrs, fv, ndir = sample(rng, 2 * k)

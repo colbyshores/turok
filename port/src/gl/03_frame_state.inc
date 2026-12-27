@@ -1,17 +1,7 @@
 /* === 03_frame_state.inc -- part of tgfx_gl.c (SINGLE TRANSLATION UNIT). ===
- * Frame clears, viewport and scissor, the matrix stack, lights, look-at, aspect, HUD mapping and fog
+ * Frame clears, viewport and scissor, lights, look-at, aspect, HUD mapping and fog
  * state.
  * Not a header; the include order in the host file is load-bearing. */
-/* Mid-frame depth reset: CEngineApp__ClearZBuffer stores the rect here at build time. Store
- * only: this runs while the display list is being built, before the frame it belongs to is open,
- * so a glClear here would hit the previous frame's target. The executor is
- * tgfx_clear_depth_apply, replayed at the staged clear's own marker, the same record-then-execute
- * rule as the frame clear above. */
-static int s_dcr[4];
-void tgfx_clear_depth_rect(int x0, int y0, int x1, int y1) {
-    s_dcr[0] = x0; s_dcr[1] = y0; s_dcr[2] = x1; s_dcr[3] = y1;
-}
-
 /* Executor of the mid-frame z reset that puts the first-person weapon on top of the world. It
  * is a real clear, not a full-screen quad: a quad would inherit the world pass's alpha test,
  * combiner and cull and can rasterise nothing
@@ -23,7 +13,6 @@ void tgfx_clear_depth_apply(void) {
     GLboolean sc_on, depth_mask_on;
     GLint sc_box[4];
     if (!s_inited) tgfx_init();
-    if (!tgfx_frame_owned()) return;      /* the fill rect is the clear */
     sc_on = glIsEnabled(GL_SCISSOR_TEST);
     glGetIntegerv(GL_SCISSOR_BOX, sc_box);
     glGetBooleanv(GL_DEPTH_WRITEMASK, &depth_mask_on);
@@ -92,13 +81,35 @@ int tgfx_sun_probe_result(uint32_t *mask) {
     return 1;
 }
 
-static int s_sil_on;      /* drawing into a shaped shadow's outline image (09_fx.inc, FX_SIL_SIZE square) */
-static int s_mirror_on;   /* drawing into the water's mirror image (09_fx.inc): half size, winding flipped */
+int g_tgfx_gl_target;     /* what the world draws go into (tgfx_gl.h) */
 /* The world draws' viewport: the game's, halved in the mirror image, or an outline image whole. */
 static void gl_world_viewport(void)
 {
-    if (s_sil_on) glViewport(0, 0, 128, 128);
-    else if (s_vp[2] > 0 && s_vp[3] > 0) glViewport(s_vp[0] >> s_mirror_on, s_vp[1] >> s_mirror_on, s_vp[2] >> s_mirror_on, s_vp[3] >> s_mirror_on);
+    const int half = g_tgfx_gl_target == TGFX_GL_MIRROR;
+    if (g_tgfx_gl_target == TGFX_GL_OUTLINE) glViewport(0, 0, TURFX_SIL_SIZE, TURFX_SIL_SIZE);
+    else if (s_vp[2] > 0 && s_vp[3] > 0) glViewport(s_vp[0] >> half, s_vp[1] >> half, s_vp[2] >> half, s_vp[3] >> half);
+}
+/* ... and their scissor: the game's in the frame, none in the mirror image, all but the rim of an outline (it clamps). */
+static void gl_world_scissor(void)
+{
+    glEnable(GL_SCISSOR_TEST);
+    if (g_tgfx_gl_target == TGFX_GL_OUTLINE) glScissor(1, 1, TURFX_SIL_SIZE - 2, TURFX_SIL_SIZE - 2);
+    else if (g_tgfx_gl_target == TGFX_GL_FRAME && s_sc[2] > 0 && s_sc[3] > 0) glScissor(s_sc[0], s_sc[1], s_sc[2], s_sc[3]);
+    else glDisable(GL_SCISSOR_TEST);
+}
+/* What the effects ask of the backend (tgfx_gl.h). */
+void       tgfx_gl_ready(void) { if (!s_inited) tgfx_init(); }
+void       tgfx_gl_use_program(void) { glUseProgram(s_prog); s_native_prog_bound = 1; }
+void       tgfx_gl_material_changed(void) { s_bound_valid = 0; }
+const int *tgfx_gl_game_viewport(void) { return s_vp; }
+int        tgfx_gl_tex_live(TGfxTex t) { const int i = (int) t - 1; return i >= 0 && i < s_ntex && s_textures[i].used; }
+void       tgfx_gl_tex_bind(int unit, TGfxTex t, GLint wrap)
+{
+    glActiveTexture(GL_TEXTURE0 + unit);
+    glBindTexture(GL_TEXTURE_2D, s_textures[(int) t - 1].tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
+    glActiveTexture(GL_TEXTURE0);
 }
 void tgfx_set_viewport(int x, int y, int w, int h) {
     /* Store only: the camera feeds this at display-list build time, before the frame is open. The
@@ -107,8 +118,7 @@ void tgfx_set_viewport(int x, int y, int w, int h) {
     s_vp[0] = x; s_vp[1] = y; s_vp[2] = w; s_vp[3] = h;
 }
 
-/* The frame's clear, as a real clear op over the stored intent's bands. Inert unless
- * tgfx_frame_owned() is nonzero.
+/* The frame's clear, as a real clear op over the stored intent's bands.
  * A clear must not be a full-screen quad: the quad rasterises through whatever alpha test, TEV
  * and cull the previous draw left bound; glClear ignores all of it
  * (vault: 30-architecture/patterns/quad-emulated-clear-inherits-the-raster-pipeline).
@@ -120,13 +130,12 @@ void tgfx_frame_clear_apply(int target_w, int target_h)
     TGfxFrameClear c;
     TGfxClearBand b[4];
     int n, i;
-    GLboolean sc_on, blend_on, at_on, cull_on, depth_mask_on;
+    GLboolean sc_on, blend_on, cull_on, depth_mask_on;
     GLint box[4];
     GLfloat prev_clear[4];
     float sx, sy;
 
     if (!s_inited) tgfx_init();
-    if (!tgfx_frame_owned()) return;              /* the fill rects are the clear */
     if (!tgfx_frame_clear_read(&c)) return;
     if (target_w <= 0 || target_h <= 0) return;
     sx = (float)target_w / (float)TGFX_SCREEN_WD;
@@ -134,11 +143,6 @@ void tgfx_frame_clear_apply(int target_w, int target_h)
 
     sc_on = glIsEnabled(GL_SCISSOR_TEST);
     blend_on = glIsEnabled(GL_BLEND);
-#ifdef GL_ALPHA_TEST
-    at_on = glIsEnabled(GL_ALPHA_TEST);
-#else
-    at_on = GL_FALSE;   /* core profile: no fixed-function alpha test to leak */
-#endif
     cull_on = glIsEnabled(GL_CULL_FACE);
     glGetBooleanv(GL_DEPTH_WRITEMASK, &depth_mask_on);
     glGetIntegerv(GL_SCISSOR_BOX, box);
@@ -156,9 +160,6 @@ void tgfx_frame_clear_apply(int target_w, int target_h)
     n = tgfx_frame_clear_bands(&c, b, 4);
     if (n > 0) {
         glDisable(GL_BLEND);        /* a fill rect is opaque; a leftover SRC_ALPHA would tint it */
-#ifdef GL_ALPHA_TEST
-        glDisable(GL_ALPHA_TEST);   /* ...and a leftover alpha test can discard it entirely */
-#endif
         glDisable(GL_CULL_FACE);    /* an unrotated screen quad's winding is not guaranteed */
         glDepthMask(GL_FALSE);      /* colour fills must not disturb the depth just cleared */
         glEnable(GL_SCISSOR_TEST);
@@ -179,19 +180,12 @@ void tgfx_frame_clear_apply(int target_w, int target_h)
     glScissor(box[0], box[1], box[2], box[3]);
     if (sc_on) glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
     if (blend_on) glEnable(GL_BLEND); else glDisable(GL_BLEND);
-#ifdef GL_ALPHA_TEST
-    if (at_on) glEnable(GL_ALPHA_TEST); else glDisable(GL_ALPHA_TEST);
-#endif
     if (cull_on) glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
     glDepthMask(depth_mask_on ? GL_TRUE : GL_FALSE);
 }
 void tgfx_set_scissor(int x, int y, int w, int h) {
     s_sc[0] = x; s_sc[1] = y; s_sc[2] = w; s_sc[3] = h;
 }
-
-/* ============================ transforms ============================ */
-void tgfx_set_projection(const float m[16]) { memcpy(s_proj, m, sizeof s_proj); }
-void tgfx_load_matrix(const float m[16]) { memcpy(s_mvstack[s_mvdepth], m, sizeof s_mvstack[0]); }
 
 /* ============================ lighting / fog ============================ */
 /* The engine's live G_FOG bit (see turok_gfx.h): 1 while the display list has fog enabled, 0
@@ -315,8 +309,6 @@ static inline float aspect_adjust_x(float x, float w) {
  * the backend keeps the staged quad and the immediate tgfx_2d_* path from each re-deriving it,
  * and keeps the game side free of widescreen knowledge. */
 void tgfx_hud_ndc(float px, float py, float *ox, float *oy) {
-    extern int g_cfg_widescreen;
-    extern float g_turok_aspect;
     /* The divisor is half the screen: the texrect build is `x / (4 * HALF_SCREEN_WIDTH) - 1` with
      * SCREEN_WIDTH = 320, i.e. `pixel_x / 160 - 1`. Dividing by 320/240 would halve every 2-D
      * rect's offset from the centre and shrink the HUD toward the middle of the screen.

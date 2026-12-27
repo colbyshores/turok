@@ -1,6 +1,10 @@
 /* turok_models.c -- the pack of new models: index, worker thread, resident looks (port/include/turok_models.h). */
 #include "turok_models.h"
-#include "turok_dev.h"         /* the boot log, compiled out of a release */
+#include "turok_crc32.h"
+#include "turok_config.h"
+#include "turok_hdtex.h"
+#include "turok_host.h"
+#include "turok_log.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,10 +20,6 @@
 #define MODEL_BUDGET   (256u << 20)
 #endif
 
-extern int g_cfg_new_models;                    /* config.c: 0 original, 1 new */
-extern int turokFindDataFile(const char *name, char *path, size_t n);
-extern uint32_t turokHdCartId(void);
-extern uint32_t tgfx_native_frame_no(void);
 
 #define MODEL_MAGIC   "TRKMDLP1"
 #define MODEL_VERSION 4u
@@ -51,28 +51,6 @@ static pthread_cond_t   s_wake = PTHREAD_COND_INITIALIZER;
 #define UNLOCK() pthread_mutex_unlock(&s_lock)
 #define WAKE()   pthread_cond_signal(&s_wake)
 #endif
-
-static void model_log(const char *s)
-{
-#if defined(PLATFORM_3DS)
-    plat3dsBootLog(s);
-#else
-    fprintf(stderr, "%s\n", s);
-#endif
-}
-
-uint32_t turokCrc32(const uint8_t *p, size_t n)
-{
-    uint32_t c = 0xFFFFFFFFu;
-    static uint32_t t[256];
-    size_t i;
-    if (!t[1]) {
-        uint32_t k, b, v;
-        for (k = 0; k < 256; k++) { for (v = k, b = 0; b < 8; b++) v = (v >> 1) ^ (0xEDB88320u & (0u - (v & 1u))); t[k] = v; }
-    }
-    for (i = 0; i < n; i++) c = (c >> 8) ^ t[(c ^ p[i]) & 0xFF];
-    return ~c;
-}
 
 /* Everything a draw will follow is inside the blob: checked once, here. */
 static int look_ok(const uint8_t *b, uint32_t size)
@@ -148,7 +126,7 @@ static void *worker(void *arg)
 
 void turokModelsInit(void)
 {
-    char path[512], line[160];
+    char path[512];
     size_t n;
     if (!turokFindDataFile("new_models.pak", path, sizeof path) || !(s_fp = fopen(path, "rb"))) return;
     if (fread(&s_hdr, 1, sizeof s_hdr, s_fp) != sizeof s_hdr || memcmp(s_hdr.magic, MODEL_MAGIC, 8) || s_hdr.version != MODEL_VERSION
@@ -170,12 +148,10 @@ void turokModelsInit(void)
 #else
     {   pthread_t t; if (pthread_create(&t, NULL, worker, NULL)) goto bad; pthread_detach(t); }
 #endif
-    snprintf(line, sizeof line, "[models] %s: %u looks, %u KB", path, (unsigned) s_hdr.nlooks, (unsigned) (s_hdr.file_size >> 10));
-    model_log(line);
+    turokLog("[models] %s: %u looks, %u KB", path, (unsigned) s_hdr.nlooks, (unsigned) (s_hdr.file_size >> 10));
     return;
 bad:
-    snprintf(line, sizeof line, "[models] %s is not usable - original models", path);
-    model_log(line);
+    turokLog("[models] %s is not usable - original models", path);
     fclose(s_fp);
     s_fp = NULL;
     free(s_ent);

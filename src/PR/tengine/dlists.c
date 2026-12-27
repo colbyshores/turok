@@ -4,19 +4,7 @@
 #include "tengine.h"
 #include "dlists.h"
 
-// Remember, viewport structures have 2 bits of fraction in them.
-// A z scale of G_MAXZ with no z translate gives better precision than G_MAXZ/2 + G_MAXZ/2.
-Vp vp =
-{
-  SCREEN_WD*2, SCREEN_HT*2, G_MAXZ, 0,		// scale
-  SCREEN_WD*2, SCREEN_HT*2, 0,		0,		// translate
-};
-
-
+// the light of the actors; scene.c gives it the colours and direction of the level
 Lights1 thelight = gdSPDefLights1(0x38,0x38,0x38,	// Ambient
 				  							 0xff, 0xff, 0xff, 	// Color
 				  							 -42, 30, -36);   	// Normal
-
-
-// initialize the RSP state:
-

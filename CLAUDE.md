@@ -83,18 +83,19 @@ The leak is the SGI/IRIX development tree Acclaim/Iguana used. What matters:
 | `baserom.us.v12.z64` | Retail US v1.2 ROM (user-supplied, gitignored): asset source, bundled in the CIA |
 | `src/PR/cartdata.dat` | The tree's own 6.49 MB cartridge asset blob (user-supplied, gitignored) |
 
-`src/PR/tengine/` by subsystem: boot/core (`boot.c`, `tengine.c`, `sched.c`, `memory.c`), rendering
-(`gdl.c`, `dlists.c`, `geometry.c`, `scene.c`, `romstruc.c`, `particle.c`, `fx.c`, `sun.c`), game/AI
+`src/PR/tengine/` by subsystem: boot/core (`tengine.c`, `memory.c`), rendering
+(`dlists.c`, `geometry.c`, `scene.c`, `romstruc.c`, `particle.c`, `fx.c`, `sun.c`), game/AI
 (`ai*.c`, `boss.c`, `trex.c`, `mantis.c`, `humvee.c`, `longhunt.c`, `campaign.c`, `pickup.c`, `warp.c`),
 player/camera (`camera.c`, `*cam.c`, `tmove.c`, `control.c`, `tcontrol.c`), collision (`*coll.c`,
 `collinfo.c`, `unicol.c`, `hash.c`), assets/IO (`cart.c`, `romstruc.c`, `unpack.c`, `textload.c`,
 `loadsave.c`, `persist.c`, `anim.c`, `mattable.c`), audio (`audio.c`, `audiomgr.c`, `audheap.c`), frontend
-(`frontend.c`, `onscrn.c`, `pause.c`, `options.c`, `attract.c`, `cheats.c`).
+(`frontend.c`, `onscrn.c`, `pause.c`, `options.c`, `menu*.c`, `levelkeys.c`, `attract.c`, `cheats.c`), capture
+hooks of developer builds (`qa_dev.c`).
 
 ### Hard facts from the source and ROM
 
 - **Original microcode**: `gspF3DEX_NoN` (F3DEX 1.x, no near clipping). It matters only for reading the
-  original display-list code; the port does not interpret display lists.
+  original sources; the port has no display lists.
 - **Compression**: RNC ProPack methods 1 and 2; the decompressor is in-tree (`unpack.c`, `pp.h`,
   `huffman.c`) and compiles natively.
 - **ROM header**: byte order `0x80371240` (`.z64`), entry `0x80000400`, game code `NTUE` (US), version
@@ -125,8 +126,8 @@ player/camera (`camera.c`, `*cam.c`, `tmove.c`, `control.c`, `tcontrol.c`), coll
 
 **Golden rules (inherited from the sibling ports):**
 
-- Keep `src/PR/tengine/**` game logic unmodified wherever possible. Platform divergence goes behind
-  `#ifdef PLATFORM_PORT` / `#ifdef PLATFORM_3DS`, and ideally lives in `port/`.
+- Keep `src/PR/tengine/**` game logic (AI, collision, movement, timing) as it is. The N64 build is gone, so there is
+  no `PLATFORM_PORT`; what differs between PC and 3DS is behind `PLATFORM_3DS`, and ideally lives in `port/`.
 - **PC first.** Headless capture (`TUROK_CAPTURE_FRAME`, `tools/golden_capture.sh`) is the parity oracle.
 - **One depth space**: normalize in the HAL (`tgfx_common.c`), not per backend.
 - **Endianness is the dominant bug class.** Swap structure (counts, offsets, headers) at the typed consumer
@@ -146,19 +147,19 @@ turok/
 ├── src/PR/tengine/**     original engine
 ├── lib/ultralib/         vendored portable libultra;  lib/citro3d/  vendored citro3d
 ├── port/
-│   ├── include/          turok_gfx.h (native HAL), turok_port.h (force-include), turok_align.h,
-│   │                     turok_env.h (env switch table), turok_voice.h, platform.h, …
+│   ├── include/          turok_gfx.h (native HAL), turok_port.h (force-include), turok_config.h (every setting),
+│   │                     turok_log.h, turok_frame.h (logic tick, frame clock), turok_align.h, turok_env.h, …
 │   ├── src/              tgfx_common.c, tgfx_gl.c, tgfx_c3d.c (+ their common/, gl/, c3d/ NN_*.inc slices),
 │   │                     tgfx_frame.c, tgfx_resid.c, os_shim.c, romdata.c, turok_main.c, turok_gfx.c, config.c,
 │   │                     turok_amixer.c, turok_audiobank.c, turok_adpcm.c, turok_voice.c,
 │   │                     voice_3ds.c, voice_soft.c, audio.c / audio_3ds.c, input.c / input_3ds.c,
-│   │                     sys_3ds.c, linheap_3ds.c, net3ds_log.c, gu/ (matrix helpers)
-│   ├── fast3d/           window managers and API glue: gfx_sdl2.cpp, gfx_egl.cpp, gfx_osmesa.cpp,
-│   │                     gfx_opengl.cpp, gfx_3ds.c, gfx_citro3d.cpp, shaders/gfx_citro3d.v.pica
+│   │                     sys_3ds.c, linheap_3ds.c, gu/ (matrix helpers)
+│   ├── fast3d/           window managers and API glue: gfx_sdl2.cpp, gfx_egl.cpp,
+│   │                     gfx_opengl.cpp, gfx_3ds.c, gfx_citro3d.cpp, shaders/
 │   └── tools/            memcpy_guard.c (debug builds)
 ├── tools/                build_port.sh, verify_identical.sh, golden_capture.sh, dettick_ab.sh,
-│                         pristine_census.sh, check_unaligned_stores.sh, turok_rom.py, …
-├── docs/                 CODE_CONVENTIONS.md, GBI_FREE_SPEC.md, perf/, merge-evidence/, gbi-free/
+│                         pristine_census.sh, check_unaligned_stores.sh, …
+├── docs/                 CODE_CONVENTIONS.md, GBI_FREE_SPEC.md, RELEASE_NOTES.md, hd-enemies/
 └── Makefile.3ds          3DS build (devkitARM + libctru + citro3d)
 ```
 
@@ -170,13 +171,13 @@ The `fast3d/` directory name is historical: it holds no interpreter any more.
 
 | N64 mechanism | Original site | Host replacement |
 |---------------|---------------|------------------|
-| PI/DMA cart read | `cart.c`, `romstruc.c`, `boot.c` | `romdata.c` (`osPiStartDma` → `memcpy` from the loaded blob) |
+| PI/DMA cart read | `cart.c`, `romstruc.c` | `romdata.c` (`osPiStartDma` → `memcpy` from the loaded blob) |
 | RNC decompression | `unpack.c`, `pp.h`, `huffman.c` | the in-tree source, compiled natively |
-| RSP graphics task | `gdl.c`, `dlists.c`, `sched.c` | the native draw stream (`turok_gfx.h`), replayed by `tgfx_gl.c` / `tgfx_c3d.c` |
+| RSP graphics task | `tengine.c` (`scSendCommand`) | the native draw stream (`turok_gfx.h`), replayed by `tgfx_gl.c` / `tgfx_c3d.c` |
 | RSP audio task | `audiomgr.c`, `audheap.c` | `turok_amixer.c` (classic-ABI Acmd interpreter); on 3DS the DSP voice engine (`voice_3ds.c`) |
 | VI present | `osViSwapBuffer` | `os_shim.c` → `turok_gfx.c` → `tgfx_frame.c` |
 | AI audio out | `osAiSetNextBuffer` | SDL queue (`audio.c`) / ndsp (`audio_3ds.c`), each on its own audio thread |
-| Threads, scheduler | `tengine.c`, `sched.c` | cooperative shims in `os_shim.c`; `turok_main.c` drives one frame per iteration |
+| Threads, scheduler | `tengine.c` | none: `turok_main.c` calls the game's loop; `scSendCommand` in `os_shim.c` draws and shows a frame |
 | Controller | `control.c`, `tcontrol.c`, `osContRead` | `input.c` (SDL) / `input_3ds.c` (HID) |
 
 ---
@@ -192,7 +193,7 @@ The `fast3d/` directory name is historical: it holds no interpreter any more.
 | M4 | Audio | done: music and SFX; DSP voices on 3DS |
 | M5 | Levels load and play | done: the full campaign is playable on PC and 3DS |
 | M6 | Rendering fidelity (fog, particles, sun, HUD) | in the native renderer; parity tracked by the golden captures |
-| M7 | Old 3DS memory and performance | ongoing: 64 MB Old 3DS, stable 30 fps target (`docs/perf/`) |
+| M7 | Old 3DS memory and performance | ongoing: 64 MB Old 3DS, stable 30 fps target (measurements: vault `90-archive/turok-docs-2.7`) |
 
 The first public 3DS release was 2026-07-06 (see §8). Per-milestone history is in the vault
 (`10-projects/turok/`).
@@ -201,7 +202,6 @@ The first public 3DS release was 2026-07-06 (see §8). Per-milestone history is 
 
 ## 6. ROM and asset tooling
 
-- `tools/turok_rom.py`: ROM header, cart directory walk, RNC block listing.
 - `tools/build_voicepack.sh`: builds the 3DS DSP-ADPCM voice pack from the owner's ROM.
 - The runtime reads the ROM from the repo root on PC and `sdmc:/3ds/turok/` or RomFS on 3DS.
 
@@ -567,7 +567,7 @@ that needs a human (e.g. dumping `dspfirm.cdc`, a Mandarine restart). Otherwise:
 
 A shipped/play build has ALL diagnostics OFF (commit `6d480f2`). When the user says **"turn on debugging"**, flip
 these ON (do all that fit the task; the boot traces + the crash log + gdbstub are the usual trio); **"turn off
-debugging" / "clean build"** = revert them. Most are runtime flags (NO rebuild) — only #4 needs a rebuild.
+debugging" / "clean build"** = revert them. All are runtime flags (NO rebuild).
 
 1. **Boot/trace logging (`plat3dsBootLog` / the `BL("…")` lines + `svcOutputDebugString`).** Runtime, no rebuild.
    - ON: add a line `debug 1` to `sdmc:/3ds/turok/turok.dev.cfg` (developer keys; host:
@@ -595,14 +595,10 @@ debugging" / "clean build"** = revert them. Most are runtime flags (NO rebuild) 
    `HW.Memory <Error> … unmapped ReadNN @ 0x<addr> at PC 0x<pc>` → `arm-none-eabi-addr2line -f -e build_3ds/turok.elf
    0x<pc>`. `@ 0xEA00…`/garbage = wild ptr; `@ 0x0000000C/E` = NULL+offset field (Mandarine returns 0/continues =
    "tolerated", but a real-HW abort); same-PC repeated = a spin.
-4. **Diagnostic `__appInit` (pre-`main` thread/service probe — ONLY for a pre-main hang).** Needs a rebuild.
-   - ON: add `-DTUROK_DIAG_APPINIT` to `Makefile.3ds` `DEFINES` + `make -f Makefile.3ds`. Strong `__appInit` mirroring
-     libctru's order with clean gdb-breakpoint boundaries + a test-thread probe + `svcOutputDebugString` traces.
-     OFF: drop the define (libctru's weak `__appInit` is the default).
-5. **Audio / ndsp.** `audio_3ds` defaults to `1`: `ndspInit`, music and SFX through the DSP voice engine
+4. **Audio / ndsp.** `audio_3ds` defaults to `1`: `ndspInit`, music and SFX through the DSP voice engine
    (`voice_3ds.c`). Retail hardware always has `dspfirm.cdc`; on an emulator without it `ndspInit` hangs, so put
    `audio_3ds 0` in `turok.dev.cfg` for a silent run.
-6. **PC-side debugging (the ground-truth target — fastest iteration).** `tools/build_port.sh debug` (-O0 +
+5. **PC-side debugging (the ground-truth target — fastest iteration).** `tools/build_port.sh debug` (-O0 +
    memcpy/SIGSEGV guard), `tools/build_port.sh ubsan` (-fsanitize=alignment, the ARM-alignment pre-flight),
    `TUROK_WATCHDOG=1` (backtrace a freeze), `romdata.c` DMA logging. Headless audio: `TUROK_AUDIO_WAV=x.wav`.
    Host test switches (env table, `port/include/turok_env.h`): `TUROK_FAR_SPLIT=1` runs the 3DS far-clip split
@@ -636,59 +632,12 @@ or a reboot for a hard wedge. Never `rm -rf /tmp/.mount_mandar*` while one is li
 
 ---
 
-## ★★★ NETWORK TELEMETRY (`n3dlink`) — the diagnostic channel moves OFF the SD card (2026-08-05) ★★★
+## Debugging on the real console
 
-> **THE WIRE FORMAT IS A CONTRACT SHARED BY THREE REPOS** — this port, `../perfect_dark`, and the
-> `netload_stub` host daemon. It is written down ONCE, in the Obsidian vault:
-> **`20-runbooks/3ds-network-telemetry-contract-udp-log-blob-command.md`**. Do NOT change the packet
-> layout, type ids or ports here alone; `port/src/net3ds_log.{c,h}` is intentionally byte-identical
-> to Perfect Dark's copy, so a fix in one must be ported to the other. Two divergent copies of a wire
-> implementation is precisely the drift the contract exists to prevent.
+The Luma3DS GDB stub gives real breakpoints and backtraces on hardware without a code change: Rosalina → Debugger
+Options → enable, then `arm-none-eabi-gdb build_3ds/turok.elf -ex 'target remote <3ds-ip>:4003'`. Breakpoints, not
+Ctrl-C: the stub cannot cleanly interrupt a running target.
 
-**WHY IT MATTERS HERE SPECIFICALLY.** `plat3dsBootLog` does `fopen`/`fputs`/`fflush`/`fclose` **per
-line**, deliberately, so a data abort cannot lose the trail. On real hardware that is ~1-4 ms per
-line. The sibling Perfect Dark port hit the consequences four separate times — a diagnostic build
-running at ~6 fps and read as a *renderer* regression, a failed `fopen` costing 6.7 ms/frame and
-blamed on a camera clamp, and (worst) a 288 KB screenshot write **between A/B capture arms that moved
-the camera and invalidated two published comparisons**. That last one is not a performance problem;
-it is the instrument changing what it measures.
-
-**AS BUILT (`TUROK_NETLOG`, default 0):** `port/src/net3ds_log.{c,h}`, armed by `plat3dsNetLogInit()`,
-which must run **after** `turokConfigLoad` (so the `debug 1` gate is known) and after libctru init.
-**Nothing calls `plat3dsNetLogInit()` today**, so the sink has never been armed and every line goes to the
-SD. Developer builds only: `TUROK_DEV=0` (the `release` target) does not link `net3ds_log.c`.
-When armed, `plat3dsBootLog` sends the line as a UDP datagram and skips the SD; otherwise the old path
-runs unchanged. Host from `sdmc:/3ds/turok/netlog.txt` (`ip` or `ip:port`), else broadcast.
-★ It PRESERVES the property the per-line `fopen` exists for — the line has left the process before the
-call returns — while removing the stall.
-
-**★ THE RULES (each is a failure the sibling port already paid for):**
-1. **Non-blocking socket, counted drops, no retries.** A blocking send is the SD stall relocated.
-2. **★★★ ABSENCE MUST NOT READ AS ZERO.** Per-stream sequence numbers + a periodic `STAT` packet, so
-   "the instrument is silent" and "the instrument measured nothing" stay distinguishable. Confusing
-   those two is the most repeated diagnostic failure across both ports.
-3. **The daemon is NEVER required** — nothing listening means datagrams drop and the game is fine.
-4. **Cannot be armed before `main()`.** `socInit` needs the heap and `soc:U`; creating anything before
-   the C runtime is up is a documented crash class on this platform (PD saw a prefetch abort with the
-   loader's path string in `pc`). Early-boot traces stay on `svcOutputDebugString`.
-5. **Keep it switchable off**, and after enabling it re-check that a known-good arm still reproduces —
-   a network path is new run-to-run variance in a harness whose value is that arms are comparable.
-
-**★ HONEST LIMITATION, and the upgrade path if this port ever needs it:** the send happens on the
-CALLING thread (this port has no async log drain). A non-blocking `sendto` is microseconds, so it is a
-large improvement — but if Turok ever logs per-draw the way PD does, adopt PD's staging-buffer +
-low-priority drain thread as well. Batching is what makes that cheap; per-line datagrams are merely
-cheaper.
-
-**☒ `3dslink -s` / `link3dsConnectToHost` is NOT the transport** (fallback only): that socket exists
-only when launched by `3dslink`, dies at any chain-load, and is a blocking TCP write on the calling
-thread.
-
-**★ FREE AND UNUSED: the Luma3DS Rosalina GDB stub** — Rosalina → Debugger Options → enable, then
-`arm-none-eabi-gdb build_3ds/turok.elf -ex 'target remote <3ds-ip>:4003'`. Real breakpoints and
-backtraces on hardware with no code change; far better than hand-decoding Luma dumps. Breakpoints, not
-Ctrl-C (the stub cannot cleanly interrupt a running target).
-
-**⚠ STATUS: BUILT AND LINK-VERIFIED (`TUROK_NETLOG=0` and `=1`) BUT NOT RUNTIME-VERIFIED** — the host
-daemon does not exist yet, so no packet has ever been sent. Do not report it as working until a run
-shows HELLO + STAT arriving.
+After a crash: `tools/hw_atm.sh artifacts` and `retrieve DIR` (branch `audit/o3ds-sonnet-review`) fetch Luma's reports;
+match their `pc` with `addr2line` against the same build's ELF. The UDP log sink this port once had was never armed and
+is gone; the wire format is in the vault (`20-runbooks/3ds-network-telemetry-contract-udp-log-blob-command.md`).

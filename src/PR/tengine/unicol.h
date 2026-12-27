@@ -108,7 +108,6 @@ int				CCollide__GetGroundBehavior(CCollide *pThis, CGameRegion *pCurrentRegion)
 #define			CCollide__InitSlideSurface(pThis) (pThis)->SlidingType = SLIDING_TYPE_NONE
 #define			CCollide__ClearSlideSurface(pThis) (pThis)->NextSlidingType = SLIDING_TYPE_NONE
 
-#define			CCollide__IsSliding(pThis) ((pThis)->SlidingType != SLIDING_TYPE_NONE)
 
 #define			CCollide__UpdateNextSlideSurface(pThis) {		\
 		(pThis)->SlidingType = (pThis)->NextSlidingType;		\

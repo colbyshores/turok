@@ -21,7 +21,7 @@ typedef u32 Handle;
 #define KEY_B 2u
 #define KEY_START 8u
 #define KEY_Y 2048u
-static inline u64 svcGetSystemTick(void) { return 0; }
+extern "C" unsigned long long svcGetSystemTick(void);
 
 #define R_SUCCEEDED(res) ((res) >= 0)
 #define R_FAILED(res)    ((res) < 0)
@@ -34,7 +34,6 @@ typedef struct MockThread *Thread;
 typedef void (*ThreadFunc)(void *);
 Thread threadCreate(ThreadFunc entry, void *arg, size_t stack_size, int prio, int core_id, bool detached);
 Result threadJoin(Thread thread, u64 timeout_ns);
-Result APT_CheckNew3DS(bool *out);
 #ifndef CUR_THREAD_HANDLE
 #define CUR_THREAD_HANDLE 0xFFFF8000u
 #endif

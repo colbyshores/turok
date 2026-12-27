@@ -9,7 +9,7 @@ gate or a rule is added.
 
 | rule | enforced by | how to run | notes |
 |---|---|---|---|
-| R1 FPSCR FZ+DN per float thread | **review-only** (listed) | `tools/gates_vfp.py build_3ds` prints every `threadCreate` site and whether the worker reads/sets FPSCR | Whether a thread does float math, and that the libctru entry path set FZ/DN, needs reading + a device read-back; the list makes a new thread visible. Today: `audioThreadMain` (reads FPSCR at entry), `ls_side_main` (linheap probe, no float math), `hd_worker` (texture-pack reader, `08_hdtex.inc`: 0 VFP instructions in `hd_worker`/`hd_load`/`hd_skip`, calls only libc file I/O and the LightLock/LightSemaphore API, no malloc/free since the read pool; checked 2026-12-18), `diag_testthread` (`TUROK_DIAG_APPINIT` only) |
+| R1 FPSCR FZ+DN per float thread | **review-only** (listed) | `tools/gates_vfp.py build_3ds` prints every `threadCreate` site and whether the worker reads/sets FPSCR | Whether a thread does float math, and that the libctru entry path set FZ/DN, needs reading + a device read-back; the list makes a new thread visible. Today: `audioThreadMain` (reads FPSCR at entry), `hd_worker` (texture-pack reader, `08_hdtex.inc`: 0 VFP instructions in `hd_worker`/`hd_load`/`hd_skip`, calls only libc file I/O and the LightLock/LightSemaphore API, no malloc/free since the read pool; checked 2026-12-18), `fxw_worker` (the water maps, sets it with `plat3dsFloatMode`) |
 | R2 no float->int in hot loops | `gates_vfp` (check.sh), ratchet | same | `vcvt*.s32/u32` + `__aeabi_f2iz`-family + `lroundf`... in hot functions |
 | R2/R3/R4/R6/R11 for the graphics code (effects, texture packs, texture decode) | `check_fx_arm_ops` (check.sh) **as well as** `gates_vfp` | `tools/check_fx_arm_ops.sh build_3ds --table` | Kept beside `gates_vfp` (2026-12-18 graphics-all merge): on the 44 per-frame effect functions both agree exactly (f2i+f2iz = R2, cmpb = R3, idiv = R11, libm = R6; all 0 except the pinned sun probe). `check_fx_arm_ops` additionally judges the 24 **per-texture** first-use functions (`08_hdtex.inc` lookups, `textload.c` decode + hash + identity cache), which are not in the hot corpus, and it fails on any libm call there, which `gates_vfp` only prints |
 | R3 no float compare driving control flow in hot loops | `gates_vfp`, ratchet | same | `vmrs APSR_nzcv`; gameplay predicates are baselined/pinned, not "fixed" |
@@ -57,10 +57,9 @@ gate or a rule is added.
 | never `#ifdef`-fork game logic when a port/ accessor will do | `check_conventions` C1 (count only) | same | whether an accessor "would do" is review |
 | single ROM read seam (`romPiRead`, romdata.c) | `check_conventions` C4 (references to `romPiRead` / `turokRomPath` / the ROM file name outside romdata.c, ratchet: 8 / 3 files) | same | |
 | fix Fast3D decode once in gfx_pc.cpp | obsolete (Fast3D removed); `check_no_fast3d` (check.sh) holds "no rasteriser in the 3DS ELF" | `tools/check_no_fast3d.sh build_3ds/turok.elf` | |
-| no GBI emission from game TUs | `gbi_census` (check.sh) | `tools/gbi_census.sh` | |
 | clean build after a `-D` change | **review-only** (procedure); `tools/build_port.sh` compiles fresh | | |
 | harness markers minimal, `TUROK_HW_HARNESS` only in `turok_hwinstr.h` | `check_hwi_sites` (check.sh) | `tools/check_hwi_sites.sh` | |
-| harness never ships (`TUROK_HW_HARNESS`, `TUROK_AUTOQUIT`, `VERIFY_CFLAGS`, `CMDDUMP`, `TEXPOOL_STRESS`, `TUROK_DEV=1`) | `Makefile.3ds` `release` `$(error ...)` | `make -f Makefile.3ds release` | |
+| harness never ships (`TUROK_HW_HARNESS`, `TUROK_AUTOQUIT`, `VERIFY_CFLAGS`, `CMDDUMP`, `TUROK_DEV=1`) | `Makefile.3ds` `release` `$(error ...)` | `make -f Makefile.3ds release` | |
 | never merge `hw-soak` into master | **review-only** (branch protection on the fork) | | |
 | `DoApplicationJump` never | `check_conventions` C5 (baseline 0, any site fails) | same | |
 | release contains `voicepack/voices.pak` | `Makefile.3ds release` via `tools/release_voicepack.sh` (fails without it) | | |
@@ -70,7 +69,7 @@ gate or a rule is added.
 | "no behaviour change" proof for cleanups | `tools/verify_identical.sh` (manual) | | |
 | 3DS warnings 232 / `.f64` 828 | `gates_vfp` census rows W (15 compile warnings per TU; the link's 217 per-object enum notes make 232) and F64 (828, the linked ELF) | `tools/gates_vfp.py build_3ds` | |
 | `pkill -x turok`, never `-f`; `|| true` under `set -e` | **review-only** (shell procedure) | | |
-| vault: findings written to `10-projects/turok/findings/` | **review-only** | `tools/check-vault.sh` checks the MCP is reachable | |
+| vault: findings written to `10-projects/turok/findings/` | **review-only** | | |
 
 ## Gaps (cheap checks not added, for the owner)
 

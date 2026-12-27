@@ -37,6 +37,15 @@ void *turokAudioBankFile(int bank);
 /* Describe a wave of a registered bank; returns 0 when `w` lies in none of them. */
 int turokAudioWaveInfo(const struct ALWaveTable_s *w, TurokWaveInfo *out);
 
+/* The synthesizer's event queues (turoksnd/abi/event.c, sndplayer.c): posts, posts dropped because a queue was full,
+ * and posts that were not made because they changed nothing. */
+extern unsigned long g_alEvtqPosts, g_alEvtqDropped, g_alSndpCoalesced;
+
+/* The software mixer (turok_amixer.c): cycles and calls per opcode since the last take, and one VADPCM frame decoded. */
+void turokAudioMixerProfile(int on);
+void turokAudioMixerProfileTake(unsigned long long t[16], unsigned n[16]);
+int  turokAmixerDecodeVadpcm(int order, int npredictors, const int16_t *book, const uint8_t *frames, int nframes, int16_t *pcm);
+
 /* TUROK_WAVEDUMP=<dir>: write every wave of both banks to <dir> and exit (see turok_wavedump.c). */
 void turokWaveDumpIfRequested(void);
 

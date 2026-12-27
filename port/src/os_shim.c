@@ -1,10 +1,8 @@
 /* os_shim.c — libultra (os*) shims for the Turok host port.
  *
- * The port is single-threaded and cooperative. osCreateThread/osStartThread record a thread but do not
- * spawn one; the host driver (turok_main.c) calls the game's entry chain directly. OSMesgQueue is a real
- * ring buffer, so the game's producer/consumer handshakes resolve synchronously. The RCP is virtual:
- * osSpTaskStartGo replays the frame's staged native draws (turokGfxRun), and osViSwapBuffer paces, steps
- * and presents the frame.
+ * The game runs on one thread: the host driver (turok_main.c) calls its loop. OSMesgQueue is a real
+ * ring buffer, so the game's producer/consumer handshakes resolve synchronously. scSendCommand replays the
+ * frame's staged native draws (turokGfxRun) and presents it with osViSwapBuffer, which also paces and steps.
  *
  * Of the game's headers it includes only <ultra64.h>, so the libultra API types match the game.
  */
@@ -17,37 +15,29 @@
 #include <time.h>
 #include <ultra64.h>
 #include "turok_hwinstr.h"
+#include "plat_3ds.h"
 #include "turok_dev.h"
+#include "turok_audio.h"
+#include "input.h"
+#include "turok_config.h"
+#include "turok_host.h"
+#include "turok_voice.h"
 #include "turok_realstep.h"
 #include "turok_perf.h"   /* the frame readout's wait hooks */
+
+/* The libc functions used directly are declared here: <string.h> conflicts with libultra's bzero/bcmp. */
+extern void *memcpy(void *, const void *, size_t);
+extern void *memset(void *, int, size_t);
+extern int   memcmp(const void *, const void *, size_t);
+extern char *strchr(const char *, int);
 /* note: no <string.h> — glibc's <strings.h> bcopy/bzero conflict with libultra's
  * os_libc.h declarations. Use __builtin_mem* (no header, no conflict). */
 #define memset __builtin_memset
 
-/* romdata seam */
-extern void romPiRead(void *dst, u32 devAddr, u32 nbytes);
-
 /* ---- global libultra data the game reads -------------------------------- */
 s32       osTvType   = OS_TV_NTSC;          /* drives refresh_rate = 60Hz in CEngineApp__Main */
-void     *osRomBase  = (void *)0xB0000000;
-OSViMode  osViModeTable[1];                 /* dummy; game configures VI via osViSetMode */
 
-/* ---- threads (cooperative; entries invoked by the driver) --------------- */
-void osCreateThread(OSThread *t, OSId id, void (*entry)(void *), void *arg,
-                    void *sp, OSPri pri)
-{
-    if (!t) return;
-    t->id = id; t->priority = pri; t->next = 0; t->queue = 0;
-    /* stash entry/arg in the context PC/A0 slots so the driver can find them */
-    t->context.pc = (u64)(uintptr_t)entry;
-    t->context.a0 = (u64)(uintptr_t)arg;
-    t->state = OS_STATE_STOPPED;
-}
-void  osStartThread(OSThread *t)              { if (t) t->state = OS_STATE_RUNNABLE; }
-void  osStopThread(OSThread *t)               { if (t) t->state = OS_STATE_STOPPED; }
-void  osDestroyThread(OSThread *t)            { (void)t; }
-void  osYieldThread(void)                     { }
-OSId  osGetThreadId(OSThread *t)              { return t ? t->id : 0; }
+/* ---- threads: the game asks only for priorities --------------------------- */
 OSPri osGetThreadPri(OSThread *t)             { return t ? t->priority : 0; }
 void  osSetThreadPri(OSThread *t, OSPri p)    { if (t) t->priority = p; }
 
@@ -114,13 +104,11 @@ static long g_tick_span_ns = 0;                /* wall time from one logic tick 
  * clock_gettime(CLOCK_MONOTONIC) is too coarse: the 33 ms tick gate misfires and frames judder. The ARM11
  * system tick (also gfx_3ds.c's FPS clock) has sub-µs resolution and is always monotonic. */
 #ifdef PLATFORM_3DS
-extern unsigned long long svcGetSystemTick(void);
-#define PORT_ARM11_HZ 268111856ULL              /* SYSCLOCK_ARM11 */
 static void port_mono(struct timespec *ts)
 {
     unsigned long long t = svcGetSystemTick();
-    ts->tv_sec  = (time_t)(t / PORT_ARM11_HZ);
-    ts->tv_nsec = (long)(((t % PORT_ARM11_HZ) * 1000000000ULL) / PORT_ARM11_HZ);
+    ts->tv_sec  = (time_t)(t / ARM11_HZ);
+    ts->tv_nsec = (long)(((t % ARM11_HZ) * 1000000000ULL) / ARM11_HZ);
 }
 #else
 static void port_mono(struct timespec *ts) { clock_gettime(CLOCK_MONOTONIC, ts); }
@@ -156,7 +144,7 @@ static long long port_elapsed_ns(const struct timespec *now, const struct timesp
     return (long long)(now->tv_sec - then->tv_sec) * 1000000000LL + (now->tv_nsec - then->tv_nsec);
 }
 
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 /* DETTICK (host only, default off): TUROK_TICK_DIV=N fires the logic tick on every Nth present and
  * feeds the render interpolation k/N for the k-th render-only frame. No wall clock is read anywhere
  * in this mode (no cap sleeps, no tick/field accounting), so a run is a pure function of the build +
@@ -174,8 +162,6 @@ static int dettick_div(void)
     }
     return g_dettick_div;
 }
-void turok_statehash_print(unsigned p, unsigned gf, unsigned rng, unsigned n, unsigned crc)
-{ fprintf(stderr, "[statehash] p=%u gf=%u rng=%08x n=%u crc=%08x\n", p, gf, rng, n, crc); }
 #define DETTICK_ON() (dettick_div() > 0)
 #else
 #define DETTICK_ON() 0
@@ -201,7 +187,6 @@ int turok_framecap30(void) { return s_cap30; }
  * 60 Hz field, does not run at half speed when it steps only on 30 Hz ticks. */
 int turok_tick_step_fields(void)
 {
-    extern float refresh_rate;
     long long hz;
     if (s_realstep != 0 || g_tick_interval_ns <= 0 || DETTICK_ON()) return 0;
     hz = (refresh_rate < 55.0f) ? 50 : 60;
@@ -217,14 +202,12 @@ int turok_tick_step_fields(void)
  * ~0.30). g_tick_last/g_tick_span_ns only change in osViSwapBuffer, so the first caller after a present
  * samples the clock and every later caller in that scene gets the same value; the sample is taken at the first
  * consumer (after the blocking present returned), never inside osViSwapBuffer, so it cannot be stale by the
- * present's wait. s_alpha_scene is bumped once per present. Clock reads attributable to the visual alpha are
- * counted in g_turok_alpha_reads (target: <= 1 per presenting scene). */
+ * present's wait. s_alpha_scene is bumped once per present. */
 static unsigned s_alpha_scene = 1, s_alpha_cached_scene = 0;
 static float    s_alpha_cached;
-unsigned        g_turok_alpha_reads;
 float turok_render_alpha(void)
 {
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
     if (DETTICK_ON()) return g_dettick_alpha;
 #endif
     if (s_cap30 || g_tick_interval_ns <= 0 || g_tick_last.tv_sec == 0) return 0.0f;
@@ -235,7 +218,6 @@ float turok_render_alpha(void)
         float a = (float)el / (float)g_tick_span_ns;
         s_alpha_cached = a < 0.0f ? 0.0f : (a > 1.0f ? 1.0f : a);
         s_alpha_cached_scene = s_alpha_scene;
-        g_turok_alpha_reads++;
     }
     return s_alpha_cached;
 }
@@ -268,8 +250,7 @@ s32 osRecvMesg(OSMesgQueue *mq, OSMesg *msg, s32 flag)
                 last = now;
             }
         }
-        extern void turokVideoSwap(void *);
-        turokVideoSwap((void *)0);
+        turokVideoSwap();
         if (msg) *msg = (OSMesg)&g_retrace_msg;
         return 0;
     }
@@ -289,9 +270,6 @@ void osSetEventMesg(OSEvent e, OSMesgQueue *mq, OSMesg msg)
 }
 
 /* ---- PI / DMA (cartridge reads) → romdata seam -------------------------- */
-void osCreatePiManager(OSPri pri, OSMesgQueue *cmdQ, OSMesg *cmdBuf, s32 n)
-{ (void)pri;(void)cmdQ;(void)cmdBuf;(void)n; }
-
 s32 osPiStartDma(OSIoMesg *mb, s32 pri, s32 dir, u32 devAddr, void *vAddr,
                  u32 nbytes, OSMesgQueue *mq)
 {
@@ -313,30 +291,9 @@ u32 osVirtualToPhysical(void *p) { return (u32)(uintptr_t)p; }
 volatile const char *g_turok_phase = "boot";
 volatile unsigned    g_turok_hb    = 0;
 
-/* ---- SP (graphics/audio task) — virtual RCP: gfx task -> native replay ---- */
-extern void turokGfxRun(void *dl);          /* turok_gfx.c: replay the frame's staged native draws */
-void osSpTaskLoad(OSTask *t)        { (void)t; }   /* load is a no-op; we run on StartGo */
-void osSpTaskStartGo(OSTask *t)
-{
-    if (t && t->t.type == M_GFXTASK) {
-        g_turok_phase = "gfx_run";              /* watchdog: replaying the staged draws */
-        HWI_MARK(gfx, 0);
-        turokGfxRun(t->t.data_ptr);
-        g_turok_phase = "gfx_done";
-    }
-    /* M_AUDTASK: the audio thread runs the software mixer; nothing to do here. */
-}
-void osSpTaskYield(void)            { }
-OSYieldResult osSpTaskYielded(OSTask *t) { (void)t; return 0; }
-
 /* ---- VI (frame present) ------------------------------------------------- */
 void osViBlack(u8 b)                                 { (void)b; }
-void osViSetMode(OSViMode *m)                        { (void)m; }
-void osViSetEvent(OSMesgQueue *mq, OSMesg m, u32 r)  { (void)mq;(void)m;(void)r; }
 void osViSetSpecialFeatures(u32 f)                   { (void)f; }
-extern void turokVideoSwap(void *frameBuf);          /* turok_main.c: frame count, bounded-run escape */
-extern void turokGfxEndFrame(void);                  /* present the rendered frame */
-extern void turokGfxStartFrame(void);                /* open the next frame */
 void osViSwapBuffer(void *frameBuf)
 {
     HWI_MARK(present, 0);
@@ -345,7 +302,7 @@ void osViSwapBuffer(void *frameBuf)
     /* Present-interval diagnostic (cfg diagperf 1): a 240-entry ring of wall-clock present
      * intervals (osGetTime does not depend on the CPU clock), summarised to boot.log every 120
      * presents. It profiles a retail console, where the harness [hwtime] buckets do not exist. */
-    { extern int g_cfg_diagperf;
+    {
       if (g_cfg_diagperf) {
           /* A sliding histogram (1 ms buckets, saturating at 511) costs O(1) per present and
            * O(512) per report. The window max is NOT carried in a reset-per-report variable (B2): once the
@@ -387,15 +344,13 @@ void osViSwapBuffer(void *frameBuf)
           s_last = now;
       } }
 #endif
-#ifdef PLATFORM_PORT
     {
     /* HOLD (turok_realstep.h turok_hold_fields): the fields the engine stepped in the frame being presented
-     * and how long that frame must stay on screen. The N64 scheduler kept a frame until m_nPredictFields
+     * and how long that frame must stay on screen. The N64 scheduler kept a frame until its
      * fields had passed; without the hold, a step raised to its call site's minimum past the pacing
      * interval (the min 3 intro cinematics, the min 4 new-game intro and credits) runs 1.5-2x fast. Read
      * before the pacing below, cleared every present.
      * (vault: turok/findings/intro-cinematics-ran-fast-step-floor-needs-a-present-hold) */
-    extern float refresh_rate;
     static long long s_offer = 0;                                /* realstep's last offer (0: realstep off) */
     const long long consumed = (long long)g_turok_step_fields;   /* fields stepped in the frame just run */
     /* one field: PAL 50 Hz, NTSC/MPAL 60 Hz */
@@ -404,13 +359,12 @@ void osViSwapBuffer(void *frameBuf)
     long long hold;
     g_turok_step_fields = 0;
     if (s_realstep == -2) {
-        extern int g_cfg_realstep;
 #ifdef PLATFORM_3DS
         s_realstep = (g_cfg_realstep >= 0) ? (g_cfg_realstep != 0) : 1;
 #else
         s_realstep = (g_cfg_realstep > 0);
 #endif
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
         if (DETTICK_ON()) s_realstep = 0;   /* DETTICK: no wall clock; fixed 1/30 s steps */
 #endif
     }
@@ -419,7 +373,7 @@ void osViSwapBuffer(void *frameBuf)
         /* 3DS: logic tick rate from turok.cfg `tick`. -1 = platform default, which is 30: after the
          * present rate was unlocked, logic every present would run the game at the display rate.
          * `tick 0` = logic every present (only sensible with a present cap at/under 30). */
-        extern int g_cfg_tick; s_tick = (g_cfg_tick >= 0) ? g_cfg_tick : 30;
+        s_tick = (g_cfg_tick >= 0) ? g_cfg_tick : 30;
 #else
         const char *e = getenv("TUROK_TICK_FPS"); s_tick = e ? atoi(e) : 30;
 #endif
@@ -430,7 +384,6 @@ void osViSwapBuffer(void *frameBuf)
      * headless SFX/music capture sets TUROK_FPS=<n> to run the game at real time too. */
     {
         static int s_pfps = -2;
-        extern int g_cfg_framecap30;
         int pfps;
         if (s_pfps == -2) {
 #ifdef PLATFORM_3DS
@@ -438,7 +391,7 @@ void osViSwapBuffer(void *frameBuf)
              * build presents as fast as the console sustains, with the logic gate below holding the
              * simulation at 30 Hz) unless the player's framecap30 is on. `fps 30` is the old sleep-paced
              * lock (A/B only); `fps 60` caps at 60. */
-            extern int g_cfg_fps; s_pfps = (g_cfg_fps >= 0) ? g_cfg_fps : -1;
+            s_pfps = (g_cfg_fps >= 0) ? g_cfg_fps : -1;
 #else
             const char *e = getenv("TUROK_FPS"); s_pfps = (e && *e) ? atoi(e) : -1;
 #endif
@@ -474,10 +427,9 @@ void osViSwapBuffer(void *frameBuf)
      * frame re-presents the same state. Without the gate a 30 fps step applies at a 60 fps present rate
      * and the game runs 2x fast. TUROK_TICK_FPS=0 = logic every present. */
     {
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
         if (DETTICK_ON()) {
             /* DETTICK: counter-driven tick, see the block comment above turok_render_alpha. */
-            extern void turok_statehash_emit(unsigned present);
             int div = dettick_div(), k;
             /* state after the tick just run */
             if (g_turok_logic_tick && g_dettick_n) turok_statehash_emit(g_dettick_n);
@@ -539,7 +491,6 @@ void osViSwapBuffer(void *frameBuf)
      * PrepareFrame); tools/test_realstep.c checks it against CALC_FRAMERATE at every minimum.
      * Integer only, one 64-bit divide per present. */
     if (s_realstep) {   /* every present: render-only frames add owed time, the next logic step takes it */
-        extern unsigned long n_fields, n_l_fields, n_ll_fields, n_lll_fields;
         static struct timespec s_flast = {0, 0};
         struct timespec now; port_mono(&now);
         if (s_flast.tv_sec) {
@@ -556,30 +507,37 @@ void osViSwapBuffer(void *frameBuf)
         s_flast = now;
     }
     }
-#endif
     g_turok_phase = "present";   /* watchdog: in the GPU submit/present (a wedge here = stuck on the GPU) */
     turokGfxEndFrame();          /* finish and present this frame */
     HWI_MARK(tail, 0);           /* the harness `tail` bucket: video swap, start-frame, audio flush */
-    turokVideoSwap(frameBuf);    /* frame count; capture PNG if requested; longjmp at max */
+    turokVideoSwap();            /* frame count; capture PNG if requested; longjmp at max */
     turokGfxStartFrame();        /* open the next frame */
     g_turok_phase = "game";      /* watchdog: next is the frame's game update (collision, AI, camera) */
     g_turok_hb++;                /* heartbeat: the audio-thread watchdog reads this to detect a stall */
 #ifdef PLATFORM_3DS
     /* the audio thread's report is written here: no SD I/O on the audio thread */
-    { extern void audioFlushReport(void); audioFlushReport(); }
+    audioFlushReport();
 #else
-    { extern void turokVoiceReport(void); turokVoiceReport(); }   /* voice-pack misses the synth recorded */
+    turokVoiceReport();          /* voice-pack misses the synth recorded */
 #endif
     HWI_MARK(frame, 0);
 #ifdef PLATFORM_3DS
     plat3dsBootLogFrame();       /* boot.log frame boundary */
 #endif
 }
-s32  osDpSetNextBuffer(void *p, u64 sz)              { (void)p;(void)sz; return 0; }
+
+void scSendCommand(OSMesgQueue *msgQ, OSMesg done)
+{
+    g_turok_phase = "gfx_run";              /* watchdog: replaying the staged draws */
+    HWI_MARK(gfx, 0);
+    turokGfxRun();
+    g_turok_phase = "gfx_done";
+    osViSwapBuffer(NULL);
+    osSendMesg(msgQ, done, OS_MESG_NOBLOCK);
+    osSendMesg(msgQ, (OSMesg) &g_retrace_msg, OS_MESG_NOBLOCK);
+}
 
 /* ---- AI (audio out) — host DAC replacement (audio.c sink) ---------------- */
-extern void audioSetNextBuffer(const s16 *buf, u32 len);   /* stash; audioEndFrame() pushes */
-extern s32  audioGetBytesBuffered(void);
 
 s32 osAiSetNextBuffer(void *buf, u32 sz) { audioSetNextBuffer((const s16 *)buf, sz); return 0; }
 u32 osAiGetLength(void)                  { return (u32)audioGetBytesBuffered(); }
@@ -601,7 +559,6 @@ s32  osContStartReadData(OSMesgQueue *mq)
     if (g_si_msg) osJamMesg(g_si_mq ? g_si_mq : mq, g_si_msg, OS_MESG_NOBLOCK);
     return 0;
 }
-extern s32 inputReadController(s32 idx, void *npad); /* input.c: fill controller 0's pad */
 void osContGetReadData(OSContPad *pad)               { if (pad) inputReadController(0, pad); }
 
 /* ---- Controller Pak (PFS) backed by a file ------------------------------
@@ -610,10 +567,6 @@ void osContGetReadData(OSContPad *pad)               { if (pad) inputReadControl
  * small directory of fixed-size file slots persisted verbatim. The game makes the same osPfsAllocateFile /
  * osPfsReadWriteFile calls as on the N64; they land in turok.pak.
  * PC: $TUROK_PAK or ./turok.pak ; 3DS: sdmc:/3ds/turok/turok.pak. */
-/* The libc functions used directly are declared here: <string.h> conflicts with libultra's bzero/bcmp. */
-extern void *memcpy(void *, const void *, size_t);
-extern void *memset(void *, int, size_t);
-extern int   memcmp(const void *, const void *, size_t);
 #ifndef PFS_INITIALIZED
 #define PFS_INITIALIZED 0x1
 #endif
@@ -655,7 +608,6 @@ static int vpak_match(const VPakEnt *en, u16 c, u32 g, const u8 *n, const u8 *e)
 { return en->inuse && en->company == c && en->game == g &&
          memcmp(en->name, n, 16) == 0 && memcmp(en->ext, e, 4) == 0; }
 
-s32 osPfsInitPak(OSMesgQueue *mq, OSPfs *pfs, int ch){ (void)mq;(void)ch; vpak_ensure(); if(pfs) pfs->status = PFS_INITIALIZED; return s_vpak ? 0 : 1; }
 s32 osPfsInit(OSMesgQueue *mq, OSPfs *pfs, int ch)   { (void)mq;(void)ch; vpak_ensure(); if(pfs) pfs->status = PFS_INITIALIZED; return s_vpak ? 0 : 1; }
 s32 osPfsIsPlug(OSMesgQueue *mq, u8 *p)              { (void)mq; if(p)*p=1; return 0; }   /* controller 0 'has' a pak */
 s32 osPfsNumFiles(OSPfs *pfs, s32 *mx, s32 *used)
@@ -673,10 +625,7 @@ s32 osPfsAllocateFile(OSPfs *pfs, u16 c, u32 g, u8 *n, u8 *e, int sz, s32 *fn)
     memcpy(en->name,n,16); memcpy(en->ext,e,4); memset(s_vpak->data[i],0,VPAK_SLOTSZ);
     if(fn)*fn=i; vpak_flush(); return 0; }
   return 8; }                                                          /* PFS_DIR_FULL */
-s32 osPfsFindFile(OSPfs *pfs, u16 c, u32 g, u8 *n, u8 *e, s32 *fn)
-{ (void)pfs; vpak_ensure();
-  for(int i=0;i<VPAK_FILES;i++) if(vpak_match(&s_vpak->ent[i],c,g,n,e)){ if(fn)*fn=i; return 0; }
-  return 5; }                                                          /* PFS_ERR_INVALID (not found) */
+                                                          /* PFS_ERR_INVALID (not found) */
 s32 osPfsDeleteFile(OSPfs *pfs, u16 c, u32 g, u8 *n, u8 *e)
 { (void)pfs; vpak_ensure();
   for(int i=0;i<VPAK_FILES;i++) if(vpak_match(&s_vpak->ent[i],c,g,n,e)){ s_vpak->ent[i].inuse=0; vpak_flush(); return 0; }
@@ -709,13 +658,10 @@ OSTime osGetTime(void)
     return (OSTime)ts.tv_sec * 46875000ULL + (OSTime)ts.tv_nsec * 46875ULL / 1000000ULL;
 }
 #endif
-void osInitialize(void)            { }
 OSIntMask osSetIntMask(OSIntMask m){ return m; }
 void osSyncPrintf(const char *fmt, ...) { (void)fmt; }
-void osCreateViManager(OSPri p) { (void)p; }
 
 /* cache ops are no-ops on a coherent host */
 void osInvalDCache(void *p, s32 n)      { (void)p;(void)n; }
-void osInvalICache(void *p, s32 n)      { (void)p;(void)n; }
 void osWritebackDCache(void *p, s32 n)  { (void)p;(void)n; }
 void osWritebackDCacheAll(void)         { }

@@ -4,7 +4,7 @@
 Builds a small synthetic water_cubes.pak in the bake's exact layout (tools/water_cube_bake.py), with 128 and 64
 probes and random chain bytes, caps it to 64 and checks:
   - every probe's 64 chain in the capped pack is byte-identical to the bytes the runtime loader would upload from
-    the uncapped pack (fxw_probes_load's skip rule, ported from port/src/common/09_fxwater.inc and read from it),
+    the uncapped pack (fxw_probes_load's skip rule, ported from port/src/effects/water_cube.c and read from it),
   - header top, n, levels, face_bytes and data offsets are consistent; index / signatures / probe fields unchanged,
   - capping again is a no-op (no rewrite), capping to the pack's own top is the identical file,
   - a 64 pack within the cap is untouched; --selftest (a cap that keeps the top level) fails the identity check.
@@ -23,10 +23,10 @@ def ok(c, what):
     if not c: fails += 1
 
 # the loader's skip rule must still be the one this test models
-src = (ROOT / "port/src/common/09_fxwater.inc").read_text()
+src = (ROOT / "port/src/effects/water_cube.c").read_text()
 ok("while ((n >> lv) > want && lv + 1 < levels) { skip += (n >> lv) * (n >> lv); lv++; }" in src,
-   "09_fxwater.inc: the loader skips whole ETC1A4 levels (1 byte a texel) down to the wanted face size")
-ok(re.search(r"#if defined\(PLATFORM_3DS\)\s*return 64;", src) is not None, "09_fxwater.inc: the 3DS wants 64x64 faces")
+   "water_cube.c: the loader skips whole ETC1A4 levels (1 byte a texel) down to the wanted face size")
+ok(re.search(r"#if defined\(PLATFORM_3DS\)\s*return 64;", src) is not None, "water_cube.c: the 3DS wants 64x64 faces")
 
 
 def make_pack(probes_by_level, top):

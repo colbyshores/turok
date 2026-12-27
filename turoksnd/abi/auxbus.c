@@ -40,7 +40,6 @@ Acmd *alAuxBusPull(void *filter, s16 *outp, s32 outCount, s32 sampleOffset,
                                     ptr);
     }
 
-#ifdef TUROK_VOICES
     if (AL_VOICE_MODE()) {
         /*
          * the voices were only controlled above; their effects send was mixed by the voice backend
@@ -53,7 +52,6 @@ Acmd *alAuxBusPull(void *filter, s16 *outp, s32 outCount, s32 sampleOffset,
         aSetBuffer(ptr++, 0, AL_AUX_R_OUT, 0, outCount<<1);
         aLoadBuffer(ptr++, bus->auxR + at);
     }
-#endif
     
     return ptr;
 }

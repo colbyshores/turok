@@ -12,29 +12,12 @@
 
 #include "gfx16bit.h"
 #include "turok_language.h"
-#ifdef PLATFORM_PORT
 #include "turok_fx.h"	/* turok_crosshair_stage */
 #include "turok_perf.h"	/* the frame readout's text (COnScreen__DrawPerfReadout) */
-#endif
 #include "turok_hwinstr.h"
 #ifdef THREEDS_UPDATER
 #include "turok_updater.h"
 #endif
-
-/* Todo 9: HUD texture filter/persp words have no native reader (the HAL material
- * carries filter/perspective per draw); gate at DL=0. */
-#ifdef PLATFORM_PORT
-#define TUROK_TEXFILTER(pp, v)  ((void)0)
-#define TUROK_TEXPERSP(pp, v)   ((void)0)
-#define TUROK_PIPE_SYNC(pp)     ((void)0)
-#define TUROK_CYCLE(pp, c)      ((void)0)
-#else
-#define TUROK_TEXFILTER(pp, v)  gDPSetTextureFilter((*(pp))++, (v))
-#define TUROK_TEXPERSP(pp, v)   gDPSetTexturePersp((*(pp))++, (v))
-#define TUROK_PIPE_SYNC(pp)     gDPPipeSync((*(pp))++)
-#define TUROK_CYCLE(pp, c)      gDPSetCycleType((*(pp))++, (c))
-#endif
-
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -74,8 +57,6 @@
 
 
 // world position defines
-#define	POSITION_XPOS							226
-#define	POSITION_YPOS							16
 
 //  on screen weapon defines
 #define	ONSCRN_WEAPONSELECTION_TIMER		40		// weapon selection timer before dropping off
@@ -94,7 +75,6 @@
 
 // numeral size & spacing
 #define	ONSCRN_NUMERAL_WIDTH		12
-#define	ONSCRN_NUMERAL_HEIGHT	12
 #define	ONSCRN_NUMERAL_SPACER	-3
 
 
@@ -108,17 +88,10 @@
 /////////////////////////////////////////////////////////////////////////////
 // Text
 /////////////////////////////////////////////////////////////////////////////
-#ifdef ENGLISH
 // ---------------------- English text ---------------------------
 static char	text_low_health[] = {"low health"} ;
 static char	text_low_armor[] = {"low armor"} ;
-#endif
 
-#ifdef KANJI
-// ---------------------- Japanese text ---------------------------
-static char	text_low_health[] = {0x21, 0x01, 0x19, 0xA8, 0x92, -1};
-static char	text_low_armor[] = {0x00, 0x41, 0x1B, 0x41, 0x00, 0x21, 0x41, 0x13, -1};
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 // Data
@@ -191,43 +164,12 @@ static t_WeaponInfo pWeaponIcons[] =
 
 
 // Pointers to digit data
-#ifdef PLATFORM_PORT
-/* The 2-D path's TEXTURE FILTER is DL state exactly like COnScreen__Init16BitDraw's opacity:
- * that function emits gDPSetTextureFilter(G_TF_POINT) (the HUD overlays/readouts) and
- * COnScreen__InitFontDraw emits G_TF_BILERP (the glyphs), so a 16-bit block's filter is whatever
- * the last Init*Draw left behind. The reference then samples PER DRAW --
- * `linear_filter = (rdp.other_mode_h & (3<<G_MDSFT_TEXTFILT)) != G_TF_POINT`
- * (port/fast3d/gfx_pc.cpp:2033-2039, applied in gfx_opengl.cpp:774-789) -- which on the HUD's 2x
- * magnification is a per-pixel difference against a bilinear+mip sample. Latched here and
- * published as TGFX_MF_TEX_POINT on the staged quad.
- *
- * ★ DEFAULT 1 (nearest) = the reference's own filter, on the merits (iter 84).
- * `COnScreen__Init16BitDraw` emits gDPSetTextureFilter(G_TF_POINT) (:3292), so the GBI arm samples
- * NEAREST here.
- * ★★ WHY THE DEFAULT WAS *STUCK* AT 0 AND WHY IT MOVED. Iter 83 measured nearest as a wash
- * frame-wide (2.47 vs 2.50 mae) and WORSE on the block band, and correctly refused to flip on that.
- * But that whole comparison was polluted: the precombine decoded BLUE as `(lo >> 2) & 0x1f` instead
- * of `(lo >> 1) & 0x1f` (the low byte's bits 7..6 are G's low bits, so blue starts at bit 5), which
- * pushed every texel's blue to the wrong 5-bit step — a per-texel error that point sampling shows
- * faithfully (the whole point of a point filter over a 2x-magnified block) and bilinear partly
- * blurs away. So the filter A/B was really measuring "which filter hides a broken channel".
- * With the decode fixed (iter 84), the same `pause` scene: nearest mae 0.88 / bad_pct 0.0127 %
- * (PASS) vs bilinear mae 1.48 / bad_pct 0.5615 % (FAIL). Point sampling is not merely defensible,
- * it is ~44x better on the visible-coverage gate, so it is now the default. */
+/* 1 = a staged 2-D block samples the nearest texel (the HUD's graphics), 0 = bilinear (text, sun, flares).
+ * Whatever the last Init*Draw left behind, as on the N64. */
 static int			s_on16_tex_point = 1;
 
-/* ★★ iter 89 — the 2-D path's ENV COLOUR is DL state too, and it is not a constant.
- * `G_CC_16RGBA_4A` multiplies BOTH rows by ENVIRONMENT (`RGB = TEXEL0*ENV`,
- * `A = TEXEL1.a*ENV.a`, geometry.h:97-99, `(a-b)*c+d`). The precombine folds the I4 opacity into
- * the texel alpha, so the native quad can carry that with TGFX_CC_MODULATERGBA — but only if it
- * also carries ENV, and ENV is re-set per draw by its callers: the lens-flare ghosts tint
- * themselves `color[cnt]` at `alpha[cnt]*Opacity` (:1431/:1454), the weapon-select icons set a
- * pulsing `192+mod` grey (:1503/:1512), the fonts set the text colour and Opacity (:2997/:3022).
- * Latching only ENV.a (the old `s_on16_opacity`) meant the `sun` scene's flare chain — 7 tinted
- * ghosts at ENV.a=24 staged against a latched 255 — came out ~10x too opaque AND untinted, while
- * the fonts ignored their colour entirely. Latched here. The 16-bit blocks carry it as the quad's
- * vertex colour (on16_stage_block); the single-texture font precombine still bakes it into
- * the texel and keys its cache on it. */
+/* The environment colour of the 2-D draws, set by whoever draws next: the tint and the opacity of a 16-bit
+ * block (its quad's vertex colour, on16_stage_block), or the top colour of the text. */
 static int			s_on16_env[4] = { 255, 255, 255, 255 };
 
 static void on16_env(int r, int g, int b, int a)
@@ -238,47 +180,14 @@ static void on16_env(int r, int g, int b, int a)
 	s_on16_env[3] = a & 0xff;
 }
 
-/* ★ P5 — the ENV latch is FILE-LOCAL but the emit that sets it is not. Every `gDPSetEnvColor`
- * inside this file publishes its state through `on16_env()` on the line below it, so the native
- * S10 arm (which folds `s_on16_env` into the precombined texels, `on16_tex`) sees the same tint the
- * GBI does. A `gDPSetEnvColor` living in ANOTHER file cannot reach the static, so its tint silently
- * vanished from the native arm — `options.c`'s level-key icons (locked = blue, unlocked = white)
- * were the one such site. This is the exported state half for those; the emit stays in the caller
- * under `TUROK_GBI_DL`. */
+/* for the level key icons (levelkeys.c) */
 void COnScreen__Set16BitEnv(int r, int g, int b, int a)
 {
 	on16_env(r, g, b, a);
 }
 
-/* ★★ iter 107 — CONSUMER ATTRIBUTION LEVER (`TUROK_NATIVE_BLOCK=0`). The S10 seam has three
- * separate 2-D consumers sharing one mask bit: the C16BitGraphic BLOCKS (`COnScreen__Draw16Bit
- * Graphic` -> `on16_tex`/`on16_stage`, onscrn.c:4016), the solid box FILLS (`onbox_stage`), and
- * the glyphs (`TUROK_NATIVE_FONT`). Measuring which one owns a residual needs a per-consumer arm;
- * with only the whole-seam mask, "--mask s10 reproduces the bad_pct" says the residual is 2-D but
- * not WHICH draw. `TUROK_NATIVE_BLOCK=0` leaves the blocks on the GBI draw (the staged path's own
- * escape hatch, exactly like `TUROK_NATIVE_FONT=0` for glyphs) so a single-consumer A/B is one env
- * var away. Default 1 = staged, i.e. byte-identical behaviour to before this lever existed. */
-static int on16_block_on(void)
-{
-#if defined(PLATFORM_3DS)
-	return 1;
-#else
-	extern char *getenv(const char *);
-	static int	s_v = -1;
-	if (s_v < 0) {
-		const char *e = getenv("TUROK_NATIVE_BLOCK");
-		s_v = (e && e[0] == '0') ? 0 : 1;
-	}
-	return s_v;
-#endif
-}
-
-/* ★★ iter 95 — the font path's PRIM is DL state too, and unlike ENV it is NOT a tint of the
- * same value. `G_CC_MULTIBIT_ALPHA` (geometry.h:102-104) is `(a-b)*c+d` on BOTH rows:
- *   RGB = (ENV - PRIM) * TEXEL1 + PRIM   -> a ramp-indexed gradient from PRIM (bottom) to ENV (top)
- *   A   = TEXEL0.a * ENV.a              -> glyph coverage x the font `opacity`
- * so the precombine needs BOTH colours, and `COnScreen__DrawText` re-sets the pair per draw
- * (the drop shadow is the same pair at /4, onscrn.c:3036-3046 / :3062-3072). */
+/* The bottom colour of the text and of the bars: the ramp texture blends from it to the environment colour.
+ */
 static int			s_on16_prim[3] = { 255, 255, 255 };
 
 static void on16_prim(int r, int g, int b)
@@ -288,46 +197,13 @@ static void on16_prim(int r, int g, int b)
 	s_on16_prim[2] = b & 0xff;
 }
 
-/* Forward declarations for the native stagers: the font/text consumers sit ABOVE the S10 block
- * that defines them. */
-/* ★★ iter 95 — `TUROK_NATIVE_FONT=1` opts the glyph/bar consumers INTO the staged path. It is
- * DEFAULT OFF because it is MEASURED WORSE than the GBI draw it would replace: same binary, same
- * frame, `--mask all --only pause` gives mae 0.93 / bad_pct 0.2428 / max_delta 111 with the glyphs
- * staged, versus 0.73 / 0.0000 / 18 with them left on GBI. P1 acceptance was closed at
- * bad_pct 0.0000 on every scene (findings/s1s2-map-residual-is-the-mip-path.md), so enabling this
- * by default would hand back a residual the project had already eliminated. The code stays because
- * the seam is now WRITTEN and the residual is a named, reproducible precombine question rather than
- * "S10 is unstarted"; see findings/s10-the-staged-glyph-is-measurably-worse-than-the-gbi-draw.md.
- * NOTE this lever is the inverse of the old `TUROK_NATIVE_2DOFF` A/B, which existed only to measure
- * this exact comparison — it is kept as the same instrument, just defaulted to the safe side. */
-static int on16_font_on(void)
-{
-#if defined(PLATFORM_3DS)
-	return 2;
-#else
-	extern char *getenv(const char *);
-	static int s_v = -1;
-	if (s_v < 0) {
-		const char *e = getenv("TUROK_NATIVE_FONT");
-		/* ★ 2 = the EXACT two-unit glyph — the DEFAULT since the wrap fix (iter 104), because it
-		 * measures pixel-identical to the GBI draw it replaces (see the clamp note in
-		 * on16_stage_uv). 1 = the single-texture precombine (the A/A control; it also passes now, at
-		 * mae 0.75/0.0000 %), 0 = the GBI draw (the escape hatch that keeps this A/B-able). */
-		s_v = (e && e[0] == '0') ? 0 : (e && e[0] == '1') ? 1 : 2;
-	}
-	return s_v;
-#endif
-}
-
-static int on16_native_on(void);
-static int onbox_stage(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2,
+/* The 2-D quad stagers are defined further down, beside the 16-bit block code. */
+static int onbox_stage(INT32 x1, INT32 y1, INT32 x2, INT32 y2,
 							int r, int g, int b, int a);
-static TGfxTex onfont_tex(void *tile0, void *tile1, int gw, int gh, const int *prim, const int *env);
-static int on16_stage(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h);
-static int on16_stage_uv(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h, float u1);
-static int on16_stage_texrect(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h);
-/* ★ The two-unit glyph stager sets this immediately before on16_stage_uv and that function
- * consumes + clears it, so the pending tile1 can never leak onto a later 2-D quad. */
+static int on16_stage(TGfxTex tex, float x, float y, float w, float h);
+static int on16_stage_uv(TGfxTex tex, float x, float y, float w, float h, float u1);
+static int on16_stage_texrect(TGfxTex tex, float x, float y, float w, float h);
+/* The second texture (the ramp) of the next on16_stage_uv, which takes it and clears it. */
 static TGfxTex s_on16_tex1 = TGFX_NULL;
 static int onfont_tex2(void *tile0, void *tile1, int gw, int gh, TGfxTex *o0, TGfxTex *o1);
 /* 16-bit blocks are tinted at draw time: `on16_stage_block` sets this vertex colour
@@ -335,9 +211,8 @@ static int onfont_tex2(void *tile0, void *tile1, int gw, int gh, TGfxTex *o0, TG
  * verts (white otherwise). See on16_stage_block. */
 static int s_on16_shade_on = 0;
 static uint8_t s_on16_shade[4];
-static int on16_stage_block(Gfx **ppDLP, void *image, void *opacity, int w, int h,
+static int on16_stage_block(void *image, void *opacity, int w, int h,
 							float x, float y, float sw, float sh);
-#endif
 
 static void *pNumbers[10]=
 {
@@ -399,249 +274,6 @@ void *pFont[26]=
 	FontZ,
 };
 
-#ifdef KANJI
-// Pointers to kanji font data (4bit)
-static void *pKanjiFont[]=
-{
-	Kanji00,
-	Kanji01,
-	Kanji02,
-	Kanji03,
-	Kanji04,
-	Kanji05,
-	Kanji06,
-	Kanji07,
-	Kanji08,
-	Kanji09,
-	Kanji0a,
-	Kanji0b,
-	Kanji0c,
-	Kanji0d,
-	Kanji0e,
-	Kanji0f,
-	Kanji10,
-	Kanji11,
-	Kanji12,
-	Kanji13,
-	Kanji14,
-	Kanji15,
-	Kanji16,
-	Kanji17,
-	Kanji18,
-	Kanji19,
-	Kanji1a,
-	Kanji1b,
-	Kanji1c,
-	Kanji1d,
-	Kanji1e,
-	Kanji1f,
-	Kanji20,
-	Kanji21,
-	Kanji22,
-	Kanji23,
-	Kanji24,
-	Kanji25,
-	Kanji26,
-	Kanji27,
-	Kanji28,
-	Kanji29,
-	Kanji2a,
-	Kanji2b,
-	Kanji2c,
-	Kanji2d,
-	Kanji2e,
-	Kanji2f,
-	Kanji30,
-	Kanji31,
-	Kanji32,
-	Kanji33,
-	Kanji34,
-	Kanji35,
-	Kanji36,
-	Kanji37,
-	Kanji38,
-	Kanji39,
-	Kanji3a,
-	Kanji3b,
-	Kanji3c,
-	Kanji3d,
-	Kanji3e,
-	Kanji3f,
-	Kanji40,
-	Kanji41,
-	Kanji42,
-	Kanji43,
-	Kanji44,
-	Kanji45,
-	Kanji46,
-	Kanji47,
-	Kanji48,
-	Kanji49,
-	Kanji4a,
-	Kanji4b,
-	Kanji4c,
-	Kanji4d,
-	Kanji4e,
-	Kanji4f,
-	Kanji50,
-	Kanji51,
-	Kanji52,
-	Kanji53,
-	Kanji54,
-	Kanji55,
-	Kanji56,
-	Kanji57,
-	Kanji58,
-	Kanji59,
-	Kanji5a,
-	Kanji5b,
-	Kanji5c,
-	Kanji5d,
-	Kanji5e,
-	Kanji5f,
-	Kanji60,
-	Kanji61,
-	Kanji62,
-	Kanji63,
-	Kanji64,
-	Kanji65,
-	Kanji66,
-	Kanji67,
-	Kanji68,
-	Kanji69,
-	Kanji6a,
-	Kanji6b,
-	Kanji6c,
-	Kanji6d,
-	Kanji6e,
-	Kanji6f,
-	Kanji70,
-	Kanji71,
-	Kanji72,
-	Kanji73,
-	Kanji74,
-	Kanji75,
-	Kanji76,
-	Kanji77,
-	Kanji78,
-	Kanji79,
-	Kanji7a,
-	Kanji7b,
-	Kanji7c,
-	Kanji7d,
-	Kanji7e,
-	Kanji7f,
-	Kanji80,
-	Kanji81,
-	Kanji82,
-	Kanji83,
-	Kanji84,
-	Kanji85,
-	Kanji86,
-	Kanji87,
-	Kanji88,
-	Kanji89,
-	Kanji8a,
-	Kanji8b,
-	Kanji8c,
-	Kanji8d,
-	Kanji8e,
-	Kanji8f,
-	Kanji90,
-	Kanji91,
-	Kanji92,
-	Kanji93,
-	Kanji94,
-	Kanji95,
-	Kanji96,
-	Kanji97,
-	Kanji98,
-	Kanji99,
-	Kanji9a,
-	Kanji9b,
-	Kanji9c,
-	Kanji9d,
-	Kanji9e,
-	Kanji9f,
-	Kanjia0,
-	Kanjia1,
-	Kanjia2,
-	Kanjia3,
-	Kanjia4,
-	Kanjia5,
-	Kanjia6,
-	Kanjia7,
-	Kanjia8,
-	Kanjia9,
-	Kanjiaa,
-	Kanjiab,
-	Kanjiac,
-	Kanjiad,
-	Kanjiae,
-	Kanjiaf,
-	Kanjib0,
-	Kanjib1,
-	Kanjib2,
-	Kanjib3,
-	Kanjib4,
-	Kanjib5,
-	Kanjib6,
-	Kanjib7,
-	Kanjib8,
-	Kanjib9,
-	Kanjiba,
-	Kanjibb,
-	Kanjibc,
-	Kanjibd,
-	Kanjibe,
-	Kanjibf,
-	Kanjic0,
-	Kanjic1,
-	Kanjic2,
-	Kanjic3,
-	Kanjic4,
-	Kanjic5,
-	Kanjic6,
-	Kanjic7,
-	Kanjic8,
-	Kanjic9,
-	Kanjica,
-	Kanjicb,
-	Kanjicc,
-	Kanjicd,
-	Kanjice,
-	Kanjicf,
-	Kanjid0,
-	Kanjid1,
-	Kanjid2,
-	Kanjid3,
-	Kanjid4,
-	Kanjid5,
-	Kanjid6,
-	Kanjid7,
-	Kanjid8,
-	Kanjid9,
-	Kanjida,
-	Kanjidb,
-	Kanjidc,
-	Kanjidd,
-	Kanjide,
-	Kanjidf,
-	Kanjie0,
-	Kanjie1,
-	Kanjie2,
-	Kanjie3,
-	Kanjie4,
-	Kanjie5,
-	Kanjie6,
-	Kanjie7,
-	Kanjie8,
-	Kanjie9,
-	Kanjiea,
-	0,
-	Kanjiec
-};
-#endif
 
 int	FontType ;
 
@@ -731,29 +363,15 @@ CBarrel		WeaponSelectBarrel ;
 /////////////////////////////////////////////////////////////////////////////
 // Internal Prototypes
 /////////////////////////////////////////////////////////////////////////////
-void COnScreen__DrawBarGraphic(Gfx **ppDLP, s16 X, s16 Y, float pos, float opacity) ;
-
-void COnScreen__Draw16BitScrollTexture(Gfx **ppDLP,
-											 void *pTexture,
-											 void *pOpacity,
-											 int XPos, int YPos,
-											 int TextureWidth, int TextureHeight,
-											 int XOff, int YOff) ;
-
-void COnScreen__Draw16BitClipTexture(Gfx **ppDLP,
-											 void *pTexture,
-											 void *pOpacity,
-											 int XPos, int YPos,
-											 int TextureWidth, int TextureHeight,
-											 int XSize, int YSize) ;
+void COnScreen__DrawBarGraphic(s16 X, s16 Y, float pos, float opacity) ;
 
 
-void COnScreen__InitFontDraw(Gfx **ppDLP) ;
-void COnScreen__DrawFontTexture(Gfx **ppDLP,
-										void *pTexture,
+
+
+void COnScreen__DrawFontTexture(void *pTexture,
 										float XPos, float YPos,
 										float XScale, float YScale) ;
-void COnScreen__WriteText(Gfx **ppDLP, char *String, float nX, float nY, float XScale, float YScale);
+void COnScreen__WriteText(char *String, float nX, float nY, float XScale, float YScale);
 
 /////////////////////////////////////////////////////////////////////////////
 // Functions
@@ -846,7 +464,7 @@ void COnScreen__Update(COnScreen *pThis)
 //--------------------------------------------------------------------------------------
 // The counters: ammo, health or armour, lives. X, Y as the overlays carry them.
 //--------------------------------------------------------------------------------------
-static void COnScreen__DrawAmmo(COnScreen *pThis, Gfx **ppDLP, float X, float Y)
+static void COnScreen__DrawAmmo(COnScreen *pThis, float X, float Y)
 {
 	C16BitGraphic	*Grid ;
 	INT32				Offset ;
@@ -872,52 +490,48 @@ static void COnScreen__DrawAmmo(COnScreen *pThis, Gfx **ppDLP, float X, float Y)
 		Offset = 32 ;
 
 		// Draw ammo overlay
-		COnScreen__Draw16BitGraphic(ppDLP,
-											Grid,
+		COnScreen__Draw16BitGraphic(Grid,
 											X-Offset+xoff,
 											Y-8+yoff) ;
 
 		// display rock piece for numbers
-		COnScreen__Draw16BitGraphic(ppDLP,
-											(C16BitGraphic *)RokOverlay,
+		COnScreen__Draw16BitGraphic((C16BitGraphic *)RokOverlay,
 											X-Offset+18,
 											Y-8) ;
 
 
 			// Display ammo numbers
-		COnScreen__DrawDigits(ppDLP,
-									 pThis->m_Ammo,
+		COnScreen__DrawDigits(pThis->m_Ammo,
 									 (int)X-12,
 									 (int)Y-4);
 	}
 }
 
-static void COnScreen__DrawHealth(COnScreen *pThis, Gfx **ppDLP, float X, float Y, BOOL Digits)
+static void COnScreen__DrawHealth(COnScreen *pThis, float X, float Y, BOOL Digits)
 {
 	const BOOL		bHealth = (pThis->m_HealthArmourIcon == ONSCRN_HEALTH_ICON) ;
 	const INT32		Offset = 30 ;
 
 	// Draw health overlay
-	COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)(bHealth ? HealthOverlay : ArmourOverlay), X-Offset, Y-8) ;
+	COnScreen__Draw16BitGraphic((C16BitGraphic *)(bHealth ? HealthOverlay : ArmourOverlay), X-Offset, Y-8) ;
 	// draw rock
-	COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)RokOverlay, X-Offset+21, Y-8) ;
+	COnScreen__Draw16BitGraphic((C16BitGraphic *)RokOverlay, X-Offset+21, Y-8) ;
 	if (Digits)
-		COnScreen__DrawDigits(ppDLP, bHealth ? pThis->m_Health : pThis->m_Armor, (int)X-6, (int)Y-4) ;
+		COnScreen__DrawDigits(bHealth ? pThis->m_Health : pThis->m_Armor, (int)X-6, (int)Y-4) ;
 }
 
-static void COnScreen__DrawLives(COnScreen *pThis, Gfx **ppDLP, float X, float Y)
+static void COnScreen__DrawLives(COnScreen *pThis, float X, float Y)
 {
 	const int	xoff = X, yoff = Y ;
 
 	// draw icon overlay
-	COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)TurokHeadOverlay, xoff, yoff) ;
+	COnScreen__Draw16BitGraphic((C16BitGraphic *)TurokHeadOverlay, xoff, yoff) ;
 	// display numbers
-	COnScreen__DrawDigits(ppDLP, pThis->m_Lives, xoff+30, yoff+32) ;
+	COnScreen__DrawDigits(pThis->m_Lives, xoff+30, yoff+32) ;
 }
 
 static BOOL	s_FlashRuns ;		/* COnScreen__Draw ran the low health flash this frame */
 
-#ifdef PLATFORM_PORT
 /* The counters on the bottom screen (options > display), always up there: one row of 24 pixels along the top, left of the
  * map's buttons, health, lives and ammo each as an icon and a number on the rock, so the map below stays free. Drawn by
  * map.c CEngineApp__DrawBottomScreen when COnScreen__BelowChanged says so. */
@@ -928,11 +542,10 @@ static BOOL	s_FlashRuns ;		/* COnScreen__Draw ran the low health flash this fram
 #define	BELOW_HEAD		(0.53f)		/* Turok's head is 28 x 43: as tall as the other icons */
 static BOOL	s_BelowDigits ;
 static int	s_PerfBelow, s_PerfShown ;	/* the frame stats go there too: this frame's text (0 = none), the picture's */
-static void COnScreen__DrawPerfBelow(Gfx **ppDLP) ;
+static void COnScreen__DrawPerfBelow(void) ;
 
 BOOL COnScreen__HudBelow(void)
 {
-	extern int g_cfg_hud_bottom ;
 	return g_cfg_hud_bottom && turok_map_bottom() ;
 }
 
@@ -961,24 +574,23 @@ BOOL COnScreen__BelowChanged(COnScreen *pThis)
 	return changed ;
 }
 
-void COnScreen__DrawBelow(COnScreen *pThis, Gfx **ppDLP)
+void COnScreen__DrawBelow(COnScreen *pThis)
 {
-	COnScreen__Init16BitDraw(ppDLP, 255) ;
-	COnScreen__DrawHealth(pThis, ppDLP, BELOW_HEALTH_X, BELOW_Y, s_BelowDigits) ;
-	COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)RokOverlay, BELOW_LIVES_X+16, BELOW_Y-8) ;
-	COnScreen__Draw16BitScaledGraphic(ppDLP, (C16BitGraphic *)TurokHeadOverlay, BELOW_LIVES_X, BELOW_Y-9, BELOW_HEAD, BELOW_HEAD) ;
-	COnScreen__DrawDigits(ppDLP, pThis->m_Lives, BELOW_LIVES_X+22, BELOW_Y-4) ;
+	COnScreen__Init16BitDraw(255) ;
+	COnScreen__DrawHealth(pThis, BELOW_HEALTH_X, BELOW_Y, s_BelowDigits) ;
+	COnScreen__Draw16BitGraphic((C16BitGraphic *)RokOverlay, BELOW_LIVES_X+16, BELOW_Y-8) ;
+	COnScreen__Draw16BitScaledGraphic((C16BitGraphic *)TurokHeadOverlay, BELOW_LIVES_X, BELOW_Y-9, BELOW_HEAD, BELOW_HEAD) ;
+	COnScreen__DrawDigits(pThis->m_Lives, BELOW_LIVES_X+22, BELOW_Y-4) ;
 	if (pThis->m_SelectPosition != (u8) -1)
-		COnScreen__DrawAmmo(pThis, ppDLP, BELOW_AMMO_X, BELOW_Y) ;
+		COnScreen__DrawAmmo(pThis, BELOW_AMMO_X, BELOW_Y) ;
 	if (s_PerfShown)
-		COnScreen__DrawPerfBelow(ppDLP) ;
+		COnScreen__DrawPerfBelow() ;
 }
 
 /* The crosshair (options > display, on the PC options): while the player walks about with a weapon that shoots. The knife
  * and the tomahawk have nothing to aim. No cutscene (the caller's test), demo, menu or fade, and not under the classic map. */
 void COnScreen__StageCrosshair(void)
 {
-	extern int g_cfg_crosshair ;
 	CEngineApp				*pApp = GetApp() ;
 	CGameObjectInstance	*pPlayer = CEngineApp__GetPlayer(pApp) ;
 
@@ -994,9 +606,6 @@ void COnScreen__StageCrosshair(void)
 		return ;
 	turok_crosshair_stage(g_cfg_crosshair == 2) ;
 }
-#else
-#define	COnScreen__HudBelow()	FALSE
-#endif
 
 
 //--------------------------------------------------------------------------------------
@@ -1004,7 +613,7 @@ void COnScreen__StageCrosshair(void)
 //--------------------------------------------------------------------------------------
 char	textbuffer[8] ;
 
-void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
+void COnScreen__Draw(COnScreen *pThis)
 {
 	INT16				nRunWalkMode;
 	INT32				Offset ;
@@ -1020,7 +629,7 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 
 
 	// Prepare for drawing texture graphics
-	COnScreen__Init16BitDraw(ppDLP, GetApp()->m_Options.m_Opacity) ;
+	COnScreen__Init16BitDraw(GetApp()->m_Options.m_Opacity) ;
 
 
 	if (GetApp()->m_Options.m_Opacity)
@@ -1029,7 +638,7 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 		//--------------------------------------------------------------------------------------
 		// Display ammo info
 		if (!bBelow && (pThis->m_SelectPosition != (u8) -1) && COverlay__OnScreen(&pThis->m_AmmoOverlay))
-			COnScreen__DrawAmmo(pThis, ppDLP, pThis->m_AmmoOverlay.m_X, pThis->m_AmmoOverlay.m_Y) ;
+			COnScreen__DrawAmmo(pThis, pThis->m_AmmoOverlay.m_X, pThis->m_AmmoOverlay.m_Y) ;
 
 		//--------------------------------------------------------------------------------------
 		// Display health info
@@ -1088,7 +697,7 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 
 		s_FlashRuns = TRUE ;
 		if (!bBelow)
-			COnScreen__DrawHealth(pThis, ppDLP, pThis->m_HealthOverlay.m_X, pThis->m_HealthOverlay.m_Y, pThis->m_FlashDraw) ;
+			COnScreen__DrawHealth(pThis, pThis->m_HealthOverlay.m_X, pThis->m_HealthOverlay.m_Y, pThis->m_FlashDraw) ;
 
 		//--------------------------------------------------------------------------------------
 		// display tokens info
@@ -1098,15 +707,13 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 			yoff = pThis->m_TokensOverlay.m_Y ;
 
 			// draw icon overlay
-			COnScreen__Draw16BitGraphic(ppDLP,
-												(C16BitGraphic *)LifeForceOverlay,
+			COnScreen__Draw16BitGraphic((C16BitGraphic *)LifeForceOverlay,
 												xoff,
 												yoff);
 
 			// display numbers
 			Offset = (pThis->m_Tokens<10) ? -8 : -8-(ONSCRN_ALIGNEDWIDTH+ONSCRN_NUMERAL_SPACER);
-			COnScreen__DrawDigits(ppDLP,
-										 pThis->m_Tokens,
+			COnScreen__DrawDigits(pThis->m_Tokens,
 										 xoff + Offset,
 										 yoff + 8);
 		}
@@ -1114,7 +721,7 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 		//--------------------------------------------------------------------------------------
 		// display lives info
 		if (!bBelow && COverlay__OnScreen(&pThis->m_LivesOverlay))
-			COnScreen__DrawLives(pThis, ppDLP, pThis->m_LivesOverlay.m_X, pThis->m_LivesOverlay.m_Y) ;
+			COnScreen__DrawLives(pThis, pThis->m_LivesOverlay.m_X, pThis->m_LivesOverlay.m_Y) ;
 
 
 		//--------------------------------------------------------------------------------------
@@ -1130,8 +737,7 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 			else
 				nRunWalkMode = 1;
 
-			COnScreen__Draw16BitGraphic(ppDLP,
-												(C16BitGraphic *)pRunWalkIcons[nRunWalkMode],
+			COnScreen__Draw16BitGraphic((C16BitGraphic *)pRunWalkIcons[nRunWalkMode],
 												pThis->m_RunWalkOverlay.m_X,
 												pThis->m_RunWalkOverlay.m_Y) ;
 		}
@@ -1140,7 +746,7 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 
 	//--------------------------------------------------------------------------------------
 	// Draw weapon selection
-	COnScreen__DrawWeaponSelection(pThis, ppDLP) ;
+	COnScreen__DrawWeaponSelection(pThis) ;
 
 
 	//--------------------------------------------------------------------------------------
@@ -1185,12 +791,10 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 				break ;
 		}
 
-		COnScreen__Init16BitDraw(ppDLP, pThis->m_BossBarOpacity) ;
-		COnScreen__Draw16BitGraphic(ppDLP,
-											(C16BitGraphic *)BossBarOverlay,
+		COnScreen__Init16BitDraw(pThis->m_BossBarOpacity) ;
+		COnScreen__Draw16BitGraphic((C16BitGraphic *)BossBarOverlay,
 											BOSS_XPOS, BOSS_YPOS) ;
-		COnScreen__DrawBarGraphic(ppDLP,
-											BOSS_XPOS+11, BOSS_YPOS+15,
+		COnScreen__DrawBarGraphic(BOSS_XPOS+11, BOSS_YPOS+15,
 											health, pThis->m_BossBarOpacity) ;
 	}
 
@@ -1223,18 +827,16 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 				oxygen = CTMove__GetOxygenStatus(&CTurokMovement) ;
 				break ;
 		}
-		COnScreen__Init16BitDraw(ppDLP, pThis->m_AirOpacity) ;
-		COnScreen__Draw16BitGraphic(ppDLP,
-											(C16BitGraphic *)AirBarOverlay,
+		COnScreen__Init16BitDraw(pThis->m_AirOpacity) ;
+		COnScreen__Draw16BitGraphic((C16BitGraphic *)AirBarOverlay,
 											AIR_XPOS, AIR_YPOS) ;
-		COnScreen__DrawBarGraphic(ppDLP,
-											AIR_XPOS+11, AIR_YPOS+15,
+		COnScreen__DrawBarGraphic(AIR_XPOS+11, AIR_YPOS+15,
 											oxygen, pThis->m_AirOpacity) ;
 	}
 
 
 	// draw all lens flares for all particles
-	COnScreen__DrawParticleLensFlares(pThis, ppDLP);
+	COnScreen__DrawParticleLensFlares(pThis);
 
 	// draw lens flare for sun
 
@@ -1245,7 +847,7 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 
 // draw sun flare
 //
-void COnScreen__DrawSunLensFlare(COnScreen *pThis, Gfx **ppDLP)
+void COnScreen__DrawSunLensFlare(COnScreen *pThis)
 {
 	float				x, y, opacity;
 	BOOL				visible;
@@ -1254,13 +856,13 @@ void COnScreen__DrawSunLensFlare(COnScreen *pThis, Gfx **ppDLP)
 	CSun__GetSunData(&sun, &visible, &x, &y, &opacity);
 
 	if (visible)
-		COnScreen__DrawLensFlare(pThis, ppDLP, x, y, opacity, TRUE, FALSE);
+		COnScreen__DrawLensFlare(pThis, x, y, opacity, TRUE, FALSE);
 }
 
 
 // draw all particle lens flares
 //
-void COnScreen__DrawParticleLensFlares(COnScreen *pThis, Gfx **ppDLP)
+void COnScreen__DrawParticleLensFlares(COnScreen *pThis)
 {
 	CParticle		*pParticle;
 	CROMBounds		bounds;
@@ -1270,10 +872,9 @@ void COnScreen__DrawParticleLensFlares(COnScreen *pThis, Gfx **ppDLP)
 
 
 	// go through all particles looking for particle that has a lens flare
-	COnScreen__Init16BitDraw(ppDLP, 100) ;		// not neccessarily alpha
+	COnScreen__Init16BitDraw(100) ;		// not neccessarily alpha
 
-	CGeometry__SetRenderMode(ppDLP, G_RM_PASS__G_RM_CLD_SURF2);
-	TUROK_TEXFILTER(ppDLP, G_TF_BILERP);
+	CGeometry__SetRenderMode(G_RM_PASS__G_RM_CLD_SURF2);
 
 	pParticle = GetApp()->m_Scene.m_ParticleSystem.m_pDrawHead;
 	while (pParticle)
@@ -1295,7 +896,7 @@ void COnScreen__DrawParticleLensFlares(COnScreen *pThis, Gfx **ppDLP)
 				if (CViewVolume__IsOverlappingBounds(&view_volume, &bounds))
 				{
 					CEngineApp__GetScreenCoordinates(GetApp(), &pParticle->ah.ih.m_vPos, &ScreenX, &ScreenY);
-					COnScreen__DrawLensFlare(pThis, ppDLP, ScreenX, ScreenY, 1, FALSE, FALSE);
+					COnScreen__DrawLensFlare(pThis, ScreenX, ScreenY, 1, FALSE, FALSE);
 				}
 			}
 		}
@@ -1304,7 +905,7 @@ void COnScreen__DrawParticleLensFlares(COnScreen *pThis, Gfx **ppDLP)
 	}
 }
 
-void COnScreen__DrawSun(Gfx **ppDLP)
+void COnScreen__DrawSun(void)
 {
 	float				x, y, opacity,
 						size, scaler;
@@ -1314,10 +915,9 @@ void COnScreen__DrawSun(Gfx **ppDLP)
 	if (!visible)
 		return;
 
-	COnScreen__Init16BitDraw(ppDLP, 255*(1 - opacity));
+	COnScreen__Init16BitDraw(255*(1 - opacity));
 
-	CGeometry__SetRenderMode(ppDLP, G_RM_PASS__G_RM_CLD_SURF2);
-	TUROK_TEXFILTER(ppDLP, G_TF_BILERP);
+	CGeometry__SetRenderMode(G_RM_PASS__G_RM_CLD_SURF2);
 
 	scaler = 2;
 
@@ -1331,18 +931,16 @@ void COnScreen__DrawSun(Gfx **ppDLP)
 			&& (y < (SCREEN_HT + size)) )
 	{
 
-		COnScreen__Draw16BitScaledGraphic(ppDLP,
-													(C16BitGraphic *)SunFlareOverlay,
+		COnScreen__Draw16BitScaledGraphic((C16BitGraphic *)SunFlareOverlay,
 													x-size, y-size, scaler, scaler) ;
 
 	}
 
-	TUROK_TEXPERSP(ppDLP, G_TP_PERSP);
 }
 
 // draw a single lens flare
 //
-void COnScreen__DrawLensFlare(COnScreen *pThis, Gfx **ppDLP, float sx, float sy, float Opacity, BOOL Sun, BOOL Blocked)
+void COnScreen__DrawLensFlare(COnScreen *pThis, float sx, float sy, float Opacity, BOOL Sun, BOOL Blocked)
 {
 	float				dx,
 						dy,
@@ -1368,8 +966,6 @@ void COnScreen__DrawLensFlare(COnScreen *pThis, Gfx **ppDLP, float sx, float sy,
 
 	if (Opacity == 0)
 		return;
-
-	TUROK_TEXFILTER(ppDLP, G_TF_BILERP);
 
 	dx = SCREEN_WD/2 - sx;
 	dy = SCREEN_HT/2 - sy;
@@ -1430,17 +1026,10 @@ void COnScreen__DrawLensFlare(COnScreen *pThis, Gfx **ppDLP, float sx, float sy,
 			// draw lens artifact centered around the point
 			if (Sun && !cnt)
 			{
-				/* ★ P5 (TUROK_GBI_DL=0): publish-first latch — the emit below is the S10 reference
-				 * arm's copy; `on16_env` on the next line is the NATIVE arm's input (`on16_tex`
-				 * folds `s_on16_env` into the precombined texels, and `Draw16BitScaledGraphic`
-				 * below stages through that), so with the display-list build off nothing reads it. */
-#ifdef PLATFORM_PORT
 				on16_env(255, 255, 255, (int) (BYTE) (255*Opacity));
-				s_on16_tex_point = 0;	/* the G_TF_BILERP DrawSun emits (:1335) */
-#endif
+				s_on16_tex_point = 0;
 
-				COnScreen__Draw16BitScaledGraphic(ppDLP,
-															(C16BitGraphic *)SunFlareOverlay,
+				COnScreen__Draw16BitScaledGraphic((C16BitGraphic *)SunFlareOverlay,
 															sx-size, sy-size, scaler, scaler) ;
 			}
 			else
@@ -1452,15 +1041,11 @@ void COnScreen__DrawLensFlare(COnScreen *pThis, Gfx **ppDLP, float sx, float sy,
 					break;
 				}
 
-				/* ★ P5 (TUROK_GBI_DL=0): same publish-first latch as the sun flare above. */
-#ifdef PLATFORM_PORT
 				on16_env(color[cnt*3+0], color[cnt*3+1], color[cnt*3+2],
 						 (int) (BYTE) (alpha[cnt]*Opacity));
-				s_on16_tex_point = 0;	/* DrawLensFlare emits G_TF_BILERP (:1387) */
-#endif
+				s_on16_tex_point = 0;
 
-				COnScreen__Draw16BitScaledGraphic(ppDLP,
-															(C16BitGraphic *)LensFlareOverlay,
+				COnScreen__Draw16BitScaledGraphic((C16BitGraphic *)LensFlareOverlay,
 															sx-size, sy-size, scaler, scaler) ;
 			}
 		}
@@ -1483,13 +1068,12 @@ void COnScreen__DrawLensFlare(COnScreen *pThis, Gfx **ppDLP, float sx, float sy,
 
 int	WeaponBuffer[TWEAPON_TOTAL] ;
 
-void InitWeaponSelectDraw(Gfx **ppDLP)
+void InitWeaponSelectDraw(void)
 {
-	COnScreen__Init16BitDraw(ppDLP, 0) ;
-	TUROK_TEXFILTER(ppDLP, G_TF_BILERP);
-	CGeometry__SetRenderMode(ppDLP, G_RM_CLD_SURF__G_RM_CLD_SURF2);
+	COnScreen__Init16BitDraw(0) ;
+	CGeometry__SetRenderMode(G_RM_CLD_SURF__G_RM_CLD_SURF2);
 }
-void DrawWeaponSelectItem(Gfx **ppDLP, int index, float x, float y, float xscale, float yscale, int alpha)
+void DrawWeaponSelectItem(int index, float x, float y, float xscale, float yscale, int alpha)
 {
 	C16BitGraphic	*ppIcon ;
 	int xoff, yoff ;
@@ -1498,33 +1082,24 @@ void DrawWeaponSelectItem(Gfx **ppDLP, int index, float x, float y, float xscale
 	mod = 64.0*cos((FLOAT)frame_number/2.0) ;
 	if (WeaponSelectBarrel.m_Selected == index)
 	{
-		/* ★ P5 (TUROK_GBI_DL=0): publish-first latch — the same class as the text/box colours
-		 * (iter 321). Each env emit here has its `on16_env` twin on the next line, which is what
-		 * the S10-staged icon (`Draw16BitScaledGraphic`) folds into its precombine, so with the
-		 * display-list build off the env word has no consumer. */
-#ifdef PLATFORM_PORT
 		on16_env((int) (192+mod), (int) (192+mod), (int) (192+mod), alpha);
-#endif
 	}
 	else
 	{
-#ifdef PLATFORM_PORT
 		on16_env(alpha/2, alpha/2, alpha/2, alpha);
-#endif
 	}
 
 	ppIcon = (C16BitGraphic *)pWeaponIcons[WeaponBuffer[index]].Icon ;
 		xoff = pWeaponIcons[WeaponBuffer[index]].XOff ;
 		yoff = pWeaponIcons[WeaponBuffer[index]].YOff ;
 
-		COnScreen__Draw16BitScaledGraphic(ppDLP,
-												ppIcon,
+		COnScreen__Draw16BitScaledGraphic(ppIcon,
 												x+xoff, y+yoff,
 												xscale, yscale) ;
 }
 
 
-void COnScreen__DrawWeaponSelection(COnScreen *pThis, Gfx **ppDLP)
+void COnScreen__DrawWeaponSelection(COnScreen *pThis)
 {
 	BOOL	*pWeaponFlag ;
 	int	i ;
@@ -1561,7 +1136,7 @@ void COnScreen__DrawWeaponSelection(COnScreen *pThis, Gfx **ppDLP)
 		WeaponSelectBarrel.m_Buffersize = maxweapons ;
 		CBarrel__Update(&WeaponSelectBarrel) ;
 
-		CBarrel__Draw(&WeaponSelectBarrel, ppDLP) ;
+		CBarrel__Draw(&WeaponSelectBarrel) ;
 	}
 }
 
@@ -1954,64 +1529,25 @@ void COverlay__Update(COverlay *pThis)
 
 // Prepare for box draw
 //
-void COnScreen__InitBoxDraw(Gfx **ppDLP)
+void COnScreen__InitBoxDraw(void)
 {
-	TUROK_PIPE_SYNC(ppDLP);
-	TUROK_CYCLE(ppDLP, G_CYC_1CYCLE);
 
-	CGeometry__SetRenderMode(ppDLP, G_RM_XLU_SURF__G_RM_XLU_SURF2);
+	CGeometry__SetRenderMode(G_RM_XLU_SURF__G_RM_XLU_SURF2);
 
-	CGeometry__SetCombineMode(ppDLP, G_CC_PRIMITIVE__G_CC_PRIMITIVE);
+	CGeometry__SetCombineMode(G_CC_PRIMITIVE__G_CC_PRIMITIVE);
 }
 
 
 // Draw box
 //
-#ifdef PLATFORM_PORT
-/* ONE solid on-screen rect: staged on the native path (S10) or the GBI fill otherwise. Both
- * C0nScreen__DrawBox and C0nScreen__DrawBoxOutLine go through here so no fill can be left behind
- * on the GBI path when Fast3D is removed in Phase 5. */
-static void onbox_fill(Gfx **ppDLP, INT32 X1, INT32 Y1, INT32 X2, INT32 Y2,
-					   UINT8 Red, UINT8 Green, UINT8 Blue, UINT8 Alpha)
-{
-	if (on16_native_on())
-		onbox_stage(ppDLP, X1, Y1, X2, Y2, Red, Green, Blue, Alpha);
-}
-#define	ONBOX_FILL(dl,x1,y1,x2,y2,r,g,b,a)	onbox_fill(dl,x1,y1,x2,y2,r,g,b,a)
-#else
-#define	ONBOX_FILL(dl,x1,y1,x2,y2,r,g,b,a)	gDPScisFillRectangle((*(dl))++, x1,y1,x2,y2)
-#endif
-
-void COnScreen__DrawBox(Gfx **ppDLP, INT32 X1, INT32 Y1, INT32 X2, INT32 Y2,
+void COnScreen__DrawBox(INT32 X1, INT32 Y1, INT32 X2, INT32 Y2,
 								UINT8 Red, UINT8 Green, UINT8 Blue, UINT8 Alpha)
 {
-	// Setup color
-
-	ONBOX_FILL(ppDLP, X1,Y1,X2,Y2, Red, Green, Blue, Alpha) ;
+	onbox_stage(X1, Y1, X2, Y2, Red, Green, Blue, Alpha) ;
 }
 
 
-// Draw box
-//
-void COnScreen__DrawBoxOutLine(Gfx **ppDLP, INT32 X1, INT32 Y1, INT32 X2, INT32 Y2, INT32 Thickness,
-										 UINT8 Red, UINT8 Green, UINT8 Blue, UINT8 Alpha)
-{
-	// Setup color
-
-	// Top edge
-	ONBOX_FILL(ppDLP, X1,Y1, X2,Y1+Thickness, Red, Green, Blue, Alpha) ;
-
-	// Bottom edge
-	ONBOX_FILL(ppDLP, X1,Y2-Thickness, X2,Y2, Red, Green, Blue, Alpha) ;
-
-	// Left edge
-	ONBOX_FILL(ppDLP, X1,Y1+Thickness, X1+Thickness,Y2-Thickness, Red, Green, Blue, Alpha) ;
-
-	// Right edge
-	ONBOX_FILL(ppDLP, X2-Thickness,Y1+Thickness, X2,Y2-Thickness, Red, Green, Blue, Alpha) ;
-}
-
-void COnScreen__DrawHilightBox(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2, INT32 thick, BOOL invert,
+void COnScreen__DrawHilightBox(INT32 x1, INT32 y1, INT32 x2, INT32 y2, INT32 thick, BOOL invert,
 										 UINT8 red, UINT8 green, UINT8 blue, UINT8 alpha)
 {
 	int	lr, lg, lb ;
@@ -2024,26 +1560,21 @@ void COnScreen__DrawHilightBox(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 
 	dg = (invert) ? green*2 : green/2 ;
 	db = (invert) ? blue*2 : blue/2 ;
 	// draw main box
-	COnScreen__DrawBox(ppDLP,
-							 x1, y1,
+	COnScreen__DrawBox(x1, y1,
 							 x2, y2,
 							 red, green, blue, alpha) ;
 
 	// draw lines around boxes
-	COnScreen__DrawBox(ppDLP,
-							 x1, y1,
+	COnScreen__DrawBox(x1, y1,
 							 x2, y1+thick,
 							 lr,lg,lb, alpha) ;
-	COnScreen__DrawBox(ppDLP,
-							 x2-thick, y1,
+	COnScreen__DrawBox(x2-thick, y1,
 							 x2, y2,
 							 lr,lg,lb, alpha) ;
-	COnScreen__DrawBox(ppDLP,
-							 x1, y2-thick,
+	COnScreen__DrawBox(x1, y2-thick,
 							 x2, y2,
 							 dr,dg,db, alpha) ;
-	COnScreen__DrawBox(ppDLP,
-							 x1, y1,
+	COnScreen__DrawBox(x1, y1,
 							 x1+thick, y2,
 							 dr,dg,db, alpha) ;
 }
@@ -2063,69 +1594,34 @@ void COnScreen__DrawHilightBox(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 
 #define	BAR_WIDTH		112
 #define	BAR_HEIGHT		9
 
-void COnScreen__DrawBarGraphic(Gfx **ppDLP, s16 X, s16 Y, float pos, float opacity)
+void COnScreen__DrawBarGraphic(s16 X, s16 Y, float pos, float opacity)
 {
-	s16	width = ACTUALBAR_WIDTH * pos ;
+	s16		width = ACTUALBAR_WIDTH * pos ;
+	TGfxTex	t0, t1;
 
 	// make sure something is drawn...
 	if ((width == 0) && (pos !=0.0))
 		width = 1 ;
 
-#ifdef PLATFORM_PORT
-	/* ★★ S10 (iter 304) — THE BAR IS STAGED (it was the LAST 2-D GBI draw).
-	 *
-	 * The bar is the same two-tile `G_CC_MULTIBIT_ALPHA` pair the font uses (geometry.h:102-104), so
-	 * it rides the TWO-UNIT stager that already exists for glyphs (`onfont_tex2` + `s_on16_tex1`,
-	 * onscrn.c:3530 / :3594): tile0 = `GradientOverlay` (the coverage, i.e. the alpha row
-	 * `TEXEL0*ENV`) and tile1 = `BarGradient` (the `(ENV-PRIM)*TEXEL1+PRIM` rgb ramp). Which block
-	 * is which tile is not guessed: `_gDPLoadTextureBlock_4b` takes the TMEM address as its 4th
-	 * argument (lib/ultralib/include/PR/gbi.h:3762), the first call parks BarGradient at 256, the
-	 * manual `gDPSetTile(tile 1, tmem 256)` (:2569) re-declares that same tile 1, and the second
-	 * load (the plain `gDPLoadTextureBlock_4b`, TMEM 0) becomes tile 0 — and Fast3D indexes loaded
-	 * images by TMEM address (`rdp.loaded_texture[tmem]`, port/fast3d/gfx_pc.cpp:1384), so the
-	 * reference's TEXEL1 really is BarGradient.
-	 *
-	 * ★ THE MISSING STATE HALF: this function re-sets PRIM (139,78,59) and ENV (193,172,106,opacity)
-	 * but had never published them to the native latches, so a staged bar inherited whatever
-	 * `COnScreen__Init16BitDraw` left (`on16_env(255,255,255,opacity)`, onscrn.c:1057) — a white ramp.
-	 * The reference's own DL state after these two emits IS the bar's pair, so latching them here is
-	 * the correct mirror, not an override (every later 2-D consumer latches its own first).
-	 *
-	 * `u1 = width/BAR_WIDTH` because the texrect spans `X .. X+width` (108*pos px) across a 112-wide
-	 * block at 1 texel/pixel, i.e. it draws a CLIPPED LEFT part of the gradient (the `u1` contract
-	 * documented at onscrn.c:3571). */
+	/* The bar is drawn as a big glyph: GradientOverlay is its shape, BarGradient its colour ramp. Only the
+	 * left width / BAR_WIDTH of the picture shows. */
 	on16_prim(139, 78, 59);
 	on16_env(193, 172, 106, (int) opacity);
-	if (on16_native_on() && on16_font_on())
+	if (onfont_tex2(RDP_ADDRESS(GradientOverlay), RDP_ADDRESS(BarGradient),
+	                BAR_WIDTH, BAR_HEIGHT, &t0, &t1))
 	{
-		TGfxTex	t0, t1;
-
-		if (onfont_tex2(RDP_ADDRESS(GradientOverlay), RDP_ADDRESS(BarGradient),
-		                BAR_WIDTH, BAR_HEIGHT, &t0, &t1))
-		{
-			s_on16_tex1 = t1;
-			if (on16_stage_uv(ppDLP, t0, (float) X, (float) Y,
-			                  (float) width, (float) BAR_HEIGHT,
-			                  (float) width / (float) BAR_WIDTH))
-				return;
-			s_on16_tex1 = TGFX_NULL;
-		}
+		s_on16_tex1 = t1;
+		on16_stage_uv(t0, (float) X, (float) Y,
+		              (float) width, (float) BAR_HEIGHT,
+		              (float) width / (float) BAR_WIDTH);
 	}
-#endif /* PLATFORM_PORT */
-
-/* ★ P5 (TUROK_GBI_DL=0): with the bar staged above, this whole body is a dead GBI consumer and
- * compiles out. It was the LAST one — unstaging it is what lets `CGeometry__SetCombineMode`'s emit
- * be gated too (iter 303 measured that deleting that emit while this texrect survived dropped the
- * boss bar: AE 3888 on `walk6000`). */
-
 }
 
 
 // --------------------------------------------------------------------------
 // draw digits
 //
-void COnScreen__DrawDigits(Gfx **ppDLP,
-									int nNumber,
+void COnScreen__DrawDigits(int nNumber,
 									int nX,
 									int nY)
 {
@@ -2178,7 +1674,7 @@ void COnScreen__DrawDigits(Gfx **ppDLP,
 		// draw negative sign if needed
 		if (negative)
 	  	{
-			COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)FontMinus, nX, nY) ;
+			COnScreen__Draw16BitGraphic((C16BitGraphic *)FontMinus, nX, nY) ;
 	  		nX += (ONSCRN_ALIGNEDWIDTH+ONSCRN_NUMERAL_SPACER);
 	  	}
 		// draw number digits
@@ -2204,7 +1700,7 @@ void COnScreen__DrawDigits(Gfx **ppDLP,
 			}
 
 			if (num>=0 && num<=9)
-				COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)pNumbers[num], nX, nY) ;
+				COnScreen__Draw16BitGraphic((C16BitGraphic *)pNumbers[num], nX, nY) ;
 
 	  		nX += (ONSCRN_ALIGNEDWIDTH+ONSCRN_NUMERAL_SPACER);
 		}
@@ -2217,32 +1713,19 @@ void COnScreen__DrawDigits(Gfx **ppDLP,
 // Prepare for a font draw
 //
 // -------------------------------------------------------------------------------------------------------------
-void COnScreen__InitFontDraw(Gfx **ppDLP)
+void COnScreen__InitFontDraw(void)
 {
-/* ★ P5 (TUROK_GBI_DL=0): the font prologue is PURE emit — the three state words below
- * (`gSPTexture` / texture-LUT / perspective / filter) have no native reader (the staged glyph
- * quad carries its sampler in `TGfxMaterial.key.flags`, onscrn.c:3745), and the FontRamp TMEM
- * load is only ever read by the GBI glyph texrect, which is gated out below. What STAYS is the
- * decision half: the two `Set*Mode` calls (they set `current_combine_mode`/`current_render_mode`,
- * which the staged 2-D quads copy), the `s_on16_tex_point` latch (the native twin of
- * `G_TF_BILERP`), `FontType` and the default colour/scale. */
 
-	CGeometry__SetCombineMode(ppDLP, G_CC_MULTIBIT_ALPHA__G_CC_PASS2);
-	CGeometry__SetRenderMode(ppDLP, G_RM_XLU_SURF__G_RM_XLU_SURF2);
+	CGeometry__SetCombineMode(G_CC_MULTIBIT_ALPHA__G_CC_PASS2);
+	CGeometry__SetRenderMode(G_RM_XLU_SURF__G_RM_XLU_SURF2);
 
-#ifdef PLATFORM_PORT
 	s_on16_tex_point = 0;          /* the font path samples bilinear (the line above) */
-#endif
 
-#ifdef KANJI
-	FontType = KANJI_FONT ;
-#else
 	FontType = LARGE_FONT ;
-#endif
 
 
 	// set the default color
-	COnScreen__SetFontColor(ppDLP, 200, 200, 138,
+	COnScreen__SetFontColor(200, 200, 138,
 									86, 71,47) ;
 	// set the default scale
 	COnScreen__SetFontScale(1.0, 1.0) ;
@@ -2252,7 +1735,7 @@ void COnScreen__InitFontDraw(Gfx **ppDLP)
 
 }
 
-void COnScreen__SetFontColor(Gfx **ppDLP, int tr, int tg, int tb, int br, int bg, int bb)
+void COnScreen__SetFontColor(int tr, int tg, int tb, int br, int bg, int bb)
 {
 	GetApp()->m_OnScreen.m_TopR = tr ;
 	GetApp()->m_OnScreen.m_TopG = tg ;
@@ -2262,37 +1745,34 @@ void COnScreen__SetFontColor(Gfx **ppDLP, int tr, int tg, int tb, int br, int bg
 	GetApp()->m_OnScreen.m_BottomB = bb ;
 }
 
+void COnScreen__SetRowColor(BOOL selected)
+{
+	if (selected)
+		COnScreen__SetFontColor(200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
+	else
+		COnScreen__SetFontColor(200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+}
+
 void COnScreen__SetFontScale(float XScale, float YScale)
 {
 	GetApp()->m_OnScreen.m_FontXScale = XScale ;
 	GetApp()->m_OnScreen.m_FontYScale = YScale ;
 }
 
-/* ★ P5 (TUROK_GBI_DL=0): the three `Prepare*Font` calls are a ramp reload + a `FontType`
- * decision. Only the RELOAD is emit (the GBI glyph texrect's TILE1); `FontType` is read by every
- * text path (native included, onscrn.c:3070) so it stays unconditional. */
-void COnScreen__PrepareLargeFont(Gfx **ppDLP)
+void COnScreen__PrepareLargeFont(void)
 {
 	FontType = LARGE_FONT ;
-	(void)ppDLP;
-}
-
-void COnScreen__PrepareKanjiFont(Gfx **ppDLP)
-{
-	FontType = KANJI_FONT ;
-	(void)ppDLP;
 }
 
 
-void COnScreen__PrepareSmallFont(Gfx **ppDLP)
+void COnScreen__PrepareSmallFont(void)
 {
 	FontType = SMALL_FONT ;
-	(void)ppDLP;
 }
 
-void COnScreen__PrepareNintendoFont(Gfx **ppDLP)
+void COnScreen__PrepareNintendoFont(void)
 {
-	COnScreen__PrepareSmallFont(ppDLP) ;
+	COnScreen__PrepareSmallFont() ;
 	FontType = NINTENDO_FONT ;
 }
 
@@ -2301,90 +1781,37 @@ void COnScreen__PrepareNintendoFont(Gfx **ppDLP)
 // Draw 4bit texture combined with 4bit opacity for font
 // --------------------------------------------------------------------------
 
-/* ★ P5 (TUROK_GBI_DL=0): this static display list is the GBI glyph's ramp/tile ramp — its only
- * reference is the gated fall-back body in `COnScreen__DrawFontTexture`, so it leaves with it. */
-void COnScreen__DrawFontTexture(Gfx **ppDLP,
-										void *pTexture,
+void COnScreen__DrawFontTexture(void *pTexture,
 										float XPos, float YPos,
 										float XScale, float YScale)
 {
-#ifdef PLATFORM_PORT
-	/* ★ S10 (iter 95): one precombined RGBA32 quad replaces the two-tile (glyph x FontRamp) GBI
-	 * texrect below. No texture-image/load/texrect is emitted on this path, so nothing downstream
-	 * can inherit tile 0 — every other 2-D consumer sets its own texture image before drawing. If
-	 * anything refuses (cache full, seam off), fall through to the untouched GBI path. */
-	if (on16_native_on() && on16_font_on())
+	TGfxTex	glyph, ramp;
+
+	if (onfont_tex2(pTexture, FontRamp, 16, 16, &glyph, &ramp))
 	{
-		TGfxTex tnat;
-		/* `TUROK_NATIVE_FONT=2` = the EXACT two-unit glyph: TWO tiles, so the combiner performs the
-		 * reference's own two bilinear samples (findings/s10-glyph-residual-is-the-precombine-not-
-		 * the-placement.md). `=1` keeps the single-texture precombine as the A/A control. */
-		if (on16_font_on() == 2)
-		{
-			TGfxTex tnat1;
-			if (onfont_tex2(pTexture, FontRamp, 16, 16, &tnat, &tnat1))
-			{
-				s_on16_tex1 = tnat1;
-				if (on16_stage_texrect(ppDLP, tnat, XPos, YPos, 16.0f * XScale, 16.0f * YScale))
-					return;
-				s_on16_tex1 = TGFX_NULL;
-			}
-		}
-		else
-		{
-			tnat = onfont_tex(pTexture, FontRamp, 16, 16, s_on16_prim, s_on16_env);
-			if (on16_stage_texrect(ppDLP, tnat, XPos, YPos, 16.0f * XScale, 16.0f * YScale))
-				return;
-		}
+		s_on16_tex1 = ramp;
+		on16_stage_texrect(glyph, XPos, YPos, 16.0f * XScale, 16.0f * YScale);
 	}
-#endif
-/* ★ P5 (TUROK_GBI_DL=0): the fall-back below is a PURE GBI glyph texrect (texture image + the
- * static ramp/tile display list + one `gSPTextureRectangle`). Its native twin is the staged
- * two-unit glyph above, which rebuilds the SAME information from `pTexture` + `FontRamp` +
- * the latched PRIM/ENV (`s_on16_prim`/`s_on16_env`), so with the display-list build off nothing
- * reads these words and the whole body compiles out. Last-resort bail: if the stager refuses
- * (texture cache full) the glyph is simply not drawn, exactly like `Draw16BitTexture`. */
-	(void)ppDLP; (void)pTexture; (void)XPos; (void)YPos; (void)XScale; (void)YScale;
 }
 
-void COnScreen__DrawSmallFontTexture(Gfx **ppDLP,
-										void *pTexture,
+void COnScreen__DrawSmallFontTexture(void *pTexture,
 										float XPos, float YPos,
 										float XScale, float YScale)
 {
-#ifdef PLATFORM_PORT
-	/* ★ S10 (iter 95): the small font is a 16x8 I4 glyph against the SAME 16x16 FontRamp, so the
-	 * precombine is the same helper at (16,8) — tile 1 samples the same s/t for a 16x8 rect. */
-	if (on16_native_on() && on16_font_on())
+	TGfxTex	glyph, ramp;
+
+	if (onfont_tex2(pTexture, FontRamp, 16, 8, &glyph, &ramp))
 	{
-		TGfxTex tnat;
-		if (on16_font_on() == 2)
-		{
-			TGfxTex tnat1;
-			if (onfont_tex2(pTexture, FontRamp, 16, 8, &tnat, &tnat1))
-			{
-				s_on16_tex1 = tnat1;
-				if (on16_stage_texrect(ppDLP, tnat, XPos, YPos, 16.0f * XScale, 8.0f * YScale))
-					return;
-				s_on16_tex1 = TGFX_NULL;
-			}
-		}
-		else
-		{
-			tnat = onfont_tex(pTexture, FontRamp, 16, 8, s_on16_prim, s_on16_env);
-			if (on16_stage_texrect(ppDLP, tnat, XPos, YPos, 16.0f * XScale, 8.0f * YScale))
-				return;
-		}
+		s_on16_tex1 = ramp;
+		on16_stage_texrect(glyph, XPos, YPos, 16.0f * XScale, 8.0f * YScale);
 	}
-#endif
-	(void)ppDLP; (void)pTexture; (void)XPos; (void)YPos; (void)XScale; (void)YScale;
 }
 
 
 // --------------------------------------------------------------------------
 // write string in current format
 // --------------------------------------------------------------------------
-void COnScreen__WriteText(Gfx **ppDLP, char *String, float nX, float nY, float XScale, float YScale)
+void COnScreen__WriteText(char *String, float nX, float nY, float XScale, float YScale)
 {
 	int	c ;
 	CGridGraphic	*font ;
@@ -2394,7 +1821,7 @@ void COnScreen__WriteText(Gfx **ppDLP, char *String, float nX, float nY, float X
 		c = (u8)*String ;
 
 		if (c>=0x30 && c<=0x39)
-			COnScreen__DrawFontTexture(ppDLP, (CGridGraphic *)pNumbers4Bit[c-0x30], nX, nY, XScale, YScale) ;
+			COnScreen__DrawFontTexture((CGridGraphic *)pNumbers4Bit[c-0x30], nX, nY, XScale, YScale) ;
 		else
 		{
 			font = NULL ;
@@ -2423,7 +1850,7 @@ void COnScreen__WriteText(Gfx **ppDLP, char *String, float nX, float nY, float X
 			}
 
 			if (font)
-				COnScreen__DrawFontTexture(ppDLP, font, nX, nY, XScale, YScale) ;
+				COnScreen__DrawFontTexture(font, nX, nY, XScale, YScale) ;
 		}
   		nX += (12 *XScale);
 
@@ -2431,33 +1858,12 @@ void COnScreen__WriteText(Gfx **ppDLP, char *String, float nX, float nY, float X
 	}
 }
 
-void COnScreen__WriteKanjiText(Gfx **ppDLP, u8 *String, float nX, float nY, float XScale, float YScale)
+void COnScreen__WriteKanjiText(u8 *String, float nX, float nY, float XScale, float YScale)
 {
-#ifdef KANJI
-	int	c ;
-	CGridGraphic	*font ;
-
-	while (*String != 255)
-	{
-		c = *String ;
-
-		if (c != 0xeb)
-		{
-			font = (CGridGraphic *)pKanjiFont[c] ;
-
-			if (font)
-				COnScreen__DrawFontTexture(ppDLP, font, nX, nY, XScale, YScale) ;
-		}
-  		nX += (16 *XScale);
-
-		String++ ;
-	}
-#else
-#endif
 }
 
 
-void COnScreen__WriteSmallText(Gfx **ppDLP, char *String, float nX, float nY, float XScale, float YScale)
+void COnScreen__WriteSmallText(char *String, float nX, float nY, float XScale, float YScale)
 {
 	int	c ;
 
@@ -2503,13 +1909,13 @@ void COnScreen__WriteSmallText(Gfx **ppDLP, char *String, float nX, float nY, fl
 				}
 			}
 			if (c)
-				COnScreen__DrawSmallFontTexture(ppDLP, &SmallFont[c*64], nX, nY, XScale, YScale) ;
+				COnScreen__DrawSmallFontTexture(&SmallFont[c*64], nX, nY, XScale, YScale) ;
 		}
 		// nintendo format
 		else
 		{
 			if ((c > 0x09) && (c!=15))
-				COnScreen__DrawSmallFontTexture(ppDLP, &SmallFont[c*64], nX, nY, XScale, YScale) ;
+				COnScreen__DrawSmallFontTexture(&SmallFont[c*64], nX, nY, XScale, YScale) ;
 		}
 
   		nX += (8 *XScale);
@@ -2522,8 +1928,7 @@ void COnScreen__WriteSmallText(Gfx **ppDLP, char *String, float nX, float nY, fl
 // --------------------------------------------------------------------------
 // Draw a string with drop shadow, in the desired colors
 // --------------------------------------------------------------------------
-void COnScreen__DrawText(Gfx **ppDLP,
-								 char *String,
+void COnScreen__DrawText(char *String,
 								 int nX, int nY,
 								 int Opacity, BOOL centre, BOOL shadow)
 {
@@ -2572,45 +1977,37 @@ void COnScreen__DrawText(Gfx **ppDLP,
 	{
 		// ---------------------- draw shadow
 		// top color
-#ifdef PLATFORM_PORT
 		on16_env(pThis->m_TopR/4, pThis->m_TopG/4, pThis->m_TopB/4, Opacity);
-#endif
 
 		// bottom
-#ifdef PLATFORM_PORT
 		on16_prim(pThis->m_BottomR/4, pThis->m_BottomG/4, pThis->m_BottomB/4);
-#endif
 
 		nX += GetApp()->m_OnScreen.m_ShadowXOff ;
 		nY += GetApp()->m_OnScreen.m_ShadowYOff ;
 		if (FontType == LARGE_FONT)
-			COnScreen__WriteText(ppDLP, String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
+			COnScreen__WriteText(String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
 		else if (FontType == KANJI_FONT)
-			COnScreen__WriteKanjiText(ppDLP, String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
+			COnScreen__WriteKanjiText(String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
 		else
-			COnScreen__WriteSmallText(ppDLP, String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
+			COnScreen__WriteSmallText(String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
 	}
 
 	// ---------------------- draw normal text
 	// top color
-#ifdef PLATFORM_PORT
 		on16_env(pThis->m_TopR, pThis->m_TopG, pThis->m_TopB, Opacity);
-#endif
 
 	// bottom
-#ifdef PLATFORM_PORT
 	on16_prim(pThis->m_BottomR, pThis->m_BottomG, pThis->m_BottomB);
-#endif
 
 	String = Source ;
 	nX = x ;
 	nY = y ;
 	if (FontType == LARGE_FONT)
-		COnScreen__WriteText(ppDLP, String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
+		COnScreen__WriteText(String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
 	else if (FontType == KANJI_FONT)
-		COnScreen__WriteKanjiText(ppDLP, String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
+		COnScreen__WriteKanjiText(String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
 	else
-		COnScreen__WriteSmallText(ppDLP, String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
+		COnScreen__WriteSmallText(String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
 }
 
 // -------------------------------------------------------------------------------------------------------------
@@ -2618,29 +2015,9 @@ void COnScreen__DrawText(Gfx **ppDLP,
 // Prepare for 16bit texture 4bit opacity draw
 //
 // --------------------------------------------------------------------------------------------------------------
-#ifdef PLATFORM_PORT
-/* ★ S10 (HUD/2D) native path — the on-screen half of the GBI-free HAL.
- *
- * The 16-bit HUD graphics are `gSPTextureRectangle` quads over TWO tiles: an RGBA16 image and a
- * 4bpp `I` opacity block, combined by `G_CC_16RGBA_4A__G_CC_PASS2` (COnScreen__Init16BitDraw below,
- * geometry.h:97-99) whose ALPHA row is `(TEXEL1-0)*ENV+0` — RGB = the image, A = the opacity nibble
- * x ENV.a, where ENV.a is the `opacity` argument of COnScreen__Init16BitDraw. That is a pure
- * RGB/alpha SPLIT, so it collapses to a single CPU precombine into one RGBA32 texture: no second
- * texture unit, no new combiner preset (findings/s10-hud-2d-seam-design.md).
- *
- * Two facts decide the shape of the emit:
- *  - ORDERING. This runs in the DL BUILD phase, when Fast3D has drawn nothing yet (it batches up to
- *    255 triangles first), so a quad is STAGED and replayed at its own `gDPNoOpTag` marker — the
- *    same transport S6/S8/S11 use, one marker per block so the strict 1..N replay assertion in
- *    tgfx_common.c holds.
- *  - NO MATRIX. A texrect has no MVP in the DL at all: `gfx_dp_texture_rectangle` builds its four
- *    verts straight from the U10.2 coordinates (port/fast3d/gfx_pc.cpp:2801-2816), which is why the
- *    prim kind is TGFX_PRIM_QUADS_NDC (screen-space, identity MVP) and why the X goes through
- *    tgfx_hud_ndc() to pick up the very same aspect + pillarbox factors.
- *
- * `opacity` (and the tint) is DL state, never a draw argument, so the live ENVIRONMENT colour is
- * latched in s_on16_env (above) at every gDPSetEnvColor that can precede a staged block. Getting
- * it wrong scales the whole HUD's alpha uniformly — and drops a flare's tint entirely. */
+/* The HUD's 16-bit graphics are an RGBA16 image and a 4-bit opacity block that the N64 combined while
+ * drawing. Here the two become one RGBA32 texture, made once per block and kept. The quad is in screen space:
+ * tgfx_hud_ndc places it, for any aspect and with the pillars. */
 #define	ONSCRN_NATIVE_TEXES		96
 #define	ONSCRN_NATIVE_MAXPIX	(320*128)          /* texels; the widest HUD block is a bar row */
 
@@ -2648,14 +2025,6 @@ static TGfxTex	s_on16_tex[ONSCRN_NATIVE_TEXES];
 static uint64_t	s_on16_hash[ONSCRN_NATIVE_TEXES];
 static int			s_on16_ntex;
 static uint8_t	s_on16_pix[ONSCRN_NATIVE_MAXPIX * 4];
-static int			s_on16_state;			/* 0 = untested, 1 = native, -1 = GBI */
-
-static int on16_native_on(void)
-{
-	if (s_on16_state == 0)
-		s_on16_state = 1;
-	return s_on16_state > 0;
-}
 
 /* Content hash over BOTH source blocks + the block dims + the live ENV.a: the HUD re-draws the
  * same overlays every frame, so this makes the precombine a one-time cost per distinct block. */
@@ -2677,16 +2046,9 @@ static uint64_t on16_hash(const void *img, const void *op, int w, int h, const i
 /* Image RGBA16 (big-endian, 5/5/5/1) + 4bpp `I` opacity -> one RGBA32 texel per pixel: RGB is the
  * image expanded to 8 bits then scaled by ENV.rgb, A is `nibble*17 * ENV.a / 255` — what the RDP's
  * `(TEXEL0-0)*ENV+0` / `(TEXEL1-0)*ENV+0` rows produce once the live ENV is folded in. */
-/* ★ HUDCACHE front cache (perf item 8). `on16_hash` is a byte-wise FNV-64 over `w*h*2.5` bytes of
- * BOTH source blocks, run on every call (every HUD block, every frame) just to find the texture the
- * registry already holds. Every `image`/`opacity` pair that reaches `on16_tex` points into a
- * compiled-in `UINT8 X[]` overlay array (src/PR/tengine/overlay/**, pulled in by gfx16bit.c; reached
- * only through the C16BitGraphic/C16BitPart walk of those arrays), nothing in the tree writes them
- * (`ONSCRN_SW*` swaps at READ time, onscrn.h:8) and the registries below are never reset, so the key
- * (image, opacity, w, h, env[0..3]) determines the hash for the life of the process. A direct-mapped
- * table remembers the registry's answer; a collision or a first sight just falls through to the full
- * path. Only results the registry OWNS are remembered (a full registry re-creates per call, which a
- * cache must not freeze). `on16_hash` and the texel content are untouched. */
+/* Remembers what on16_tex_full answered, so that a block drawn every frame is not hashed every frame. The
+ * pictures are compiled in and never change, so their address, size and colour name them. Only textures the
+ * registry below owns are remembered. */
 #define	ON16_FC_SIZE	128		/* power of two; 128 * 40 B = 5 KB (32-bit) */
 typedef struct {
 	const void	*image, *opacity;
@@ -2722,19 +2084,10 @@ static TGfxTex on16_tex_full(void *image, void *opacity, int w, int h, const int
 			uint32_t hi = img[k * 2 + 0], lo = img[k * 2 + 1];
 			uint32_t r5 = hi >> 3;
 			uint32_t g5 = ((hi & 0x07u) << 2) | (lo >> 6);
-			/* ★ 5/5/5/1 packing: the low byte's bits 7..6 are G's low two bits, so BLUE is
-			 * bits 5..1 — `lo >> 1`, not `lo >> 2`. The `>>2` form (iter 83's residual) let
-			 * G bit 0 bleed in as b5 bit 4 AND halved every blue step: for the reference
-			 * pixel (41,41,49) = 0x294C it produced b5=19 -> 156 (exactly the measured
-			 * native arm), and for 0x318E/0x39D0 -> 24/165 (also exact). Matches Fast3D's
-			 * own importer, `b = (col16 >> 1) & 0x1f` (port/fast3d/gfx_pc.cpp:988). */
+			/* 5/5/5/1: the top two bits of the low byte belong to green */
 			uint32_t b5 = (lo >> 1) & 0x1fu;
 			uint32_t n4 = (uint32_t) ((k & 1) ? (op[k >> 1] & 0x0fu) : (op[k >> 1] >> 4));
-			/* ★ `(a-b)*c+d` with c = ENVIRONMENT on BOTH rows (geometry.h:97-99): the texel's
-			 * expanded RGB times ENV.rgb, and the 4bpp nibble times ENV.a. For the plain HUD
-			 * blocks ENV is 255,255,255,opacity, so this is the identity there (every R/G/B
-			 * byte is unchanged and A stays `nibble*17*opacity/255`); for the flare /
-			 * weapon-icon / font draws it now carries their tint and their own alpha. */
+			/* image times colour, opacity times alpha */
 			uint32_t r8 = (r5 << 3) | (r5 >> 2);
 			uint32_t g8 = (g5 << 3) | (g5 >> 2);
 			uint32_t b8 = (b5 << 3) | (b5 >> 2);
@@ -2745,11 +2098,8 @@ static TGfxTex on16_tex_full(void *image, void *opacity, int w, int h, const int
 			d[3] = (uint8_t) ((n4 * 17u * ea) / 255u);
 		}
 	}
-	/* Each slot owns its texture under its own address as the ownership token, so a full registry
-	 * can recycle the oldest slot: tgfx_owner_release queues the free until END of frame (draws
-	 * already staged this frame still name the handle). The old code created ownerless textures
-	 * once the 96 slots filled: every new ENV colour/alpha (HUD fades) leaked one texture for the
-	 * rest of the session (~0.2 textures/frame, linear heap 22 -> 7 MB over 10 min on the 3DS). */
+	/* Each slot owns its texture under the slot's address, so that a full registry can reuse the oldest one.
+	 * The old texture is freed at the end of the frame: draws already staged still name it. */
 	{
 		static unsigned s_on16_next;
 		int slot = s_on16_ntex < ONSCRN_NATIVE_TEXES ? s_on16_ntex : (int) (s_on16_next++ % ONSCRN_NATIVE_TEXES);
@@ -2810,40 +2160,13 @@ static TGfxTex on16_tex(void *image, void *opacity, int w, int h, const int *env
 	return t;
 }
 
-/* ================================ S10 — font / small font ================================
- * `COnScreen__DrawFontTexture` (:2790) and `COnScreen__DrawSmallFontTexture` (:2830) are the last
- * two GBI-only 2-D consumers: a 16x16 (or 16x8) `G_IM_FMT_I` 4bpp glyph texrect under
- * `G_CC_MULTIBIT_ALPHA__G_CC_PASS2` (:2650) — the menu text, the HUD numerals, the boss/air labels.
- *
- * The combine has TWO tiles, both authored I4: TILE0 is the glyph (coverage), TILE1 is `FontRamp`
- * (the 16x16 gradient loaded once by `COnScreen__InitFontDraw`, :2644). Decoding `(a-b)*c+d` per
- * row (geometry.h:102-104):
- *     RGB = (ENV.rgb - PRIM.rgb) * ramp + PRIM.rgb      <- the bottom->top colour ramp
- *     A   = glyph * ENV.a                              <- coverage x the font `opacity`
- * Both tiles are sampled at the same texel coordinate (one `gSPTextureRectangle`, s/t from 0, so
- * TEXEL1's nibble is the ramp at the SAME index as the glyph's), which is what makes this a pure
- * CPU precombine into one RGBA32 texel — no second texture unit, no new combiner preset. It is
- * the font-shaped sibling of `on16_tex` above (RGBA16 x I4) with I4 on both tiles.
- *
- * ★ ORDER MATTERS: `MULTIBIT_ALPHA`'s alpha row is the only carrier of the glyph coverage, so the
- * precombine must put the ramp colour in RGB and the glyph nibble in A (exactly as `on16_tex` puts
- * the block in RGB and the opacity nibble in A), and the quad must then use TGFX_CC_MODULATERGBA
- * (TGFX_CC_MODULATERGB's alpha row is `0,0,0,SHADE` = opaque — the iter-83 regression).
- *
- * ★ THIS IS WHAT MAKES `pause` / `w0` PARITY NON-VACUOUS FOR TEXT: until now those pixels were
- * drawn by Fast3D in BOTH arms (findings/s10-solid-2d-fills-staged-and-the-text-parity-was-vacuous.md). */
+/* ---- text and bars ----
+ * Two 4-bit pictures, sampled at the same place: the glyph is the opacity, FontRamp (16x16) blends the colour
+ * from the bottom one (on16_prim) to the top one (on16_env). */
 #define	ONSCRN_NATIVE_FONT_TEXES	2048
 #define	ONSCRN_NATIVE_FONT_MAXPIX	(112*16)
 
-static TGfxTex	s_onfont_tex[ONSCRN_NATIVE_FONT_TEXES];
-static uint64_t	s_onfont_hash[ONSCRN_NATIVE_FONT_TEXES];
-static int			s_onfont_ntex;
-static uint8_t	s_onfont_pix[ONSCRN_NATIVE_FONT_MAXPIX * 4];
-/* ★ TWO-UNIT GLYPH CACHE (iter 103): the same glyph/ramp pair uploaded as TWO tiles, so the
- * combiner evaluates the reference's own two bilinear samples instead of one product. Keyed on the
- * BLOCK BYTES ONLY (unlike the precombine, whose key must carry the tint) because the tint rides the
- * PRIM/ENV uniforms here — the pixel data no longer depends on it. Kept in SEPARATE arrays from the
- * precombine cache so one can never answer for the other. */
+/* Glyph and ramp as two textures, kept by their content: the colours are not in them. */
 static TGfxTex	s_onfont2_tex0[ONSCRN_NATIVE_FONT_TEXES];
 static TGfxTex	s_onfont2_tex1[ONSCRN_NATIVE_FONT_TEXES];
 static uint64_t	s_onfont2_hash[ONSCRN_NATIVE_FONT_TEXES];
@@ -2861,87 +2184,9 @@ static uint32_t onfont_nib(const uint8_t *blk, int i)
  * nibble `k` — the same indexing the RDP's two-tile texrect uses, since both tiles are sampled at
  * the same s/t. (For the 16x8 small font, tile1 is the 16x16 FontRamp and the rect only covers rows
  * 0..7, which is still nibble `k` for `gw = 16`.) */
-static TGfxTex onfont_tex(void *tile0, void *tile1, int gw, int gh, const int *prim, const int *env)
-{
-	uint64_t	x = 1469598103934665603ULL;
-	const uint8_t *g = (const uint8_t *) tile0;
-	const uint8_t *r = (const uint8_t *) tile1;
-	TGfxTex		t;
-	int			i, n, k;
-
-	if (g == 0 || r == 0 || gw <= 0 || gh <= 0 || (gw * gh) > ONSCRN_NATIVE_FONT_MAXPIX)
-		return TGFX_NULL;
-
-	/* Content hash over both blocks + dims + the live PRIM/ENV pair. The font redraws the same
-	 * glyphs every frame at the same colour, so this is a one-time cost per distinct (glyph, tint)
-	 * pair; the shadow pass is a DIFFERENT tint (the /4 pair) and so gets its own entry, which is
-	 * correct. */
-	n = (gw * gh) / 2;
-	for (i = 0; i < n; i++) x = (x ^ g[i]) * 1099511628211ULL;
-	for (i = 0; i < n; i++) x = (x ^ r[i]) * 1099511628211ULL;
-	x = (x ^ (uint64_t) gw) * 1099511628211ULL;
-	x = (x ^ (uint64_t) gh) * 1099511628211ULL;
-	for (i = 0; i < 3; i++) x = (x ^ (uint64_t) prim[i]) * 1099511628211ULL;
-	for (i = 0; i < 4; i++) x = (x ^ (uint64_t) env[i])  * 1099511628211ULL;
-	if (x == 0) x = 1ULL;
-
-	for (i = 0; i < s_onfont_ntex; i++)
-		if (s_onfont_hash[i] == x)
-			return s_onfont_tex[i];
-
-	/* ★ Full cache -> TGFX_NULL -> the caller keeps the GBI draw. Never create a texture the cache
-	 * will not own: an unbounded create would leak one GL texture per glyph per frame. */
-	if (s_onfont_ntex >= ONSCRN_NATIVE_FONT_TEXES)
-		return TGFX_NULL;
-
-	{
-		const uint32_t pr = (uint32_t) prim[0], pg = (uint32_t) prim[1], pb = (uint32_t) prim[2];
-		const uint32_t er = (uint32_t) env[0],  eg = (uint32_t) env[1],  eb = (uint32_t) env[2];
-		const uint32_t ea = (uint32_t) env[3];
-		for (k = 0; k < gw * gh; k++)
-		{
-			uint32_t ramp = onfont_nib(r, k) * 17u;                          /* 0..255 */
-			uint32_t cov  = onfont_nib(g, k) * 17u;                          /* 0..255 */
-			uint8_t *d = &s_onfont_pix[k * 4];
-			/* `(a-b)*c+d` with a=ENV, b=PRIM, c=ramp, d=PRIM, evaluated per channel: the 2-D path
-			 * runs G_CYC_2CYCLE through Fast3D's float combiner, so an 8-bit lerp here is inside
-			 * the texel's own precision. */
-			d[0] = (uint8_t) ((pr * (255u - ramp) + er * ramp) / 255u);
-			d[1] = (uint8_t) ((pg * (255u - ramp) + eg * ramp) / 255u);
-			d[2] = (uint8_t) ((pb * (255u - ramp) + eb * ramp) / 255u);
-			d[3] = (uint8_t) ((cov * ea) / 255u);
-		}
-	}
-
-	t = tgfx_tex_create(gw, gh, TGFX_TF_RGBA32, s_onfont_pix, x);
-	if (t == TGFX_NULL)
-		return TGFX_NULL;
-	s_onfont_tex[s_onfont_ntex]  = t;
-	s_onfont_hash[s_onfont_ntex] = x;
-	s_onfont_ntex++;
-	return t;
-}
-
-/* ============================ S10 — the EXACT two-tile glyph ============================
- * The precombine above cannot be pixel-exact, and that is a property of the maths, not of the
- * implementation: the RDP samples TILE0 and TILE1 SEPARATELY with bilinear and the combiner
- * multiplies the two results, i.e. `bilinear(ramp) * bilinear(cov)`, while a single-texture
- * precombine necessarily evaluates `bilinear(ramp * cov)`. Those agree only when the sample lands on
- * a texel centre for both tiles; the font's pen advances by a fractional amount, so the kernel
- * straddles two texels and the two expressions differ by a few LSB over a glyph body and by a large
- * delta where a coverage step meets the fractional position (measured: `pause` mae 0.93 /
- * bad_pct 0.2428 % for the precombine vs 0.73 / 0.0000 % for the GBI draw it replaces —
- * findings/s10-glyph-residual-is-the-precombine-not-the-placement.md).
- *
- * This returns the SAME glyph/ramp pair as two textures so the GPU performs both interpolations.
- * Each tile is expanded to RGBA32 with only the channels the combiner reads carrying information:
- *   TILE0 (glyph): alpha = coverage; rgb = the same value (a stray TEXEL0 read then looks like the
- *                  glyph rather than black). MULTIBIT_ALPHA reads TEXEL0 only for `A = TEXEL0 * ENV`.
- *   TILE1 (ramp):  rgb = the ramp; alpha = 255 (opaque, so a stray TEXEL1.a read is harmless).
- * Both nibbles are `n * 17` — the same expansion the RDP's I4 import performs (a 4-bit channel maps
- * 0..15 onto 0..255 linearly), so the two arms decode the tile identically.
- * The tint is NOT baked in: it rides `mat.prim`/`mat.env` (the combiner's PRIM/ENV selectors), which
- * is why this cache can key on the block bytes alone. Returns 1 on success. */
+/* Makes the two textures of a glyph, 1 = done. Two, because the N64 filters each before it multiplies: one
+ * texture of the products looks different wherever the letter does not sit on whole pixels. The channels the
+ * combiner does not read are filled with something harmless. */
 static int onfont_tex2_full(void *tile0, void *tile1, int gw, int gh, TGfxTex *o0, TGfxTex *o1, int *owned)
 {
 	uint64_t	x = 1469598103934665603ULL;
@@ -3001,13 +2246,7 @@ static int onfont_tex2_full(void *tile0, void *tile1, int gw, int gh, TGfxTex *o
 	return 1;
 }
 
-/* ★ FONTCACHE front cache (perf item 14), same shape and same proof as HUDCACHE (on16_tex above).
- * `onfont_tex2_full` walks `gw*gh` nibbles of BOTH tiles through FNV-64 for every glyph drawn, every
- * frame, to find a pair the registry already owns. Its key (tile0, tile1, gw, gh) is the whole
- * hash input (the tint rides the PRIM/ENV uniforms, not the pixels). tile0 is a glyph from the
- * compiled-in overlay/font/*.h arrays (pNumbers4Bit, Font*, pCheatCodeFont) or `GradientOverlay`;
- * tile1 is `FontRamp`/`BarGradient` -- all static, never written, and the registry is never reset.
- * Direct-mapped, 256 * 24 B = 6 KB (32-bit). Only registry-owned results are remembered. */
+/* Remembers what onfont_tex2_full answered, as s_on16_fc does. */
 #define	ONFONT_FC_SIZE	256
 typedef struct {
 	const void	*t0, *t1;
@@ -3042,14 +2281,9 @@ static int onfont_tex2(void *tile0, void *tile1, int gw, int gh, TGfxTex *o0, TG
 	return r;
 }
 
-/* Stage ONE block as a screen-space quad and emit its marker. `x`/`y`/`w`/`h` are N64 on-screen
- * PIXELS (already de-scaled out of the U10.2 texrect units). Returns 1 when staged.
- * `u1` is the U coordinate at the quad's RIGHT edge. It exists for the health/boss/air BAR, whose
- * `gSPTextureRectangle` spans `X .. X+width` with `width = ACTUALBAR_WIDTH * pos` (:2487) while the
- * texture it samples is the full `BAR_WIDTH`-wide gradient block — i.e. it draws a CLIPPED left part
- * of the block, so the quad must carry `u 0 .. width/BAR_WIDTH`, not `0 .. 1`. Every other consumer
- * (glyphs, HUD blocks, flares, icons) draws the whole block and passes 1.0. */
-static int on16_stage_uv(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h, float u1)
+/* Stages one quad in the HUD's pixels; 1 = staged. u1 is the texture coordinate at the right edge: 1, except
+ * for a bar, which shows the left part of its picture. */
+static int on16_stage_uv(TGfxTex tex, float x, float y, float w, float h, float u1)
 {	TGfxVtxDyn		v[4];
 	TGfxMaterial	mat;
 	uint32_t		idx;
@@ -3066,9 +2300,7 @@ static int on16_stage_uv(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, fl
 	tgfx_hud_ndc(x,     y,     &x0, &y0);
 	tgfx_hud_ndc(x + w, y + h, &x1, &y1);
 
-	/* ul, ll, ur, lr — a TRIANGLE_STRIP of (ul,ll,ur) + (ll,ur,lr), the same two triangles the
-	 * interpreter submits as (ul,ll,ur) + (ll,lr,ur) (gfx_pc.cpp:2847-2848); culling is off, so the
-	 * reversed winding of the second triangle is not observable. */
+	/* a triangle strip: upper left, lower left, upper right, lower right */
 	v[0].x = x0; v[0].y = y0; v[0].z = -1.0f; v[0].u = 0.0f; v[0].v = 0.0f;
 	v[1].x = x0; v[1].y = y1; v[1].z = -1.0f; v[1].u = 0.0f; v[1].v = 1.0f;
 	v[2].x = x1; v[2].y = y0; v[2].z = -1.0f; v[2].u = u1; v[2].v = 0.0f;
@@ -3084,62 +2316,17 @@ static int on16_stage_uv(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, fl
 			v[i].rgba[0] = v[i].rgba[1] = v[i].rgba[2] = v[i].rgba[3] = 255;
 	}
 
-	/* ★ A = TEXEL0.a * SHADE.a, NOT MODULATERGB. The precombine folded the block's 4bpp I opacity
-	 * into the RGBA32 texel alpha, so the combiner's alpha row is the ONLY thing that can deliver
-	 * it — and G_CC_MODULATERGB's alpha row is `0,0,0,SHADE` (G_CC_MODULATEI), i.e. A = shade alpha
-	 * = 1.0 for these white-shaded verts. That rendered every staged block fully OPAQUE (measured:
-	 * the pause frame's staged quads read (106,107,104) over a (28,34,46) background where the
-	 * reference blended the same texel at ~zero alpha). MODULATERGBA keeps the alpha row.
-	 * Reference combiner: G_CC_16RGBA_4A = TEXEL0*ENV rgb + TEXEL1.a*ENV.a alpha (geometry.h:97-99). */
+	/* texel times vertex colour, alpha too: the alpha carries the block's opacity */
 	mat.key.combine = (uint16_t) TGFX_CC_MODULATERGBA;   /* TEXEL0 * SHADE, rgb AND alpha */
 	mat.key.render  = (uint16_t) TGFX_RM_PASS_XLU_SURF_2D;
-	/* ★ INITIALISE `flags` — it is OR-ed into below, so it must not start as stack garbage.
-	 * Iter 106 deleted the `mat.key.flags = (TGFX_MF_CLAMP_S|TGFX_MF_CLAMP_T)` assignment while
-	 * replacing its body with the NO_MIP refutation comment, so `flags` became UNINITIALISED and the
-	 * `flags |= TGFX_MF_TEX_POINT` below then OR-ed into whatever the stack held. That is invisible
-	 * in a diff and deterministic on a given build (the same call site always inherits the same
-	 * leftovers), and it is the WHOLE `pause`/`map` residual: with garbage bits set, individual
-	 * blocks take the TEXGEN uv path (uv from the vertex NORMAL, so the quad collapses onto one
-	 * texel — alpha 0, i.e. the block renders as the background behind it), or the TEX1 path (a
-	 * second texture unit is sampled with no tile bound), or lose CLAMP. MEASURED on the `pause`
-	 * frame: quads 43/46/47 draw the background instead of the block while 44/45/48/49/50 are
-	 * pixel-exact against the reference, and the precombined texture bytes themselves match the
-	 * reference block. Restoring the assignment takes both scenes to 0.0000 % coverage. findings/p4-the-residual-was-an-uninitialised-material-key-flags.md */
+	/* clamped, or the first and the last pixel would blend in the opposite edge */
 	mat.key.flags = (uint32_t) (TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T);
-	/* ★ NO UV CENTRE BIAS — already handled downstream, not here: the TGFX_PRIM_QUADS_NDC branch
-	 * of tgfx_draw_dyn_mvp forces `u_uvBias = 0` (port/src/tgfx_gl.c:2417), which is the right
-	 * answer for a gSPTextureRectangle twin (the interpreter's `u += 0.5f` sits inside `if
-	 * (!is_rect)`, gfx_pc.cpp:2131-2145). Measured in iter 82: forcing it here as well changes
-	 * nothing (byte-identical PNGs), so there is no bias to remove. */
 	{
-		int pt = s_on16_tex_point;   /* the DL-state latch (Init16BitDraw = point, InitFontDraw = bilerp) */
-		/* ★ CLAMP is set above (in the flags initialiser) because the DL says so and the default is
-		 * REPEAT. Every onscreen block is loaded
-		 * with `G_TX_CLAMP, G_TX_CLAMP` — the font glyph tile (onscrn.c:2936-2944, and the large-font
-		 * `font_texture_load_16x16_dl` at onscrn.c:2803) and the 16-bit graphic blocks alike — while
-		 * `apply_wrap` (port/src/tgfx_gl.c:1457-1465) maps "no flag" to GL_REPEAT. The staged quad's uv
-		 * spans exactly 0..1, so a REPEAT binding wraps in the two half-texel edge bands and blends the
-		 * OPPOSITE edge column into the quad's first/last pixel — the interpreter's own texrect copy of
-		 * the same draw is CLAMPed and does not. That asymmetry is identical for both staged glyph arms
-		 * (precombine and two-unit), which is exactly the "common to every staged 2-D quad" shape the
-		 * iter-103 residual had. */
-		/* ★ REFUTED (iter 106): adding `TGFX_MF_NO_MIP` here, on the theory that the large font's
-		 * 16x16 -> 16x12 rect (YScale 0.75, `[texrect] … rect=196,193..212,205 wh=16x16`) makes the
-		 * staged POT texture pick a mip level the reference does not, was MEASURED and made parity
-		 * WORSE: the font lever (`TUROK_NATIVE_FONT=0` vs `=2`, same binary, `title` frame 1500) went
-		 * from AE 13932 / max 6 to AE 17999 / max 10 per channel, with the two staged arms still
-		 * agreeing to +-1. So the staged sampler's default (mip-capable, tgfx_gl.c:1500-1505) is the
-		 * arm that matches the interpreter here and the min filter is NOT this residual. Left unset.
-		 * findings/p4-acceptance-text-parity-is-measured.md. */
+		int pt = s_on16_tex_point;
 		if (pt) mat.key.flags |= (uint32_t) TGFX_MF_TEX_POINT;
 	}
 	mat.tex         = tex;
-	/* ★ TWO-UNIT GLYPH (iter 103): when the two-unit font stager set the pending tile1, this quad
-	 * uses the REAL two-tile combiner instead of the precombine's MODULATERGBA. `G_CC_MULTIBIT_ALPHA`
-	 * (geometry.h:102-104) is `(ENV-PRIM)*TEXEL1 + PRIM` on rgb and `TEXEL0 * ENV` on alpha — exactly
-	 * what the reference evaluates, with the same two independent bilinear samples. The
-	 * `_PASS2` id is the game's own mode id (cycle 2 = PASS2 = identity), so this is correct whether
-	 * the interpreter reports the draw as 1- or 2-cycle. */
+	/* with a second texture this is text or a bar: opacity from the first, colours from the ramp */
 	if (tex1 != TGFX_NULL) {
 		mat.tex1 = tex1;
 		mat.key.flags |= (uint32_t) TGFX_MF_TEX1;
@@ -3149,11 +2336,6 @@ static int on16_stage_uv(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, fl
 	}
 	mat.prim[0] = mat.prim[1] = mat.prim[2] = mat.prim[3] = 255;
 	mat.env[0]  = mat.env[1]  = mat.env[2]  = mat.env[3]  = 255;
-	/* ★ THE TWO-UNIT PATH NEEDS THE LIVE PRIM/ENV — the precombine BAKED them into the texels and
-	 * then set both uniforms to white (MODULATERGBA reads neither). MULTIBIT_ALPHA reads both, so
-	 * leaving them white draws the font in white at full opacity instead of the latched ramp/opacity
-	 * (measured: `pause` mae 14.55 / bad_pct 11.95 % — every glyph quad). ENV.a is the font opacity
-	 * (`COnScreen__DrawText`'s `gDPSetEnvColor(..., opacity)`), so it must be the latched value too. */
 	if (tex1 != TGFX_NULL) {
 		mat.prim[0] = (uint8_t) s_on16_prim[0];
 		mat.prim[1] = (uint8_t) s_on16_prim[1];
@@ -3165,42 +2347,21 @@ static int on16_stage_uv(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, fl
 	}
 	mat.prim_lod    = 0;
 	mat.tex_scale_s = 1.0f; mat.tex_scale_t = 1.0f;
-	/* ★ MUST stay initialised even though the QUADS_NDC path never quantises: `mat` is an
-	 * uninitialised stack struct and `upload_uv_uniforms` (tgfx_gl.c:1349) reads `tex_q_s/t`
-	 * unconditionally for the bound material, so leaving them unset feeds garbage into a
-	 * uniform. The 2-D quad has no integer-UV quantizer (measured inert, iter 82), so zero is
-	 * both correct and required. */
+	/* not used by a quad, but the renderer loads them with every material */
 	mat.tex_q_s     = 0.0f; mat.tex_q_t     = 0.0f;
 
-	/* T5: this quad OWNS its draw state. The frame base supplies only the fields tengine
-	 * mirrors (fog colour/mul/offset, aspect triple, depth source); the rest is derived from
-	 * the 2-D prologue's own ops. */
 	{
 		TGfxDrawState	ds = *tgfx_drawstate_get_frame();
 
-		/* df/du/dc/zm: INHERITED render mode, decoded from the LIVE funnel mirror at stage time.
-		 * This stager serves several prologues whose resolved words differ — InitFontDraw :2668
-		 * (G_RM_XLU_SURF|G_RM_XLU_SURF2, geometry.c:701-704) and Init16BitDraw :3714
-		 * (G_RM_PASS|G_RM_XLU_SURF2, geometry.c:723-726), plus draws that reach this site through
-		 * their own intervening CGeometry__SetRenderMode emit (COnScreen__DrawSun's disc and
-		 * CParticleSystem's lens flares :1372/:1417 via G_RM_PASS__G_RM_CLD_SURF2, and
-		 * InitWeaponSelectDraw :1584 via G_RM_CLD_SURF__G_RM_CLD_SURF2). The site does NOT rely on
-		 * "no intervening emit": it decodes whatever word is live at the stage, which is by
-		 * construction the word the walk holds. Every word reachable here decodes to
-		 * df=du=dc=zm=0 (no fog blend, no Z compare/update, ZMODE_OPA). */
+		/* The render mode of the last Init*Draw or SetRenderMode, whichever that was. All of them blend,
+		 * without depth and without fog. */
 		tgfx_drawstate_apply_rendermode(&ds, tgfx_drawstate_last_rendermode());
-		/* cy2: the reference op on every path that stages here was G_CYC_2CYCLE (InitFontDraw
-		 * :2666 / Init16BitDraw :3712; those walk feeds were removed in T6 and the
-		 * intervening-emitting draws feed no cycle of their own) -> cy2=1. */
 		ds.cy2 = 1;
 		/* dt: gfx_compute_depth_state at the site's own cycle (raw index 1 -> the cycle gate
 		 * passes) with the live G_ZBUFFER bit and the frame's depth source — no 2-D op emits
 		 * either. */
 		ds.dt = (tgfx_drawstate_last_zbuf() || ds.dsp) ? 1 : 0;
-		/* gf: no path that stages here emits a geometry-mode op of its own, so G_FOG is
-		 * inherited from whatever the last emitter left — read the walk's live bit through
-		 * the funnel mirror rather than the frame base (whose gf is the frame fog-gate, not
-		 * the live mode). */
+		/* the fog bit the world left behind */
 		ds.gf = (uint8_t) tgfx_drawstate_last_geomfog();
 
 		idx = tgfx_native_stage_dyn_state(v, 4, &mat, TGFX_PRIM_QUADS_NDC, &ds);
@@ -3211,26 +2372,14 @@ static int on16_stage_uv(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, fl
 }
 
 /* The whole-block case (every consumer but the bar): `u 0..1` across the quad. */
-static int on16_stage(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h)
+static int on16_stage(TGfxTex tex, float x, float y, float w, float h)
 {
-	return on16_stage_uv(ppDLP, tex, x, y, w, h, 1.0f);
+	return on16_stage_uv(tex, x, y, w, h, 1.0f);
 }
 
-/* A 16-bit HUD block, tinted at draw time. The reference combiner is
- * G_CC_16RGBA_4A: RGB = TEXEL0*ENV, A = TEXEL1(I4 opacity)*ENV.a. The block used
- * to be precombined WITH the latched ENV (`on16_tex(..., s_on16_env)`), so every distinct tint was a
- * distinct texture. The weapon-select barrel re-tints every icon every frame (the selected icon's
- * `192+64*cos(frame_number/2)` pulse, the others' spin/fade alpha), so each block of each icon missed
- * the cache on every present: ~15 texture creates + registry recycles per frame for as long as the
- * barrel is up, 40-90 ms per present on the Old 3DS. The lens flares (7 tints x Opacity) and the sun
- * flare (Opacity) churned the same way.
- * Now the texture is precombined with WHITE (the block's own RGB, A = I4*17: one texture per block,
- * shared by every tint) and ENV rides the quad's vertex colour, which TGFX_CC_MODULATERGBA (TEXEL0 *
- * SHADE on both rows) multiplies in - the same transport the HAL's 2-D quad path uses for its tinted
- * textured quads, on GL and on the citro3d TEV (texture x primary colour). This is also the
- * reference's order of operations (filter the texel, THEN multiply by ENV); only the rounding of the
- * product moves (CPU floor of r*e/255 vs the GPU's multiply). */
-static int on16_stage_block(Gfx **ppDLP, void *image, void *opacity, int w, int h,
+/* A 16-bit HUD block. The texture is made once, in white; the tint and the opacity (on16_env) are the vertex
+ * colour, so the weapon wheel and the sun, whose colour changes every frame, make no new textures. */
+static int on16_stage_block(void *image, void *opacity, int w, int h,
 							float x, float y, float sw, float sh)
 {
 	static const int white[4] = { 255, 255, 255, 255 };
@@ -3242,50 +2391,26 @@ static int on16_stage_block(Gfx **ppDLP, void *image, void *opacity, int w, int 
 	s_on16_shade[2] = (uint8_t) s_on16_env[2];
 	s_on16_shade[3] = (uint8_t) s_on16_env[3];
 	s_on16_shade_on = 1;
-	r = on16_stage(ppDLP, t, x, y, sw, sh);
+	r = on16_stage(t, x, y, sw, sh);
 	s_on16_shade_on = 0;
 	return r;
 }
 
-/* The staged twin of a texrect whose destination the GBI path builds from `(int)(pos * 4)` —
- * i.e. every `gSPTextureRectangle` emitter in this file (the font at :2845, the small font at
- * :2903). The DL is in 10.2 pixels, so the reference SNAPS its rect to a quarter pixel before the
- * RDP ever sees it; staging the raw float would put the quad up to a quarter pixel away from where
- * the interpreter put the rect — which is exactly the distance at which a bilinear sample of a
- * glyph edge straddles two texels instead of landing on one texel centre. Quantise the same way
- * the texrect does and stage THAT rect, so both arms place the quad identically. */
-static int on16_stage_texrect(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h)
+/* A quad snapped to a quarter pixel, as the N64 did it: text sits between pixels, and the filter shows it. */
+static int on16_stage_texrect(TGfxTex tex, float x, float y, float w, float h)
 {
 	int x0 = (int) (x * (1 << 2));
 	int x1 = (int) ((x + w) * (1 << 2));
 	int y0 = (int) (y * (1 << 2));
 	int y1 = (int) ((y + h) * (1 << 2));
 
-	return on16_stage_uv(ppDLP, tex, x0 * 0.25f, y0 * 0.25f,
+	return on16_stage_uv(tex, x0 * 0.25f, y0 * 0.25f,
 	                     (x1 - x0) * 0.25f, (y1 - y0) * 0.25f, 1.0f);
 }
 
-/* ================================ S10 — solid 2-D fills ================================
- * `COnScreen__DrawBox` is the other half of the 2-D layer: not a textured block but a
- * `gDPScisFillRectangle` under COnScreen__InitBoxDraw's pair — `G_CC_PRIMITIVE__G_CC_PRIMITIVE`
- * and `G_RM_XLU_SURF__G_RM_XLU_SURF2` (:2148-2156). It draws the pause menu's selection bar and
- * its highlight border, the options box, and the HUD's borders.
- *
- * ★ WHY THIS WAS INVISIBLE TO THE A/B UNTIL NOW. Nothing in this function emitted a GBI *draw* the
- * native path could disagree with — the fill is a `G_FILLRECT`, and the interpreter renders it
- * through its own shared `gfx_draw_rectangle` (gfx_pc.cpp:3175-3186). Both arms therefore called
- * the SAME code and the `pause` scene's 0.73 mae was, for the box specifically, VACUOUS: parity
- * was guaranteed by the pixels being drawn by Fast3D in both arms. Staging the fill is what makes
- * that scene's verdict mean something for the menu body (the text/graphics/blocks were already
- * staged — 13 blocks/frame — the box was the last GBI-only 2-D consumer).
- *
- * The material KEY is copied straight from the engine's mode globals rather than re-derived, the
- * same rule S2/S12 use (geometry.c:608-612, fx.c:823) — one decision tree, no drift. The vertex
- * colour is deliberately NOT used: `G_CC_PRIMITIVE` reads PRIM alone (`gfx_pc.cpp` hands the rect
- * verts `rdp.fill_color`, which a PRIMITIVE combine never reaches), so the quad carries the
- * box's own RGBA in `mat.prim` and flags stay 0 (no texture, and TGFX_MF_FOG off — the reference
- * combine has no FOG selector, so the interpreter mixes no fog either). */
-static int onbox_stage(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2,
+/* ---- plain boxes ----
+ * The menus' bars and frames: the box's own colour and alpha, no texture. */
+static int onbox_stage(INT32 x1, INT32 y1, INT32 x2, INT32 y2,
 					   int r, int g, int b, int a)
 {
 	TGfxVtxDyn		v[4];
@@ -3314,27 +2439,14 @@ static int onbox_stage(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2,
 	mat.tex_scale_s = 1.0f; mat.tex_scale_t = 1.0f;
 	mat.tex_q_s     = 0.0f; mat.tex_q_t     = 0.0f;
 
-	/* T5: this fill OWNS its draw state (same frame-base rule as on16_stage_uv: the frame
-	 * supplies fog colour/mul/offset, aspect and depth source only; the rest is decoded from
-	 * the prologue's own ops). */
 	{
 		TGfxDrawState	ds = *tgfx_drawstate_get_frame();
 
-		/* df/du/dc/zm: COnScreen__InitBoxDraw's OWN render-mode feed (:2210, resolved to
-		 * G_RM_XLU_SURF|G_RM_XLU_SURF2 by CGeometry__SetRenderMode, geometry.c:701-704) is the
-		 * last emit before every DrawBox/DrawBoxOutLine fill; read it through the funnel
-		 * mirror so the decode follows whichever prologue actually ran (XLU_SURF: no fog
-		 * blend, no Z compare, no Z update, ZMODE_OPA). */
 		tgfx_drawstate_apply_rendermode(&ds, tgfx_drawstate_last_rendermode());
-		/* cy2: InitBoxDraw's reference cycle op (:2208, TUROK_CYCLE — the walk feed itself was
-		 * removed in T6) is G_CYC_1CYCLE (raw index 0) -> cy2=0, not the frame base's (the
-		 * 2-cycle font/16-bit feeds are unmirrored). */
 		ds.cy2 = 0;
 		/* dt: gfx_compute_depth_state at the site's own cycle (0 -> gate passes) with the live
 		 * G_ZBUFFER bit and the frame's depth source — the box emits neither. */
 		ds.dt = (tgfx_drawstate_last_zbuf() || ds.dsp) ? 1 : 0;
-		/* gf: InitBoxDraw emits no geometry-mode op, so G_FOG is inherited — read the walk's
-		 * live bit through the funnel mirror. */
 		ds.gf = (uint8_t) tgfx_drawstate_last_geomfog();
 
 		idx = tgfx_native_stage_dyn_state(v, 4, &mat, TGFX_PRIM_QUADS_NDC, &ds);
@@ -3343,112 +2455,21 @@ static int onbox_stage(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2,
 		return 0;
 	return 1;
 }
-#endif /* PLATFORM_PORT */
 
-void COnScreen__Init16BitDraw(Gfx **ppDLP, int opacity)
+void COnScreen__Init16BitDraw(int opacity)
 {
-#ifdef PLATFORM_PORT
 	on16_env(255, 255, 255, opacity);
-	/* Mirror the gDPSetTextureFilter(G_TF_POINT) this function emits (:3292) into the native
-	 * latch, exactly as the font path mirrors its G_TF_BILERP (:2613). With the blue decode fixed
-	 * (iter 84) point sampling IS the reference: `pause` nearest mae 0.88 / bad_pct 0.0127 %
-	 * vs bilinear 1.48 / 0.5615 %. */
 	s_on16_tex_point = 1;
-#endif
-/* ★ P5 (iter 305) — the rest of this prologue is a PURE texrect emitter: with the HUD/text layer
- * fully staged (iter 304) no GBI texrect is emitted under `TUROK_GBI_DL=0`, so the point-sampling
- * / no-perspective / 2-cycle RDP state only ever fed the interpreter. The two `Set*Mode` calls
- * STAY — they are the DECISION half (they set `current_combine_mode`/`current_render_mode`, which
- * every staged 2-D quad copies into its `TGfxMaterial`), and so do the two latches above
- * (`on16_env`, `s_on16_tex_point`) which mirror the opacity + `G_TF_POINT` into the native arm. */
 
-	CGeometry__SetCombineMode(ppDLP, G_CC_16RGBA_4A__G_CC_PASS2);
-	CGeometry__SetRenderMode(ppDLP, G_RM_PASS__G_RM_XLU_SURF2);
+	CGeometry__SetCombineMode(G_CC_16RGBA_4A__G_CC_PASS2);
+	CGeometry__SetRenderMode(G_RM_PASS__G_RM_XLU_SURF2);
 
 }
-
-// --------------------------------------------------------------------------
-// Draw 16bit texture 4bit opacity
-// --------------------------------------------------------------------------
-void COnScreen__Draw16BitTexture(Gfx **ppDLP,
-										void *pTexture,
-										void *pOpacity,
-										int XPos, int YPos,
-										int TextureWidth, int TextureHeight)
-{
-/* ★ P5 (TUROK_GBI_DL): this function is a PURE GBI texrect emitter — its only callers are the
- * `else` of the native 2-D staging branch in COnScreen__Draw16BitGraphic (:4083), so with the S10
- * seam on it is never called. Gating the body removes the GBI instructions from the TU; the
- * default build keeps them (gate=1) so the GBI arm is intact for the A/B. */
-	(void)ppDLP; (void)pTexture; (void)pOpacity; (void)XPos; (void)YPos;
-	(void)TextureWidth; (void)TextureHeight;
-}
-
-void COnScreen__Draw16BitScaledTexture(Gfx **ppDLP,
-												void *pTexture,
-												void *pOpacity,
-												float XPos, float YPos,
-												int TextureWidth, int TextureHeight,
-												float XScale, float YScale)
-{
-	int	xstep ;
-	int	ystep ;
-
-	int xPosInt, xRightPosInt;
-	int yPosInt, yBottomPosInt;
-
-	xstep = (1<<10) ;
-	if (XScale != 0.0)
-		xstep /= XScale;
-	ystep = (1<<10) ;
-	if (YScale != 0.0)
-		ystep /= YScale;
-
-	xPosInt = (int) (XPos * (1 << 2));
-	xRightPosInt = (int) ((XPos + TextureWidth*XScale) * (1 << 2));
-	yPosInt = (int) (YPos * (1 << 2));
-	yBottomPosInt = (int) ((YPos + TextureHeight*YScale) * (1 << 2));
-
-/* ★ P5 (TUROK_GBI_DL): same class as COnScreen__Draw16BitTexture — pure GBI emit, only caller is
- * the native `else` at :4128. Gate only the emit half; the rect arithmetic above is cheap and
- * left in place so the `#else` below can reference every parameter. */
-	(void)ppDLP; (void)pTexture; (void)pOpacity; (void)XPos; (void)YPos;
-	(void)TextureWidth; (void)TextureHeight; (void)XScale; (void)YScale;
-}
-
-
-// must be 32 wide!!!
-/* ★ P5 (TUROK_GBI_DL=0): DEAD-CODE class, not just dead-emit. The only two callers of this and
- * `COnScreen__Draw16BitClipTexture` sit inside `#if 0` (`COnScreen__DrawCompassGraphic`,
- * onscrn.c:2423), so the whole pair is unreachable in every build. Gating the bodies keeps their
- * GBI texrect/tile ramp out of the native-only TU without deleting any reachable pixel. */
-void COnScreen__Draw16BitScrollTexture(Gfx **ppDLP,
-											void *pTexture,
-											void *pOpacity,
-											int XPos, int YPos,
-											int TextureWidth, int TextureHeight,
-											int XOff, int YOff)
-{
-	(void)ppDLP; (void)pTexture; (void)pOpacity; (void)XPos; (void)YPos;
-	(void)TextureWidth; (void)TextureHeight; (void)XOff; (void)YOff;
-}
-
-void COnScreen__Draw16BitClipTexture(Gfx **ppDLP,
-											 void *pTexture,
-											 void *pOpacity,
-											 int XPos, int YPos,
-											 int TextureWidth, int TextureHeight,
-											 int XSize, int YSize)
-{
-	(void)ppDLP; (void)pTexture; (void)pOpacity; (void)XPos; (void)YPos;
-	(void)TextureWidth; (void)TextureHeight; (void)XSize; (void)YSize;
-}
-
 
 // --------------------------------------------------------------------------
 // Draw 16bit graphic blocks
 // --------------------------------------------------------------------------
-void COnScreen__Draw16BitGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, INT16 X, INT16 Y)
+void COnScreen__Draw16BitGraphic(C16BitGraphic *Graphic, INT16 X, INT16 Y)
 {
 	UINT32 		curx, XCount, YCount ;
 	UINT32		width, height ;
@@ -3469,24 +2490,9 @@ void COnScreen__Draw16BitGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, INT16 X, I
 
 			image = ((C16BitPart *)Part)->m_pData ;
 			opacity = ((C16BitPart *)Part)->m_pData + (width*height*2);
-#ifdef PLATFORM_PORT
-			if (on16_native_on() && on16_block_on())
-			{
-				/* the native twin of the COnScreen__Draw16BitTexture texrect: same block, same
-				 * pixel rect, staged instead of emitted (see the S10 note above). */
-				/* ★ `curx` is UINT32 while X is INT16 (`curx = X;` above), so a block positioned
-				 * at a NEGATIVE x — the pause box slides in from off-screen — stages as 2^32
-				 * and lands at ndc 2.6e7 instead of -0.1 (observed: one capture, x=4294967296).
-				 * The GBI arm passes the same accumulator as an `int`, so cast back through
-				 * INT32 to reproduce it. */
-				on16_stage_block(ppDLP, image, opacity, (int) width, (int) height,
-							(float) (INT32) curx, (float) Y, (float) width, (float) height);
-			}
-			else
-#endif
-			COnScreen__Draw16BitTexture(ppDLP, image, opacity,
-												curx, Y,
-												width, height) ;
+			/* curx is unsigned: a block left of the screen (the pause box slides in) needs its sign back */
+			on16_stage_block(image, opacity, (int) width, (int) height,
+						(float) (INT32) curx, (float) Y, (float) width, (float) height);
 
 			curx += width ;
 			Part += (width*height*2) + (width*height/2) ;
@@ -3498,7 +2504,7 @@ void COnScreen__Draw16BitGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, INT16 X, I
 	}
 }
 
-void COnScreen__Draw16BitScaledGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, float X, float Y, float XScale, float YScale)
+void COnScreen__Draw16BitScaledGraphic(C16BitGraphic *Graphic, float X, float Y, float XScale, float YScale)
 {
 	float 		curx, XCount, YCount ;
 	UINT32		width, height ;
@@ -3518,21 +2524,8 @@ void COnScreen__Draw16BitScaledGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, floa
 			height = ONSCRN_SW32(((C16BitPart *)Part)->m_BlockHeight) ;
 			image = ((C16BitPart *)Part)->m_pData ;
 			opacity = ((C16BitPart *)Part)->m_pData + (width*height*2);
-#ifdef PLATFORM_PORT
-			if (on16_native_on())
-			{
-				/* Same staged quad, scaled: the reference varies only the texrect's step
-				 * (COnScreen__Draw16BitScaledTexture), so the rect is (w,h)*scale at the same
-				 * origin while the texture still spans 0..1. */
-				on16_stage_block(ppDLP, image, opacity, (int) width, (int) height,
+			on16_stage_block(image, opacity, (int) width, (int) height,
 						curx, Y, (float) width * XScale, (float) height * YScale);
-			}
-			else
-#endif
-			COnScreen__Draw16BitScaledTexture(ppDLP, image, opacity,
-														curx, Y,
-														width, height,
-														XScale, YScale) ;
 
 			curx += width * XScale ;
 			Part += (width*height*2) + (width*height/2) ;
@@ -3645,7 +2638,7 @@ BOOL COnScreen__SearchForId(int id)
 }
 
 
-void COnScreen__UpdateGameText(Gfx **ppDLP)
+void COnScreen__UpdateGameText(void)
 {
 	int	i, index ;
 	int	y ;
@@ -3660,8 +2653,8 @@ void COnScreen__UpdateGameText(Gfx **ppDLP)
 	index = GameTextIndex ;
 
 	// using billinear interpolation for scaled bitmaps
-	COnScreen__InitFontDraw(ppDLP) ;
-	CGeometry__SetRenderMode(ppDLP, G_RM_XLU_SURF__G_RM_XLU_SURF2);
+	COnScreen__InitFontDraw() ;
+	CGeometry__SetRenderMode(G_RM_XLU_SURF__G_RM_XLU_SURF2);
 
 	for (i=0; i<MAX_GAMETEXT; i++)
 	{
@@ -3703,7 +2696,7 @@ void COnScreen__UpdateGameText(Gfx **ppDLP)
 
 			}
 			COnScreen__SetFontScale(g_cfg_language ? active->Scale*.8f : active->Scale, active->Scale) ;
-			COnScreen__DrawText(ppDLP, active->String, 320/2, y, active->Alpha, TRUE, TRUE) ;
+			COnScreen__DrawText(active->String, 320/2, y, active->Alpha, TRUE, TRUE) ;
 		}
 
 		index++ ;
@@ -3809,14 +2802,14 @@ void CBarrel__Update(CBarrel *pThis)
 }
 
 
-void CBarrel__Draw(CBarrel *pThis, Gfx **ppDLP)
+void CBarrel__Draw(CBarrel *pThis)
 {
 	float	XPos, YPos ;
 	int	i, index ;
 	float	angle, alpha ;
 
 	// draw list, starting with current
-	pThis->InitGraphics(ppDLP) ;
+	pThis->InitGraphics() ;
 
 	// item to start with
 	i = pThis->m_Display/2 ;
@@ -3845,8 +2838,7 @@ void CBarrel__Draw(CBarrel *pThis, Gfx **ppDLP)
 
 		if (alpha >0)
 		{
-			pThis->DrawItem(ppDLP,
-								 index, XPos, YPos,
+			pThis->DrawItem(index, XPos, YPos,
 								 0.6+(0.4*cos(angle)), 0.6+(0.4*cos(angle)),
 								 alpha) ;
 		}
@@ -3861,7 +2853,6 @@ void CBarrel__Draw(CBarrel *pThis, Gfx **ppDLP)
 // an attempt at a map
 //-----------------------------------------------------------------------------------------------------
 
-#ifdef PLATFORM_PORT
 /* The frame readout (OPTIONS > DISPLAY "frame stats", turok.cfg perf_readout; numbers from
  * port/include/turok_perfstats.h): three lines of the small HUD font, right-aligned in the bottom-right corner,
  * clear of the health and ammo (bottom left, the ammo ends near x 150), lives (top left), tokens and run/walk
@@ -3969,11 +2960,24 @@ static void small_tex_put(TGfxTex *pTex, int w, int h, const uint8_t *pix, uint6
 	tgfx_owner_end() ;
 }
 
-void COnScreen__DrawPerfReadout(Gfx **ppDLP, int WarpID, BOOL Paused)
+void COnScreen__DrawPerfReadout(int WarpID, BOOL Paused)
 {
 	const int serial = turok_perf_serial() ;
 
-	turok_perf_game(WarpID, Paused ? 1 : 0) ;
+	if (g_turok_perf_on == 2)		/* the log: with the place he stands at */
+	{
+		const CGameObjectInstance *pPlayer = CEngineApp__GetPlayer(GetApp()) ;
+		int at[5] = { 0, 0, 0, 0, 0 } ;
+		if (pPlayer)
+		{
+			at[0] = (int) pPlayer->ah.ih.m_vPos.x ;
+			at[1] = (int) pPlayer->ah.ih.m_vPos.y ;
+			at[2] = (int) pPlayer->ah.ih.m_vPos.z ;
+			at[3] = (int) ((pPlayer->m_RotY + GetApp()->m_RotYOffset) * 57.29578f) ;
+			at[4] = (int) (GetApp()->m_RotXOffset * 57.29578f) ;
+		}
+		turok_perf_game(WarpID, Paused ? 1 : 0, at) ;
+	}
 	if (Paused || !turok_perf_line(0))		/* hidden under the pause and options menus */
 		return ;
 	if (serial != s_perf_serial || s_perf_tex == TGFX_NULL)
@@ -3991,15 +2995,15 @@ void COnScreen__DrawPerfReadout(Gfx **ppDLP, int WarpID, BOOL Paused)
 		s_PerfBelow = serial + 1 ;
 		return ;
 	}
-	COnScreen__Init16BitDraw(ppDLP, 255) ;		/* point sampling, white ENV: the texels as they are */
-	on16_stage_texrect(ppDLP, s_perf_tex, (float) (PERF_READOUT_RIGHT - PERF_TEX_W), (float) PERF_READOUT_Y,
+	COnScreen__Init16BitDraw(255) ;		/* point sampling, white ENV: the texels as they are */
+	on16_stage_texrect(s_perf_tex, (float) (PERF_READOUT_RIGHT - PERF_TEX_W), (float) PERF_READOUT_Y,
 					   (float) PERF_TEX_W, (float) PERF_TEX_H) ;
 }
 
-static void COnScreen__DrawPerfBelow(Gfx **ppDLP)
+static void COnScreen__DrawPerfBelow(void)
 {
-	COnScreen__Init16BitDraw(ppDLP, 255) ;
-	on16_stage_texrect(ppDLP, s_perf_tex, (float) (PERF_BELOW_RIGHT - PERF_TEX_W), (float) PERF_BELOW_Y,
+	COnScreen__Init16BitDraw(255) ;
+	on16_stage_texrect(s_perf_tex, (float) (PERF_BELOW_RIGHT - PERF_TEX_W), (float) PERF_BELOW_Y,
 					   (float) PERF_TEX_W, (float) PERF_TEX_H) ;
 }
 
@@ -4010,7 +3014,7 @@ static void COnScreen__DrawPerfBelow(Gfx **ppDLP)
 #define UPDLINE_TEX_H		16
 #define UPDLINE_Y			230		/* HUD y: its 8 px and the shadow end at the screen's last row */
 
-void COnScreen__DrawUpdateLine(Gfx **ppDLP)
+void COnScreen__DrawUpdateLine(void)
 {
 	static uint8_t	s_pix[UPDLINE_TEX_W * UPDLINE_TEX_H * 4] ;
 	static TGfxTex	s_tex = TGFX_NULL ;
@@ -4032,9 +3036,8 @@ void COnScreen__DrawUpdateLine(Gfx **ppDLP)
 	}
 	if (s_tex == TGFX_NULL)
 		return ;
-	COnScreen__Init16BitDraw(ppDLP, 255) ;		/* point sampling, white ENV: the texels as they are */
-	on16_stage_texrect(ppDLP, s_tex, (float) (how == TUROK_UPD_LINE_SCROLLS ? turokUpdaterLineX(width) : (320 - width) / 2),
+	COnScreen__Init16BitDraw(255) ;		/* point sampling, white ENV: the texels as they are */
+	on16_stage_texrect(s_tex, (float) (how == TUROK_UPD_LINE_SCROLLS ? turokUpdaterLineX(width) : (320 - width) / 2),
 					   (float) UPDLINE_Y, (float) UPDLINE_TEX_W, (float) UPDLINE_TEX_H) ;
 }
-#endif
 #endif

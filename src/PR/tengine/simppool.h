@@ -11,7 +11,6 @@ struct CScene_t;
 /////////////////////////////////////////////////////////////////////////////
 
 #define	DYNSIMPLE_ALLOCATED		(1 << 0)
-#define	DYNSIMPLE_HASHITGROUND	(1 << 1)
 
 typedef struct CDynamicSimple_t
 {
@@ -62,7 +61,7 @@ CDynamicSimple* CSimplePool__CreateSimpleInstance(CSimplePool *pThis, int nType,
 																  CVector3 vPos, CGameRegion *pRegion, FLOAT Time) ;
 
 void			CSimplePool__Advance(CSimplePool *pThis);
-void			CSimplePool__Draw(CSimplePool *pThis, Gfx **ppDLP, CCacheEntry *pceTextureSetsIndex);
+void			CSimplePool__Draw(CSimplePool *pThis, CCacheEntry *pceTextureSetsIndex);
 void			CSimplePool__AddToCollisionList(CSimplePool *pThis, struct CScene_t *pScene);
 
 /////////////////////////////////////////////////////////////////////////////

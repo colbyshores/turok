@@ -49,7 +49,6 @@ void		DoorAI_MEvent_OpenClose(CGameObjectInstance *pThis, BOOL Open);
 void		ActionAI_MEvent_Go(CGameObjectInstance *pThis) ;
 void		TimerActionAI_MEvent_Go(CGameObjectInstance *pThis) ;
 void		PressureActionAI_MEvent_Go(CGameObjectInstance *pThis) ;
-void		ConstantActionAI_MEvent_Go(CGameObjectInstance *pThis) ;
 void		StatueAI_MEvent_Go(CGameObjectInstance *pThis) ;
 void		WallAI_MEvent_Left(CGameObjectInstance *pThis) ;
 void		WallAI_MEvent_Right(CGameObjectInstance *pThis) ;

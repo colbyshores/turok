@@ -31,16 +31,6 @@ s32 alSynAllocVoice(ALSynth *drvr, ALVoice *voice, ALVoiceConfig *vc)
     ALParam *update;
     s32 stolen;
     
-#ifdef _DEBUG
-    /* need two updates if voice is stolen */
-    if (drvr->paramList == 0) {
-        __osError(ERR_ALSYN_NO_UPDATE, 0);
-        return 0;
-    } else if (drvr->paramList->next == 0) {
-        __osError(ERR_ALSYN_NO_UPDATE, 0);
-        return 0;
-    }
-#endif    
 
     stolen = _allocatePVoice(drvr, &pvoice, vc->priority);
         
@@ -74,9 +64,6 @@ s32 alSynAllocVoice(ALSynth *drvr, ALVoice *voice, ALVoiceConfig *vc)
                 update->next   = 0;
                 (*f->setParam)(f, AL_FILTER_ADD_UPDATE, update);
             } else {
-#ifdef _DEBUG                
-                __osError(ERR_ALSYN_NO_UPDATE, 0);
-#endif
             }
 
         } else {

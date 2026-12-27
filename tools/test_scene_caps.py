@@ -26,6 +26,7 @@ ACC = r'''
 #include <stdlib.h>
 #include <stddef.h>
 #define ASSERT assert
+#define turokLog(...) ((void) 0)
 #define FALSE 0
 #define TRACE(a,b)
 typedef struct CInstanceHdr_ CInstanceHdr;
@@ -48,10 +49,8 @@ enum { CART_GRIDBOUNDS_usMinXs, CART_GRIDBOUNDS_usMaxXs, CART_GRIDBOUNDS_usMinZs
 #define MAX_TRANSPARENT_INSTANCES 64
 '''
 grid = between(scene, "#define MAX_GRID", "void CScene__SetUpActiveFlags(CScene *pThis,")
-tl = between(scene, "static int s_nTransparentOverflow", "#define	CScene__")  if False else None
-trans = between(scene, "static int s_nTransparentOverflow", "\n/*", ) if False else None
-# the transparent collector: from its static counters to the end of the function
-a = scene.index("static int s_nTransparentOverflow"); b = scene.index("}\n", scene.index("return 1;", a)) + 2
+# the transparent collector
+a = scene.index("static int CScene__TryAddTransparentInstance("); b = scene.index("}\n", scene.index("return 1;", a)) + 2
 trans = scene[a:b]
 _e0 = scene.index("static SortStruct\t*s_pEnvSorts;")
 _e1 = scene.index("static int CScene__EnvScratchReserve(", _e0)
@@ -98,8 +97,8 @@ int main(void)
     CScene ts = {0}; int statics[64], actor = 0; int q64 = 0;
     for (int i = 0; i < 64; i++) q64 += CScene__TryAddTransparentInstance((CScene*)&ts, (CInstanceHdr*)&statics[i]);
     int aq = CScene__TryAddTransparentInstance((CScene*)&ts, (CInstanceHdr*)&actor);
-    printf("#10 64 statics queued=%d, actor queued=%d (0 => caller must dispatch it now), overflow=%d, high=%d\n", q64, aq, s_nTransparentOverflow, s_nTransparentHigh);
-    if (q64 != 64 || aq != 0 || s_nTransparentOverflow != 1) fail = 1;
+    printf("#10 64 statics queued=%d, actor queued=%d (0 => caller must dispatch it now)\n", q64, aq);
+    if (q64 != 64 || aq != 0) fail = 1;
     ts.m_nTransparentInstances = 0;
     int a63 = 0; for (int i = 0; i < 63; i++) a63 += CScene__TryAddTransparentInstance((CScene*)&ts, (CInstanceHdr*)&statics[i]);
     int a64 = CScene__TryAddTransparentInstance((CScene*)&ts, (CInstanceHdr*)&actor);

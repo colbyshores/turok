@@ -13,30 +13,19 @@
 #include "scene.h"
 #include "regtype.h"
 
-#ifdef PLATFORM_PORT
 /* PORT: CFX_PlaySound raises to PRIORITY_AUDIOLOCK around the audio-event-queue critical sections;
  * the cooperative port replaces that with the recursive synthLock vs the dedicated audio thread
  * (port/src/audio.c) — same pattern as audio.c/scene.c. On N64 these are NO-OPs (port-only symbols),
  * so the 5 call sites below resolve to nothing without an implicit decl / undefined reference. */
-extern void audioSynthLock(void);
-extern void audioSynthUnlock(void);
-#else
-#define audioSynthLock()   ((void)0)
-#define audioSynthUnlock() ((void)0)
-#endif
 
 
 
-#define MAX_SOUND_SCENES					4
 #define MAX_VOLUMETABLE_ENTRIES			91
-#define MAX_PITCHTABLE_ENTRIES			120
 #define MAX_RAND_DISPLACEMENT				10*SCALING_FACTOR
 #define MAX_SOUND_SCENE_DISP				20*SCALING_FACTOR
 #define BASE_DISTANCE						40*SCALING_FACTOR
 
 
-int	db_CFX = -1;
-int	db_CFX_counter = 0;
 
 // globals
 INT16    CFXVolumeTable[MAX_VOLUMETABLE_ENTRIES];
@@ -149,27 +138,6 @@ t_AmbientSounds	AmbientSoundTable[] =
 };
 
 
-INT16	SoundScenes[] =
-{
-	// Raptor vs Human
-	SOUND_RAPTOR_ALERT, SOUND_HUMAN_EFFORTINJURY_GRUNT_1, SOUND_GENERIC_8, SOUND_GENERIC_8,
-   SOUND_GENERIC_8,  SOUND_RAPTOR_ATTACK,  SOUND_HUMAN_EFFORTINJURY_GRUNT_2,  SOUND_HUMAN_EFFORTINJURY_GRUNT_3,
-
-	// Hulk vs Leaper
-	 SOUND_HULK_ALERT, SOUND_HULK_ATTACK, SOUND_STONEBOULDER_THUD, SOUND_LEAPER_INJURY,
-    SOUND_LEAPER_ATTACK,  SOUND_STONEBOULDER_THUD,  SOUND_HULK_ATTACK,  SOUND_LEAPER_DEATH,
-
-	// Robot vs Human
-	SOUND_ROBOT_FOOTFALL, SOUND_ROBOT_SHORT_2, SOUND_GENERIC_8, SOUND_ROBOT_FOOTFALL,
-   SOUND_HUMAN_EFFORTINJURY_GRUNT_1,  SOUND_MISSILE_LAUNCH,  SOUND_ROBOT_FOOTFALL,  SOUND_HUMAN_DEATH_SCREAM_2,
-
-	// Human vs Human
-	SOUND_HUMAN_EFFORTINJURY_GRUNT_3, SOUND_HUMAN_EFFORTINJURY_GRUNT_1, SOUND_GENERIC_8, SOUND_PISTOL_SHOT,
-   SOUND_GENERIC_8,  SOUND_AUTO_SHOTGUN_SHOT,  SOUND_HUMAN_EFFORTINJURY_GRUNT_2,  SOUND_HUMAN_DEATH_SCREAM_1,
-
-
-};
-
 float		CFXPitchTable[] =
 {
 
@@ -266,56 +234,6 @@ void DoSoundElement(CROMSoundElement *pElement,
 
 }
 
-/*****************************************************************************
-*	Function Title: void DoSoundElement(CROMSoundElement *elements, float x, float y, float z, float Volume, int cfxnum);
-******************************************************************************
-*	Description:
-*	Inputs:
-*	Outputs:
-*
-*****************************************************************************/
-void DoFrontEndSound(int SampleNum, int SndFlags)
-{
-	INT32						handle, channel;
-	CVector3					VecPos;
-	CROMSoundElement		Element;
-
-	Element.m_Pitch.m_MaxValue = FLOAT2SF(0.0);
-	Element.m_Pitch.m_StartFactor = FLOAT2SF(0.0);
-	Element.m_Pitch.m_EndFactor = FLOAT2SF(0.0);
-	Element.m_Pitch.m_nDuration = 0;
-	Element.m_Pitch.m_EnvStartTime = 0;
-
-	Element.m_Volume.m_MaxValue = FLOAT2SF(0.0);
-	Element.m_Volume.m_StartFactor = FLOAT2SF(0.0);
-	Element.m_Volume.m_EndFactor = FLOAT2SF(0.0);
-	Element.m_Volume.m_nDuration = 0;
-	Element.m_Volume.m_EnvStartTime = 0;
-
-	Element.m_nSampleNum = SampleNum;
-	Element.m_nDelayTime = 0;
-	Element.m_Priority = DEFAULT_PRIORITY;
-	Element.m_wFlags = 0;
-	Element.m_Probability = 100;
-
-	handle = initCFX(&Element, 0, 0, &AW.Ears.vPos);
-	channel = SoundHandleToChannel(handle, 0);
-	if (channel == -1)
-	{
-		return;
-	}
-
-	SetCFXPitch(&Element, channel, 0);
-	SetCFXVolume(&Element, channel);
-
-
-	VecPos.x = AW.Ears.vPos.x;
-	VecPos.y = AW.Ears.vPos.y;
-	VecPos.z = AW.Ears.vPos.z;
-
-	playElement(handle, &VecPos, 0);
-
-}
 
 /*****************************************************************************
 *	Function Title: void DoSoundRandomization(CVector3 *vPos, int SndFlags)
@@ -395,7 +313,6 @@ INT32 initCFX(CROMSoundElement *pElement, int cfxnum, int cfxhandle, CVector3 *v
 	INT16				Priority = pElement->m_Priority;
 
 
-#ifdef PLATFORM_PORT
 	/* PORT/HW: the SFX bank can fail to load (no TUROK_ROM / no ROM on the SD card, or a wrong-offset
 	 * validation fallback) -> AW.SndPlayerList.sfxBank stays NULL while turok_audio_ready is still set.
 	 * The sfxBank->instArray[0] deref below is a low-NULL read (FAR=0xC) that the N64 (no MMU) tolerates
@@ -403,7 +320,6 @@ INT32 initCFX(CROMSoundElement *pElement, int cfxnum, int cfxhandle, CVector3 *v
 	 * Fail safe — drop the sound — when the bank is absent. No-op once the banks load (the working path). */
 	if (!AW.SndPlayerList.sfxBank)
 		return -1;
-#endif
 
 	// does sfxnum exist ?
 	if (sfxnum > AW.SndPlayerList.sfxBank->instArray[0]->soundCount)
@@ -996,82 +912,6 @@ void DoAmbientSounds()
 
 			if(pSoundList->SoundNum[s] >= 0)
 				CScene__DoSoundEffect(&GetApp()->m_Scene, pSoundList->SoundNum[s], 0, NULL, &AW.Ears.vPos, rand_type);
-		}
-	}
-}
-
-/*****************************************************************************
-*   Function Title: void DoSoundScenes()
-******************************************************************************
-*   Description:
-*   Inputs:
-*	 Outputs:
-*
-*****************************************************************************/
-void DoSoundScenes()
-{
-	static	int	SoundCount = 0;
-	static	int	CurtainUp = 0;
-	static	int	CurrentSound = 0;
-	static	int	CurrentDelay = 0;
-	static INT16	PrevSound, PrevPrevSound;
-	static INT16	*pSoundScene = SoundScenes;
-	static	int	SoundSceneCounter = 0;
-
-
-	if (!cache_is_valid)
-		return;
-
-	if((AW.sfx_timer%(15)) != 0)
-		return;
-
-	SoundSceneCounter++;
-
-	if (		(CTurokMovement.AmbientSound == REG_AMBIENTCAVES)
-			||	(		(CTurokMovement.WaterFlag == PLAYER_BELOW_WATERSURFACE)
-					&&	(!CTurokMovement.InAntiGrav) )
-			||	(CTMove__IsInCombat(&CTurokMovement)) )
-	{
-		CurtainUp = 0;
-		return;
-	}
-
-	if((CheckProbability(10) == TRUE)&& (SoundSceneCounter%20 == 0) && !CurtainUp)
-	{
-		pSoundScene = SoundScenes + (8*SOUND_RANDOM(MAX_SOUND_SCENES));
-		CurtainUp = 1;
-		CurrentDelay = 0;
-		SoundCount = 0;
-		PrevSound = 0;
-		PrevPrevSound = 0;
-	}
-
-	if(CurtainUp)
-	{
-		if(CurrentDelay <= 0)
-		{
-			PrevSound = CurrentSound ;
-			PrevPrevSound = PrevSound ;
-
-			if(SoundCount == 6)
-				CurrentSound = pSoundScene[7];
-			else
-				CurrentSound = pSoundScene[SOUND_RANDOM(6)];
-
-			// three in a row sounds bad
-			if((PrevPrevSound == PrevSound) && (PrevPrevSound == CurrentSound) && (SoundCount >= 3))
-				CurrentSound = pSoundScene[SOUND_RANDOM(6)];
-
-			CScene__DoSoundEffect(&GetApp()->m_Scene, CurrentSound, 0, NULL, &AW.Ears.vPos, AMB_SCENE_POSITION);
-			SoundCount++;
-			CurrentDelay = SOUND_RANDOM(6);
-		}
-		else
-			CurrentDelay--;
-
-		if((SoundCount == 7) && (CurrentDelay == 0))
-		{
-			CurtainUp = 0;
 		}
 	}
 }

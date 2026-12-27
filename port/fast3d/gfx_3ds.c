@@ -18,7 +18,14 @@
 
 #include "gfx_window_manager_api.h"
 #include "gfx_3ds.h"
-#include "turok_dev.h"
+#include "turok_log.h"
+#include "turok_config.h"
+#include "turok_hdtex.h"
+#include "turok_padbinds.h"
+#include "turok_updater.h"
+#include "turok_audio.h"
+#include "input.h"
+#include "gfx_citro3d.h"
 
 #define DISPLAY_TRANSFER_FLAGS(scaling) \
     (GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(0) | GX_TRANSFER_RAW_COPY(0) | \
@@ -34,8 +41,6 @@ static bool  sStereoActive = false;
 static float sStereoLevel  = 0.0f;
 static bool  sStereoEnabled = true;   // master toggle (config/arg)
 
-static int   sTargetFps = 60;
-
 // ── Bottom-screen backlight (battery) ──────────────────────────────────────
 // The bottom screen shows the map, the HUD if the player moved it there, or the pad-rebind buttons, and is lit only while
 // it shows something (gfx_3ds_handle_events). ★ Leaving the game (HOME menu: ONSUSPEND, sleep: ONSLEEP) powers it back on, or the
@@ -50,7 +55,6 @@ static void lcd_set_bottom(int on) {
 }
 // What the panel was last lit for: 1 = content, 0 = none (off), -1 = decide again at the next frame.
 static int s_bl_content = -1;
-extern void gfx_citro3d_bottom_lost(void);
 static void lcd_apt_hook(APT_HookType hook, void *param) {
     (void)param;
     if (hook == APTHOOK_ONSUSPEND || hook == APTHOOK_ONSLEEP)    // HOME menu / sleep → give the bottom screen back
@@ -99,14 +103,11 @@ static bool topTargetsMake(int scale) {
     sTopScale = scale;
     if (sTopLeft)  C3D_RenderTargetSetOutput(sTopLeft,  GFX_TOP, GFX_LEFT,  flags);
     if (sTopRight) C3D_RenderTargetSetOutput(sTopRight, GFX_TOP, GFX_RIGHT, flags);
-    plat3dsLogv("[tgfx3ds] top targets %dx400, VRAM free %u KB", 240 * scale, (unsigned)(vramSpaceFree() >> 10));
+    turokLog("[tgfx3ds] top targets %dx400, VRAM free %u KB", 240 * scale, (unsigned)(vramSpaceFree() >> 10));
     return true;
 }
 static bool sTopWants2x;             // the setting the targets were last made for
 static void topTargetsFollowSetting(void) {
-    extern int g_cfg_antialias;
-    extern int gfx_citro3d_in_frame(void);
-    extern void gfx_citro3d_top_targets_lost(void);
     const bool want = g_cfg_antialias != 0;
     if (want == sTopWants2x || gfx_citro3d_in_frame()) return;
     sTopWants2x = want;
@@ -117,8 +118,8 @@ static void topTargetsFollowSetting(void) {
     if (!topTargetsMake(want ? 2 : 1)) topTargetsMake(1);
 }
 
-static void gfx_3ds_init(const struct GfxWindowInitSettings *settings) {
-    (void)settings;
+static void gfx_3ds_init(uint32_t width, uint32_t height) {
+    (void)width; (void)height;
 
     // Run the New 3DS at full clock + extra L2 cache if available (no-op on O3DS).
     osSetSpeedupEnable(true);
@@ -130,11 +131,9 @@ static void gfx_3ds_init(const struct GfxWindowInitSettings *settings) {
     // addresses and the GPU's display transfer overwrites them with the screen
     // image — a hardware-only corruption (emulators don't model the overlap).
     // (Rosetta: the Forsaken 3DS port hit and fixed exactly this.)
-    plat3dsBootLog("[tgfx3ds] gfxInit: enter");
+    turokLog("[tgfx3ds] screens and GPU: start");
     gfxInit(GSP_BGR8_OES, GSP_BGR8_OES, true);
-    plat3dsBootLog("[tgfx3ds] gfxInit: done");
     gfxSet3D(true); // enable the stereo display; per-frame we toggle via gfxSet3D
-    plat3dsBootLog("[tgfx3ds] C3D_Init: enter");
     /* Command-buffer sizing is the stereo crash bound. Citro3d accumulates a whole eye
      * replay into one GPU command segment, and C3D_FrameSplit only SUBDIVIDES that buffer
      * at the current offset (measured: a split at 112054 of 119120 words left a 7056-word
@@ -148,45 +147,20 @@ static void gfx_3ds_init(const struct GfxWindowInitSettings *settings) {
      * heap (linFree after tex init 4087KB -> 1015KB), the budget the texture arena shares —
      * watched via the MEM log line; no texture upload failures at this size. */
     if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE * 16)) {
-        plat3dsBootLog("[tgfx3ds] C3D_Init FAILED at the x16 command-buffer size");
+        turokLog("[tgfx3ds] C3D_Init FAILED at the x16 command-buffer size");
     }
-    plat3dsBootLog("[tgfx3ds] C3D_Init: done");
 
     // Top screen GPU framebuffers are 240 wide x 400 tall (portrait). We render
     // rotated (see the vertex-shader transform). Depth+stencil per target.
-    /* DIAGNOSTIC ORDER: the BOTTOM target is created FIRST. The bottom screen is not the stereo
-     * top and is always powered, so if the bottom target succeeds and the TOP one hangs, the
-     * blocker is the top-screen path (the display being blanked / the stereo top), not the
-     * allocation itself. The heap has room (linFree > want), so exhaustion is already ruled out. */
-    { char b[160];
-      snprintf(b, sizeof b, "[tgfx3ds] RT create: enter linFree=%u want=%u",
-               (unsigned) linearSpaceFree(),
-               (unsigned)(240*400*4 + 240*400*4 + 240*320*4 + 240*320*4));
-      plat3dsBootLog(b); }
     sBottom   = C3D_RenderTargetCreate(240, 320, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
-    plat3dsBootLog("[tgfx3ds] RT create: bottom done");
-
-    /* DIAGNOSTIC: the display-transfer setup is bracketed. C3D_RenderTargetSetOutput drives the
-     * GPU's display transfer for a screen; on a console whose top screen is BLANKED (the ATM
-     * reports lid closed_blanked) the top screen's transfer may never signal completion. The
-     * bottom screen is always powered, so it is set first: if the bottom completes and a top one
-     * hangs, the blocker is the blanked top screen's display transfer, not the allocation. */
-    plat3dsBootLog("[tgfx3ds] setoutput: bottom enter");
     C3D_RenderTargetSetOutput(sBottom,   GFX_BOTTOM, GFX_LEFT,  DISPLAY_TRANSFER_FLAGS(GX_TRANSFER_SCALE_NO));
-    plat3dsBootLog("[tgfx3ds] setoutput: bottom done");
-    { extern int g_cfg_antialias; sTopWants2x = g_cfg_antialias != 0; }
+    sTopWants2x = g_cfg_antialias != 0;
     if (!topTargetsMake(sTopWants2x ? 2 : 1)) topTargetsMake(1);
-    plat3dsBootLog("[tgfx3ds] setoutput: top done");
-
-    plat3dsBootLog("[tgfx3ds] init: RTs created");
 
     // Nothing on the bottom screen yet: its backlight is off (battery).
-    plat3dsBootLog("[tgfx3ds] init: backlight enter");
     lcd_set_bottom(0);
-    plat3dsBootLog("[tgfx3ds] init: backlight done");
-    plat3dsBootLog("[tgfx3ds] init: aptHook enter");
     aptHook(&s_lcd_hook, lcd_apt_hook, NULL);
-    plat3dsBootLog("[tgfx3ds] init: aptHook done");
+    turokLog("[tgfx3ds] screens and GPU: done");
 }
 
 static void gfx_3ds_close(void) {
@@ -199,77 +173,35 @@ static void gfx_3ds_close(void) {
     gfxExit();
 }
 
-static int gfx_3ds_get_display_mode(int modenum, int *w, int *h) {
-    (void)modenum;
-    *w = 400; *h = 240;
-    return 1;
-}
-static int gfx_3ds_get_current_display_mode(int *w, int *h) {
-    *w = 400; *h = 240;
-    return 1;
-}
-static int gfx_3ds_get_num_display_modes(void) { return 1; }
-
-static int32_t gfx_3ds_get_fullscreen_state(void) { return 1; }
-static void gfx_3ds_set_fullscreen_changed_callback(void (*cb)(bool)) { (void)cb; }
-static void gfx_3ds_set_fullscreen(bool enable) { (void)enable; }
-static void gfx_3ds_set_fullscreen_exclusive(bool exc) { (void)exc; }
-static void gfx_3ds_set_fullscreen_flag(int32_t mode) { (void)mode; }
-static int32_t gfx_3ds_get_fullscreen_flag_mode(void) { return 1; }
-static int32_t gfx_3ds_get_maximized_state(void) { return 0; }
-static void gfx_3ds_set_maximize(bool enable) { (void)enable; }
-static void gfx_3ds_get_active_window_refresh_rate(uint32_t *rr) { if (rr) *rr = 60; }
-static void gfx_3ds_set_cursor_visibility(bool v) { (void)v; }
-static void gfx_3ds_set_closest_resolution(int32_t w, int32_t h, bool c) { (void)w; (void)h; (void)c; }
-static void gfx_3ds_set_dimensions(uint32_t w, uint32_t h, int32_t x, int32_t y) { (void)w; (void)h; (void)x; (void)y; }
-static void gfx_3ds_get_dimensions(uint32_t *w, uint32_t *h, int32_t *x, int32_t *y) {
-    if (w) *w = 400; if (h) *h = 240; if (x) *x = 0; if (y) *y = 0;
-}
-static void gfx_3ds_get_centered_positions(int32_t w, int32_t h, int32_t *x, int32_t *y) {
-    (void)w; (void)h; if (x) *x = 0; if (y) *y = 0;
-}
+static void gfx_3ds_get_dimensions(uint32_t *w, uint32_t *h) { *w = 400; *h = 240; }
 
 static void gfx_3ds_handle_events(void) {
-    extern int g_turok_quit_requested;   // pause-menu "quit game" → clean exit to HOME (same path as HOME-close)
+    // The HOME menu's close, the power button, the pause menu's "quit game": back to the HOME menu.
     if (!aptMainLoop() || g_turok_quit_requested) {
-        // HOME-menu close / power / pause-menu quit → return to the homebrew menu. videoShutdown() does NOT call
-        // wmAPI->close, so C3D/gfx were never torn down on exit: the GSP event thread kept running and
-        // faulted (gspWaitForAnyEvent → syncArbitrateAddress) when svcExitProcess unmapped its stack —
-        // the quit crash (Luma data-abort, far≈sp). The standard teardown (C3D_Fini + gfxExit) stops the
-        // GSP thread cleanly before exit. (Do NOT C3D_FrameSync here — after HOME-close no new frame is
-        // submitted, so it blocks forever → the "closing software" hang.)
-        extern void audioThreadStop(void);  // join OUR audio worker (no-op if PD_AUDIO_THREAD=0); it is
-        audioThreadStop();                  // JOINABLE, so left running it would also crash on svcExitProcess
-        extern void turokHdShutdown(void);  // join the HD pack reader for the same reason
-        turokHdShutdown();
+        // Every thread has to be gone before svcExitProcess takes the memory away: one still running then faults on
+        // its own stack (a Luma dump at "quit"). No C3D_FrameSync here: after a HOME close no frame is submitted, so
+        // it would wait for ever.
+        audioThreadStop();
+        turokHdShutdown();       // the texture packs' reader
 #ifdef THREEDS_UPDATER
-        extern void turokUpdaterShutdown(void);  // and the self-updater's worker (a check, a download, or the
-        turokUpdaterShutdown();                  // idle worker of an installed update waiting for this restart)
+        turokUpdaterShutdown();  // the self-updater's worker (a check, a download, or an installed update's idle one)
 #endif
-        // ★ THEN stop libctru's OWN internal ndsp thread via ndspExit() (audioClose): ndspInit() spawns it,
-        // and if it's still running its update loop when svcExitProcess unmaps memory it data-aborts on its
-        // own stack (Luma quit dump: DFSR=0x805 write/translation, PC in ndspiReadChnState←ndspUpdateCapture,
-        // far≈sp — the exact crash the user hit). audioThreadStop() only joins OUR producer, not this
-        // library-internal thread; audioClose() is idempotent (sReady) and must run AFTER it so we're not
-        // feeding ndsp during teardown. Mirrors ../perfect_dark's §36.5 fix.
-        extern void audioClose(void);
-        audioClose();
+        audioClose();            // libctru's own ndsp thread (ndspExit), after the thread that feeds it
         gfx_3ds_close();   // C3D_Fini() + gfxExit() — joins/stops the GSP event thread before we exit
         exit(0);
     }
 
-    { extern void input3dsScan(void); input3dsScan(); }   // poll HID -> the inputSetState seam each frame
+    input3dsScan();   // poll HID -> the inputSetState seam each frame
 
     // The bottom backlight is lit ONLY while the bottom screen shows something: the gamepad-rebind touch buttons
     // while a capture is armed (the "press a button" window), or any content the last frame presented or kept on
     // the second screen (the bottom-screen map). Edge-only so we don't hit gspLcdInit/Exit every frame.
-    { extern int g_padbind_capture_action;
-      extern int gfx_citro3d_bottom_lit(void);
+    {
       int active = (g_padbind_capture_action >= 0 || gfx_citro3d_bottom_lit()) ? 1 : 0;
       if (active != s_bl_content) {
           lcd_set_bottom(active);
           s_bl_content = active;
-          plat3dsLogv("[bottom] backlight %s", active ? "on" : "off");
+          turokLog("[bottom] backlight %s", active ? "on" : "off");
       }
     }
 
@@ -278,7 +210,7 @@ static void gfx_3ds_handle_events(void) {
     if (s < 0.0f || s > 1.0f || s != s /* NaN */) s = 0.0f;
     sStereoLevel = s;
     sStereoActive = sStereoEnabled && (s > 0.0f) && (sTopRight != NULL);
-    { extern void turok3dsLatchStereoCfg(void); turok3dsLatchStereoCfg(); }
+    turok3dsLatchStereoCfg();
     topTargetsFollowSetting();
 
     // Toggle the parallax barrier each frame: off when mono so we only draw the
@@ -286,58 +218,8 @@ static void gfx_3ds_handle_events(void) {
     gfxSet3D(sStereoActive);
 }
 
-static bool gfx_3ds_start_frame(void) {
-    return true;
-}
-static void gfx_3ds_swap_buffers_begin(void) {} // present is C3D_FrameEnd in the renderer
-static void gfx_3ds_swap_buffers_end(void) {}
-
-static double gfx_3ds_get_time(void) {
-    // Use the CPU tick directly rather than osGetTime() — PD's libultra defines
-    // its own osGetTime (which wins at link), so its units aren't libctru's ms.
-    // Only used for the FPS-counter delta, so the exact epoch doesn't matter.
-    return svcGetSystemTick() / (double)SYSCLOCK_ARM11; // seconds
-}
-static int32_t gfx_3ds_get_target_fps(void) { return sTargetFps; }
-static void gfx_3ds_set_target_fps(int fps) { sTargetFps = fps; }
-static bool gfx_3ds_can_disable_vsync(void) { return false; }
-static void *gfx_3ds_get_window_handle(void) { return (void *)sTopLeft; }
-static void gfx_3ds_set_window_title(const char *title) { (void)title; }
-static int gfx_3ds_get_swap_interval(void) { return 1; }
-static bool gfx_3ds_set_swap_interval(int interval) { (void)interval; return true; }
-
-// ---------------------------------------------------------------------------
+static void gfx_3ds_nothing(void) {}   // the frame opens and is presented in the renderer (C3D_FrameBegin / C3D_FrameEnd)
 
 struct GfxWindowManagerAPI gfx_3ds = {
-    gfx_3ds_init,
-    gfx_3ds_close,
-    gfx_3ds_get_display_mode,
-    gfx_3ds_get_current_display_mode,
-    gfx_3ds_get_num_display_modes,
-    gfx_3ds_get_fullscreen_state,
-    gfx_3ds_set_fullscreen_changed_callback,
-    gfx_3ds_set_fullscreen,
-    gfx_3ds_set_fullscreen_exclusive,
-    gfx_3ds_set_fullscreen_flag,
-    gfx_3ds_get_fullscreen_flag_mode,
-    gfx_3ds_get_maximized_state,
-    gfx_3ds_set_maximize,
-    gfx_3ds_get_active_window_refresh_rate,
-    gfx_3ds_set_cursor_visibility,
-    gfx_3ds_set_closest_resolution,
-    gfx_3ds_set_dimensions,
-    gfx_3ds_get_dimensions,
-    gfx_3ds_get_centered_positions,
-    gfx_3ds_handle_events,
-    gfx_3ds_start_frame,
-    gfx_3ds_swap_buffers_begin,
-    gfx_3ds_swap_buffers_end,
-    gfx_3ds_get_time,
-    gfx_3ds_get_target_fps,
-    gfx_3ds_set_target_fps,
-    gfx_3ds_can_disable_vsync,
-    gfx_3ds_get_window_handle,
-    gfx_3ds_set_window_title,
-    gfx_3ds_get_swap_interval,
-    gfx_3ds_set_swap_interval,
+    gfx_3ds_init, gfx_3ds_handle_events, gfx_3ds_get_dimensions, gfx_3ds_nothing, gfx_3ds_nothing, NULL,
 };

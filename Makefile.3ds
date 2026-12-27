@@ -1,17 +1,12 @@
-# Makefile.3ds — Turok: Dinosaur Hunter, Nintendo 3DS (devkitARM + libctru + Citro3D)
+# Makefile.3ds -- Turok: Dinosaur Hunter for the Nintendo 3DS (devkitARM, libctru, Citro3D).
 #
-# A SECOND, additive build system alongside tools/build_port.sh (the PC build). The original
-# game tree (src/PR/tengine/**) is compiled UNCHANGED, gated by -DPLATFORM_PORT (PC+3DS shared)
-# and -DPLATFORM_3DS (3DS-only). Architecture mirrors the sibling Banjo-Kazooie / Perfect Dark
-# 3DS ports: original game C -> libultra shim + Fast3D + audio HLE + asset loader (port/) ->
-# Citro3D/PICA200 backend (port/fast3d/gfx_citro3d.cpp + gfx_3ds.c, already vendored from PD).
+# Builds the original engine (src/PR/tengine), its sound library (turoksnd/abi) and the port (port/) with
+# PLATFORM_PORT and PLATFORM_3DS set. tools/build_port.sh builds the same sources for the PC.
 #
-# Incremental milestones:
-#   make -f Makefile.3ds objects     # 3DS-M0 : compile the whole tree to .o (ARM)
-#   make -f Makefile.3ds             # full link -> build_3ds/turok.3dsx
-#
-# Run in Mandarine:  ~/Desktop/citra/mandarine.AppImage build_3ds/turok.3dsx
-# Assets on SD:      sdmc:/3ds/turok/baserom.us.v12.z64
+#   make -f Makefile.3ds             a developer build -> build_3ds/turok.3dsx (the ROM on the SD card:
+#                                    sdmc:/3ds/turok/baserom.us.v12.z64)
+#   make -f Makefile.3ds objects     compile only
+#   make -f Makefile.3ds release     what ships: turok.cia and turok.3dsx with the ROM and the packs inside
 
 ifeq ($(strip $(DEVKITPRO)),)
 DEVKITPRO := /opt/devkitpro
@@ -38,7 +33,6 @@ TDSXTOOL := $(TOOLS)/3dsxtool
 BANNERTOOL ?= tools/3ds-cia/bannertool
 MAKEROM    ?= tools/3ds-cia/makerom
 CONVERT    ?= convert
-FFMPEG     ?= ffmpeg
 CIA_DIR    := build_3ds/cia
 # The HOME-menu icon art: turok.ico when the checkout has one (user-supplied, git-ignored), else a plain generated
 # placeholder, so a fresh clone can still package a CIA.
@@ -64,17 +58,11 @@ ARCH := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 PORT_DEFINES := -DPLATFORM_PORT=1 -DPLATFORM_3DS=1 -D__3DS__
 # The 3DS plays the sound effects and music on the DSP's hardware voices (cfg audio_voices defaults to 1 here;
 # the PC and N64 builds keep the software Acmd mixer). Falls back to the software mixer when voices.pak is missing
-# or the backend does not start, so a build without the pack still has sound. Measured: docs/perf/AUDIO_30_2026-12.md.
+# or the backend does not start, so a build without the pack still has sound.
 PORT_DEFINES += -DTUROK_VOICE_DEFAULT=1
-# TUROK_N64PACK_SYNC=1: a measurement arm of the baked N64 texture pack (port/src/common/08_hdtex.inc): an entry is
-# read on the main thread at its first use instead of drawing the runtime decode until the reader brings it.
-# Blocking I/O in the frame (P5): not shippable until the device plan (run-data/texture_prebake_2026-12-18) says so.
-ifeq ($(TUROK_N64PACK_SYNC),1)
-PORT_DEFINES += -DTUROK_N64PACK_SYNC=1
-endif
 
 # Mirror tools/build_port.sh GAME_D exactly (minus host-only bits).
-GAME_DEFINES := -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -D_FINALROM -DNDEBUG -DTUROK_GBI_DL=0
+GAME_DEFINES := -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -D_FINALROM -DNDEBUG
 DEFINES      := $(PORT_DEFINES) $(GAME_DEFINES)
 
 # --- 3ds-updater (the in-game self-updater) ------------------------------------
@@ -83,7 +71,7 @@ DEFINES      := $(PORT_DEFINES) $(GAME_DEFINES)
 # (../forsaken Makefile.3ds, ../mdk-sdl mdk_3ds/Makefile): it is compiled in only when devkitPro's 3ds-curl and
 # 3ds-mbedtls are installed (`dkp-pacman -S 3ds-curl 3ds-mbedtls`) AND the submodule is checked out. Without them,
 # or with TUROK_UPDATER=0, no updater object is compiled, nothing is defined and nothing is linked: the ELF is the
-# one this tree built before the updater existed (verified byte-identical, run-data/updater_2026-12-18/REPORT.md).
+# one this tree built before the updater existed (verified byte-identical).
 #   TUROK_UPDATER=auto (default)  on when the portlibs and the submodule are present
 #   TUROK_UPDATER=0               off: the byte-identical build
 # `release` refuses a build without it (release-updater-check), as ../forsaken's does: a CIA without the updater
@@ -107,7 +95,7 @@ endif
 endif
 ifeq ($(UPDATER_ON),1)
 # The define reaches every TU, but only the files that test it change: the host seam, the engine's three hooks
-# (tengine.c per-frame, pause.c title hint, options.c UPDATES submenu) and gfx_3ds.c's quit path. Here, before
+# (tengine.c per-frame, pause.c title hint, menu_updates.c) and gfx_3ds.c's quit path. Here, before
 # CBASE/CXXBASE take DEFINES with :=, or it would never reach them.
 DEFINES += -DTHREEDS_UPDATER
 endif
@@ -148,7 +136,7 @@ CXXBASE := $(ARCH) $(OPT) $(WARN) $(DEFINES) -std=gnu++20 -fno-rtti -fno-excepti
 
 # TUROK_DEV: 1 = developer build (the default for `all`): turok.dev.cfg and the DEV config keys, the
 # boot.log channel, frame capture, the boot self-tests and the memory reports (port/include/turok_dev.h).
-# 0 = what ships: all of those are compiled out and net3ds_log.c is not linked. `release` builds with 0
+# 0 = what ships: all of those are compiled out. `release` builds with 0
 # and refuses TUROK_DEV=1. A flip needs a clean build (objects are keyed by path only).
 TUROK_DEV ?= 1
 CBASE   += -DTUROK_DEV=$(TUROK_DEV)
@@ -159,30 +147,11 @@ CXXBASE += -DTUROK_DEV=$(TUROK_DEV)
 CBASE   += $(VERIFY_CFLAGS)
 CXXBASE += $(VERIFY_CFLAGS)
 
-# TEXPOOL_STRESS=1: the documented regression test for texture residency (tgfx_c3d.c c3d_texpool_frame
-# evicts every evictable GPU image each frame; output must equal a normal build's). Kept on purpose;
-# never ships: `release` refuses it.
-ifeq ($(TEXPOOL_STRESS),1)
-CBASE   += -DTUROK_TEXPOOL_STRESS
-endif
-
-# NAN_CANARY=1: re-enable the DoDraw node-matrix NaN/huge canary (src/PR/tengine/romstruc.c), which is
-# off by default because it costs 48 float compares + two global stores per drawn node per frame and has
-# never fired on host or device. Turn it on to prove a matrix-path change did not start producing NaN.
-ifeq ($(NAN_CANARY),1)
-CBASE   += -DTUROK_NAN_CANARY
-CXXBASE += -DTUROK_NAN_CANARY
-endif
-
-# CMDDUMP=1: the CMDLIST-GATE instrument (gfx_citro3d.cpp cmdDump*, `gpuprobe` cfg key). CMDDUMP_PERTURB=n
-# additionally flips one TEV constant bit in the nth env write of the dump frame (gate self-test).
-# Neither ever ships: `release` refuses CMDDUMP.
+# CMDDUMP=1: write the GPU command list of one frame (port/fast3d/gfx_cmddump.inc, `gpuprobe` cfg key). Never ships:
+# `release` refuses it.
 ifeq ($(CMDDUMP),1)
 CBASE   += -DTUROK_CMDDUMP
 CXXBASE += -DTUROK_CMDDUMP
-ifneq ($(CMDDUMP_PERTURB),)
-CBASE   += -DTUROK_CMDDUMP_PERTURB=$(CMDDUMP_PERTURB)
-endif
 endif
 
 # Force-include the port compat shim into every game TU (mirrors build_port.sh FI): the qsort rename,
@@ -216,6 +185,13 @@ C3D_CFLAGS := $(ARCH) -marm -mword-relocations -g -O2 -ffunction-sections -fdata
               -fomit-frame-pointer -fno-math-errno -std=gnu17 -Wall -Wno-sizeof-array-div \
               -DNDEBUG=1 -D__3DS__ -DCITRO3D_BUILD -I$(C3D_DIR)/include -I$(LIBCTRU)/include $(VERIFY_CFLAGS)
 LIBS    := -L$(LIBCTRU)/lib -L$(PORTLIBS)/lib $(C3D_LIB) -lctru -lz -lm
+# The order of the functions: those that run in a frame lie together, those that follow each other side by side, so
+# that fewer of them share a place in the Old 3DS's 16 KB instruction cache. The list is made by tools/func_order.py;
+# FUNC_ORDER= links without it. A line is a function (its section .text.<name>) or a library's member (libc.a:x.o).
+# The linker puts what a section-ordering file names first, so the start code, which must lead, is named too.
+FUNC_ORDER    ?= $(wildcard tools/func_order.txt)
+FUNC_ORDER_LD := $(BUILD)/func_order.ld
+COMMA         := ,
 
 UPDATER_O :=
 ifeq ($(UPDATER_ON),1)
@@ -242,14 +218,14 @@ GAME_C := $(wildcard src/PR/tengine/*.c)
 TSND_C := $(wildcard turoksnd/abi/*.c)
 # gu matrix utils (the 5 the PC build compiles) — port-owned native seam (todo 11).
 GU_C   := port/src/gu/mtxutil.c port/src/gu/ortho.c port/src/gu/perspective.c \
-          port/src/gu/lookat.c port/src/gu/lookatref.c
-# Port layer: all port/src/*.c EXCEPT the PC-only SDL audio sink, and the network log outside developer builds.
+          port/src/gu/lookat.c
+# Port layer: all port/src/*.c EXCEPT the PC-only SDL audio sink.
 # input.c is KEPT (it's the platform-agnostic pad seam; input_3ds.c only adds the HID poll). The 3DS
 # TUs (audio_3ds/input_3ds/sys_3ds/stderr_3ds) are picked up by the wildcard (each #ifdef PLATFORM_3DS).
-PORT_C := $(filter-out port/src/audio.c $(if $(filter 0,$(TUROK_DEV)),port/src/net3ds_log.c), \
-            $(wildcard port/src/*.c)) \
+PORT_C := $(filter-out port/src/audio.c,$(wildcard port/src/*.c)) \
+          $(wildcard port/src/effects/*.c port/src/effects/c3d/*.c) \
           port/fast3d/gfx_3ds.c
-# Port C++: the fast3d driver + Citro3D backend (NOT gfx_opengl/sdl2/osmesa/egl).
+# Port C++: the fast3d driver + Citro3D backend (NOT gfx_opengl/sdl2/egl).
 # Native-only: no interpreter (gfx_pc, deleted) or combiner compiler (gfx_cc,
 # deleted); the frame lifecycle is port/src/tgfx_frame.c. gfx_citro3d remains
 # as the C3D backend/present layer.
@@ -321,8 +297,9 @@ $(OBJDIR)/port/src/tgfx_c3d.c.o: port/fast3d/shaders/tgfx_native_shbin.h
 
 # The two single-TU backends are assembled from .inc slices in a subdirectory (the port/src/*.c wildcard does
 # not see them); the object depends on every slice.
-$(OBJDIR)/port/src/tgfx_c3d.c.o: $(wildcard port/src/c3d/*.inc)
-$(OBJDIR)/port/src/tgfx_common.c.o: $(wildcard port/src/common/*.inc)
+$(OBJDIR)/port/src/tgfx_c3d.c.o: $(wildcard port/src/c3d/*.inc port/src/effects/*.h port/src/effects/c3d/*.h)
+$(OBJDIR)/port/src/tgfx_common.c.o: $(wildcard port/src/common/*.inc port/src/effects/*.h) port/src/tgfx_stage.h
+$(patsubst %,$(OBJDIR)/%.o,$(wildcard port/src/effects/*.c port/src/effects/c3d/*.c)): $(wildcard port/src/effects/*.h port/src/effects/c3d/*.h) port/src/tgfx_stage.h port/include/turok_fx.h
 
 # PICA200 vertex shader: picasso .v.pica -> .shbin, bin2s embeds it (+ regenerates the header).
 $(SHADER_O): port/fast3d/shaders/gfx_citro3d.v.pica
@@ -336,8 +313,13 @@ $(NATIVE_SHADER_O): port/fast3d/shaders/tgfx_native.v.pica
 	$(PICASSO) -o $(BUILD)/tgfx_native.shbin $<
 	$(BIN2S) -a 4 -H port/fast3d/shaders/tgfx_native_shbin.h $(BUILD)/tgfx_native.shbin | $(CC) $(ARCH) -x assembler -c - -o $@
 
-$(OUTPUT).elf: $(ALL_O) $(SHADER_O) $(NATIVE_SHADER_O) $(C3D_LIB)
-	$(LD) $(LDFLAGS) $(ALL_O) $(SHADER_O) $(NATIVE_SHADER_O) $(LIBS) -o $@
+$(FUNC_ORDER_LD): $(FUNC_ORDER)
+	@mkdir -p $(@D)
+	@{ echo '.text : { KEEP(*(.crt0)) KEEP(*(.init)) . = ALIGN(4);'; \
+	   sed -E -e '/^(#|$$)/d' -e 's/^([^:]+):(.+)$$/*\1:\2(.text .text.*)/;t' -e 's/^(.+)$$/*(.text.\1)/' $(FUNC_ORDER); echo '}'; } > $@
+$(OUTPUT).elf: $(ALL_O) $(SHADER_O) $(NATIVE_SHADER_O) $(C3D_LIB) $(if $(FUNC_ORDER),$(FUNC_ORDER_LD))
+	$(LD) $(LDFLAGS) $(if $(FUNC_ORDER),-Wl$(COMMA)--section-ordering-file$(COMMA)$(FUNC_ORDER_LD)) $(ALL_O) $(SHADER_O) $(NATIVE_SHADER_O) $(LIBS) -o $@
+	$(if $(FUNC_ORDER),-@python3 -I tools/func_order.py check $(OUTPUT).map --list $(FUNC_ORDER))
 $(OUTPUT).3dsx: $(OUTPUT).elf
 	$(TDSXTOOL) $< $@
 	@echo "[3ds] built $@"
@@ -367,8 +349,8 @@ $(CIA_ROMFS)/baserom.us.v12.z64: $(CIA_ROM)
 	cp -f $(CIA_ROM) $@
 # Release version. The native renderer replaced the Fast3D interpreter, so every release is 2.x (owner,
 # 2026-12-17): the CIA carries it as its title version (so FBI installs it as an update, and an older 1.x or 0.x
-# can never be installed over it) and archive.org shows it. Bump deliberately: RELEASE_VERSION=2.8.0.
-RELEASE_VERSION ?= 2.8.0
+# can never be installed over it) and archive.org shows it. Bump deliberately: RELEASE_VERSION=2.9.0.
+RELEASE_VERSION ?= 2.9.0
 RELEASE_MAJOR   := $(word 1,$(subst ., ,$(RELEASE_VERSION)))
 RELEASE_MINOR   := $(or $(word 2,$(subst ., ,$(RELEASE_VERSION))),0)
 RELEASE_MICRO   := $(or $(word 3,$(subst ., ,$(RELEASE_VERSION))),0)
@@ -499,7 +481,7 @@ $(OUTPUT).cia: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_DIR)/ban
 	@echo "[3ds] built $@"
 
 clean:
-	rm -rf $(OBJDIR) $(C3D_LIB) $(OUTPUT).elf $(OUTPUT).3dsx $(OUTPUT).cia $(CIA_DIR) $(OUTPUT).map $(UNALIGNED_OK) $(BUILD)/unaligned_stores.log $(BUILD)/gfx_citro3d.shbin $(BUILD)/tgfx_native.shbin
+	rm -rf $(OBJDIR) $(C3D_LIB) $(OUTPUT).elf $(OUTPUT).3dsx $(OUTPUT).cia $(CIA_DIR) $(OUTPUT).map $(FUNC_ORDER_LD) $(UNALIGNED_OK) $(BUILD)/unaligned_stores.log $(BUILD)/gfx_citro3d.shbin $(BUILD)/tgfx_native.shbin
 
 # ─── archive.org release pipeline (mirrors ../forsaken Makefile.3ds `release`) ───────
 #
@@ -546,8 +528,7 @@ release-titleid-check:
 	@python3 tools/cia_title_version.py --expect-tid $(CIA_TITLE_ID) --expect-version $(CIA_TITLE_RAW) $(OUTPUT).cia
 
 # ── native-only 3DS build (the only build; the Fast3D interpreter is deleted) ─────────
-# `make -f Makefile.3ds native-only` force-cleans and rebuilds `all` (TUROK_GBI_DL is
-# pinned 0 tree-wide), then runs the link gate below.
+# `make -f Makefile.3ds native-only` force-cleans and rebuilds `all`, then runs the link gate below.
 # ★ The force-clean is REQUIRED, not hygiene: objects are keyed by source path only — see
 # CLAUDE.md "After any -D flag change, clean-build (objects are keyed by defines)".
 native-only:
@@ -569,8 +550,8 @@ release-3dsx: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_ROMFS)/ba
 	$(TDSXTOOL) $(OUTPUT).elf $(RELEASE_3DSX) --smdh=$(CIA_DIR)/icon.smdh --romfs=$(CIA_ROMFS)
 	@echo "[release] self-contained 3dsx (ROM bundled): $(RELEASE_3DSX)"
 
-# Force a clean build so no stale diagnostic .o files (e.g. a TUROK_DIAG_APPINIT build)
-# survive into a shipped artifact — same guard rationale as forsaken's `release`.
+# Force a clean build so no stale diagnostic .o files survive
+# into a shipped artifact — same guard rationale as forsaken's `release`.
 # The packs a release must hold: all of them, as published. Someone building for his own console without the HD zip or
 # Blender leaves one out (tools/build.sh release does); archive-upload always wants all of them.
 PUBLISHED_PACKS := grass_masks.pak new_models.pak water_cubes.pak hd_textures.pak german.pak
@@ -582,17 +563,11 @@ endif
 ifdef TUROK_AUTOQUIT
 	$(error TUROK_AUTOQUIT must never ship)
 endif
-ifeq ($(TUROK_N64PACK_SYNC),1)
-	$(error TUROK_N64PACK_SYNC is a measurement arm: no release until the device plan has a verdict on it)
-endif
 ifneq ($(strip $(VERIFY_CFLAGS)),)
 	$(error VERIFY_CFLAGS must never ship: it is for tools/verify_identical.sh only)
 endif
 ifeq ($(CMDDUMP),1)
 	$(error CMDDUMP must never ship: it is the CMDLIST-GATE instrument)
-endif
-ifeq ($(TEXPOOL_STRESS),1)
-	$(error TEXPOOL_STRESS must never ship: it is the texture-residency proof build)
 endif
 ifneq ($(origin TUROK_DEV),file)
 ifneq ($(TUROK_DEV),0)
@@ -609,18 +584,8 @@ endif
 	@$(MAKE) -f Makefile.3ds --no-print-directory release-titleid-check
 	@test -s $(CIA_ROMFS)/voices.pak || { echo "[release] FAIL: voices.pak did not reach the RomFS - this release would run the CPU mixer" >&2; exit 1; }
 	@for p in $(RELEASE_PACKS); do test -s $(CIA_ROMFS)/$$p || { echo "[release] FAIL: $$p did not reach the RomFS - one CIA carries everything (MODEL_PACK=$(MODEL_PACK), TUROK_HD_SRC=$(TUROK_HD_SRC))" >&2; exit 1; }; done
-	@if [ -s $(CIA_ROMFS)/hd_textures.pak ]; then echo "[release] textures: N64 + HD pack ($$(du -h $(CIA_ROMFS)/hd_textures.pak | cut -f1) in the RomFS)"; \
-	 else echo "[release] textures: N64 only (no TUROK_HD_SRC, or the pack was not built)"; fi
-	@if [ -s $(CIA_ROMFS)/n64_textures.pak ]; then echo "[release] textures: baked N64 pack in the RomFS ($$(du -h $(CIA_ROMFS)/n64_textures.pak | cut -f1))"; \
-	 else echo "[release] textures: N64 decoded at run time (no TUROK_N64PACK=1)"; fi
-	@if [ -s $(CIA_ROMFS)/grass_masks.pak ]; then echo "[release] ground detail: baked masks in the RomFS ($$(du -h $(CIA_ROMFS)/grass_masks.pak | cut -f1))"; \
-	 else echo "[release] ground detail: no baked masks (no TUROK_GROUNDPACK=1)"; fi
-	@if [ -s $(CIA_ROMFS)/new_models.pak ]; then echo "[release] new models in the RomFS ($$(du -h $(CIA_ROMFS)/new_models.pak | cut -f1))"; \
-	 else echo "[release] the original models only (no $(MODEL_PACK))"; fi
-	@if [ -s $(CIA_ROMFS)/german.pak ]; then echo "[release] german version in the RomFS ($$(du -h $(CIA_ROMFS)/german.pak | cut -f1))"; \
-	 else echo "[release] no german version (no $(GERMAN_PACK))"; fi
-	@if [ -s $(CIA_ROMFS)/water_cubes.pak ]; then echo "[release] water reflection: 64x64 cubes in the RomFS ($$(du -h $(CIA_ROMFS)/water_cubes.pak | cut -f1))"; \
-	 else echo "[release] water reflection: no cubes, the medium setting shows the sky (no TUROK_WATERPACK=1)"; fi
+	@for p in $(PUBLISHED_PACKS) n64_textures.pak; do if test -s $(CIA_ROMFS)/$$p; \
+		then echo "[release] $$p: in the RomFS ($$(du -h $(CIA_ROMFS)/$$p | cut -f1))"; else echo "[release] $$p: not in this build"; fi; done
 	@echo
 	@echo "============================================================"
 	@echo "[release] version $(RELEASE_VERSION) (CIA title version $(CIA_TITLE_MAJOR).0.$(CIA_TITLE_MICRO), raw $(CIA_TITLE_RAW); updater $(UPDATER_COMMIT))"

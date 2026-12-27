@@ -15,7 +15,6 @@
 #include "boss.h"
 #include "bossflgs.h"
 #include "onscrn.h"
-#include "dlists.h"
 #include "regtype.h"
 #include "wallcoll.h"
 #include "audio.h"
@@ -147,8 +146,8 @@
 void CCollisionInfo__SetTRexCollisionDefaults(CCollisionInfo2 *pThis) ;
 void TRex_SetupStageInfo(CGameObjectInstance *pThis, CTRex *pTRex, CTRexStageInfo *Info) ;
 CBoss *TRex_Initialise(CGameObjectInstance *pThis) ;
-void TRex_PreDraw(CGameObjectInstance *pThis, CTRex *pTRex, Gfx **ppDLP) ;
-void TRex_PostDraw(CGameObjectInstance *pThis, CTRex *pTRex, Gfx **ppDLP) ;
+void TRex_PreDraw(CGameObjectInstance *pThis, CTRex *pTRex) ;
+void TRex_PostDraw(CGameObjectInstance *pThis, CTRex *pTRex) ;
 
 
 // General code
@@ -921,7 +920,7 @@ CBoss *TRex_Initialise(CGameObjectInstance *pThis)
 *	Outputs:			None
 *
 *****************************************************************************/
-void TRex_PreDraw(CGameObjectInstance *pThis, CTRex *pTRex, Gfx **ppDLP)
+void TRex_PreDraw(CGameObjectInstance *pThis, CTRex *pTRex)
 {
 	if (!(pTRex->m_Boss.m_ModeFlags & BF_LASER_ON))
 	{
@@ -945,7 +944,7 @@ void TRex_PreDraw(CGameObjectInstance *pThis, CTRex *pTRex, Gfx **ppDLP)
 *	Outputs:			None
 *
 *****************************************************************************/
-void TRex_PostDraw(CGameObjectInstance *pThis, CTRex *pTRex, Gfx **ppDLP)
+void TRex_PostDraw(CGameObjectInstance *pThis, CTRex *pTRex)
 {
 	draw_transparent_geometry = TRUE ;
 	draw_intersect_geometry = TRUE ;

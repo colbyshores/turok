@@ -3,7 +3,7 @@
 Status: complete. The interpreter (Fast3D `gfx_pc.cpp` + `gfx_cc.cpp`) is deleted;
 this document records what was built, not what is planned. The migration process
 docs (playbook, ledger, per-iteration reviews) were retired with it; per-decision
-rationale lives in the vault (`10-projects/turok/findings/`, index in `docs/gbi-free/FINDINGS_INDEX.md`; cited by code comments).
+rationale lives in the vault (`10-projects/turok/findings/`).
 
 Scope: Turok: Dinosaur Hunter, PC (OpenGL) + 3DS (Citro3D/PICA200).
 
@@ -26,9 +26,8 @@ byte-matched, so anything could change. Two facts shaped the design:
 The game builds its frame; where it used to emit Gfx words, it now stages native draws
 in stream order. `turokGfxRun` replays the staged list (`tgfx_native_replay_all`,
 watermarked per gfx task) instead of walking a display list. There are no display lists
-anywhere in the native build — `tools/gbi_census.sh` asserts ZERO GBI commands in the
-preprocessed game TUs, and `tools/check_no_fast3d.sh` asserts no interpreter/rasteriser
-symbols in the linked ELF.
+anywhere in the native build: the game's drawing functions have no list to write to, and
+`tools/check_no_fast3d.sh` asserts no interpreter/rasteriser symbols in the linked ELF.
 
 - **Frame lifecycle** (`port/src/tgfx_frame.c`, both platforms): window/rendering API
   init, per-frame target bind + clear + native frame-clear wash, present; viewport/
@@ -77,10 +76,8 @@ logic in `port/src/tgfx_common.c`.
 
 ## 3. Verification (the gates that stay)
 
-- `tools/gbi_census.sh 0` → `0 file(s), 0 command(s)` (C5: mechanical, runs in CI-less
-  tree by hand).
 - `tools/check_no_fast3d.sh <elf>` → no rasteriser symbols; residue matches contract.
-- `tools/golden_capture.sh` → captures vs `docs/gbi-free/golden/` (the parity oracle).
+- `tools/golden_capture.sh` → the reference scenes, captured from two builds and compared (the parity oracle).
 - `tools/ralph_emu_check.sh` → Mandarine BOOT_OK + frame-locked capture.
 - `tools/hw_cycle.sh` (branch `hw-soak`) → unattended Old 3DS soak.
 

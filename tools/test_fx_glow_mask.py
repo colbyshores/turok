@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The halo mask cache (turok_fx.h seam 3b): the REAL port/src/common/08_fx.inc compiled on the host with a
+"""The halo mask cache (turok_fx.h seam 3b): the REAL port/src/effects/fx_glow.c compiled on the host with a
 fake texture registry, plus source scans of the decode hook and the gates.
 
 Why: the shaped halo masks by the sprite's own alpha (MODULATERGBA). The star/sparkle sprites (the +3 halo
@@ -28,7 +28,7 @@ import subprocess, sys, re
 from pathlib import Path
 
 repo = Path(__file__).resolve().parent.parent
-inc = repo / "port/src/common/08_fx.inc"
+fxdir = repo / "port/src/effects"; inc = fxdir / "fx_glow.c"
 textload = (repo / "src/PR/tengine/textload.c").read_text()
 header = (repo / "port/include/turok_fx.h").read_text()
 gate = (repo / "tools/check_fx_arm_ops.sh").read_text()
@@ -45,23 +45,25 @@ prog = r'''
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
-#include "turok_fx.h"
+#include "../src/effects/fx.h"
 static float s_nmtx_proj[16];
 static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
-static const void *s_cur_owner;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_sunlight;
-int g_cfg_fx_heat, g_cfg_fx_heat_force, g_cfg_fx_water_warp, g_cfg_fx_grass;
-static void turok_fx_heat_stage(void) {}
-int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
-int g_cfg_fx_lights; static void turok_fx_light_update(void) {} static void turok_fx_light_end_frame(void) {}   /* tools/test_fx_light.py */
-static void turok_fx_shadow_end_frame(void) {}   /* tools/test_fx_shadow.py */
-static void turok_fx_heat_end_frame(void) {}
-static void turok_fx_grass_end_frame(void) {}
-static void turok_fx_wrefl_stage(void) {}
-static void turok_fx_wrefl_end_frame(void) {}
-static void turok_fx_wbake_stage(void) {}
-static void turok_fx_water_level(int l) { (void) l; }
+int g_cfg_fx_heat, g_cfg_fx_water_warp, g_cfg_fx_grass;
+void turok_fx_heat_stage(void) {}
+int g_cfg_fx_rays; void turok_fx_rays_mask(void) {} void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
+int g_cfg_fx_lights; void turok_fx_light_update(void) {} void turok_fx_light_end_frame(void) {}   /* tools/test_fx_light.py */
+void turok_fx_grass_use(int i) { (void) i; } void turok_fx_piece_use(int i) { (void) i; } void turok_fx_heat_use(int i) { (void) i; } void turok_fx_water_use(int i) { (void) i; } void turok_fx_overlay_use(int i) { (void) i; }
+void turok_fx_shadow_end_frame(void) {} void turok_fx_piece_end_frame(void) {}   /* tools/test_fx_shadow.py */
+void turok_fx_heat_end_frame(void) {}
+void turok_fx_grass_end_frame(void) {}
+void turok_fx_water_overlays(void) {}
+void turok_fx_wbake_stage(void) {}
+void turok_fx_water_level(int l) { (void) l; }
+void turok_fx_round_end_frame(void) {} void turok_fx_water_end_frame(void) {}   /* shadow_round.c, fx_water.c */
+void turok_fx_light_level(void) {} void turok_fx_grass_level(int l) { (void) l; }
+void turok_sunlight_level(int l, const uint8_t a[3], const uint8_t d[3], const signed char v[3]) { (void) l; (void) a; (void) d; (void) v; }
 static int turok_fx_wrefl_assign(int e, TGfxMesh m, const float *b, const float *mv) { (void)e;(void)m;(void)b;(void)mv; return 1; }
 static TGfxDrawState s_frame_state;
 const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_frame_state; }
@@ -69,7 +71,7 @@ static float b_mn[3] = {0,0,0}, b_mx[3] = {1,1,1};
 int tgfx_mesh_bounds(TGfxMesh m, const float **mn, const float **mx) { (void)m; *mn = b_mn; *mx = b_mx; return 4; }
 void turok_fx_game_view(TurokFxFrame *f) { f->eye[0] = 1000; f->eye[1] = 200; f->eye[2] = -500;
   f->fwd[2] = -1; f->right[0] = 1; f->up[1] = 1; }
-float turok_fx_game_ground(float x, float z, int *okp) { (void)x;(void)z; *okp = 1; return 0.0f; }
+
 /* the staging stub records every overlay draw */
 #define STAGE_MAX 40
 static int s_staged_draws, s_staged_verts;
@@ -77,8 +79,8 @@ static TGfxVtxDyn s_stage_v[STAGE_MAX][12];
 static TGfxMaterial s_stage_m[STAGE_MAX];
 static float s_stage_mp[STAGE_MAX][16];
 static int s_stage_nv[STAGE_MAX];
-static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
-                                      const TGfxDrawState *st, const float *mp) {
+uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
+                                      const TGfxDrawState *st, const float *mp, int fx) {
   (void)prim; (void)st;
   if (s_staged_draws < STAGE_MAX && nv <= 12) {
     memcpy(s_stage_v[s_staged_draws], v, (size_t)nv * sizeof(TGfxVtxDyn));
@@ -101,7 +103,10 @@ uint64_t tgfx_tex_hash(TGfxTex t) { int i = (int)t - 1; return (i >= 0 && i < s_
 int tgfx_tex_alive(TGfxTex t) { int i = (int)t - 1; return (i >= 0 && i < s_reg_n) ? s_reg_alive[i] : 0; }
 void tgfx_tex_release(TGfxTex t) { int i = (int)t - 1; if (i >= 0 && i < s_reg_n && s_reg_alive[i]) { s_reg_alive[i] = 0; s_reg_releases++; } }
 #include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
-#include "%INC%"
+#include "../../tools/fx_stage_stub.h"
+#include "%E%/fx_sources.c"
+#include "%E%/fx_glow.c"
+#include "%E%/fx.c"
 static int fail;
 static void ok(int c, const char *w) { printf("%-78s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 static int lum_of(const uint8_t *p) { return (p[0] * 77 + p[1] * 150 + p[2] * 28) >> 8; }
@@ -155,7 +160,7 @@ int main(void) {
         uint8_t *m = &s_reg_tex[mk - 1][(size_t)i * 4], *s = &star[(size_t)i * 4];
         int L = lum_of(s); if (m[0] != 255 || m[1] != 255 || m[2] != 255 || m[3] != (uint8_t)(L > s[3] ? L : s[3])) good = 0; }
       ok(good, "every mask texel is white with alpha == max(alpha, luminance) exactly (the union formula)"); }
-    ok(turok_fx_halo_mask(st) == mk && s_fxgm_uploads == 1, "the second use is a handle read: one upload, no per-frame work"); }
+    ok(turok_fx_halo_mask(st) == mk && s_glow.uploads == 1, "the second use is a handle read: one upload, no per-frame work"); }
 
   /* ---- the union formula on a mixed texture: both branches, per texel ---- */
   { for (i = 0; i < 16 * 16; i++) { uint8_t *p = mix + (size_t)i * 4;
@@ -175,9 +180,9 @@ int main(void) {
     ok(turok_fx_halo_mask(ot) == TGFX_NULL, "a texture with shape in <5 % of its texels gets no mask (the flame tolerance)"); }
 
   /* ---- dedup: the same content decoded again does not double the cache ---- */
-  { int before = 0; for (i = 0; i < FXGM_MAX; i++) if (s_fxgm[i].hash) before++;
+  { int before = 0; for (i = 0; i < FXGM_MAX; i++) if (s_glow.mask[i].hash) before++;
     turok_fx_tex_created(tgfx_tex_create(64, 64, TGFX_TF_RGBA32, star, 0x5774520000000002ULL), 64, 64, star, 0x5774520000000002ULL);
-    { int after = 0; for (i = 0; i < FXGM_MAX; i++) if (s_fxgm[i].hash) after++;
+    { int after = 0; for (i = 0; i < FXGM_MAX; i++) if (s_glow.mask[i].hash) after++;
       ok(after == before, "re-creating the same content does not add a second entry (content-hash dedup)"); } }
 
   /* ---- the level reset: the source dies, the mask goes with it ---- */
@@ -203,9 +208,9 @@ int main(void) {
     TGfxTex st = tgfx_tex_create(64, 64, TGFX_TF_RGBA32, star, 0xA577450000000006ULL);
     turok_fx_tex_created(st, 64, 64, star, 0xA577450000000006ULL);
     star_mat.tex = st; star_mat.tex_scale_s = 1.0f / 64.0f; star_mat.tex_scale_t = 1.0f / 64.0f;
-    s_fx_src_n = 0; s_fx_src_final = 0; s_staged_draws = 0; s_staged_verts = 0;
+    s_src.n = 0; s_src.finished = 0; s_staged_draws = 0; s_staged_verts = 0;
     quad(q, 2000.0f, 300.0f, -500.0f, 20.0f);
-    turok_fx_gather(q, 6, &star_mat, TGFX_PRIM_TRIS);
+    turok_fx_gather(q, 6, &star_mat, TGFX_PRIM_TRIS, s_nmtx_stack[s_nmtx_depth]);
     turok_fx_stage_overlays();
     ok(s_staged_draws == 1 && s_stage_nv[0] == 12, "the star halo still draws its two feathered layers");
     ok(s_stage_m[0].tex != st && s_stage_m[0].tex == turok_fx_halo_mask(st),
@@ -226,30 +231,30 @@ int main(void) {
       TGfxTex ft = tgfx_tex_create(32, 32, TGFX_TF_RGBA32, flame, 0xF1A0E00000000007ULL);
       turok_fx_tex_created(ft, 32, 32, flame, 0xF1A0E00000000007ULL);
       fl.tex = ft;
-      s_fx_src_n = 0; s_fx_src_final = 0; s_staged_draws = 0;
+      s_src.n = 0; s_src.finished = 0; s_staged_draws = 0;
       quad(q, 2000.0f, 300.0f, -500.0f, 20.0f);
-      turok_fx_gather(q, 6, &fl, TGFX_PRIM_TRIS);
+      turok_fx_gather(q, 6, &fl, TGFX_PRIM_TRIS, s_nmtx_stack[s_nmtx_depth]);
       turok_fx_stage_overlays();
       ok(s_staged_draws == 1 && s_stage_m[0].tex == ft, "a flame halo still draws the SPRITE (no mask, no look change)"); }
     turok_fx_end_frame(); }
 
   /* ---- the cap: a bounded cache with a counted overflow ---- */
   { int made = 0, before = 0; uint64_t hh = 0x9000000000000000ULL;
-    for (i = 0; i < FXGM_MAX; i++) if (s_fxgm[i].hash) before++;
+    for (i = 0; i < FXGM_MAX; i++) if (s_glow.mask[i].hash) before++;
     for (i = 0; i < FXGM_MAX + 3; i++, hh++) {
       TGfxTex t = tgfx_tex_create(8, 8, TGFX_TF_RGBA32, one, hh);
       turok_fx_tex_created(t, 8, 8, one, hh); made++; }
-    ok(s_fxgm_dropped == (unsigned)(made - (FXGM_MAX - before)),
+    ok(s_glow.dropped == (unsigned)(made - (FXGM_MAX - before)),
        "the cache is capped at FXGM_MAX and counts the refused textures"); }
 
   puts(fail ? "test_fx_glow_mask(c): FAIL" : "test_fx_glow_mask(c): PASS");
   return fail; }
 '''
-prog = prog.replace("%INC%", str(inc))
+prog = prog.replace("%E%", str(fxdir))
 import tempfile
 with tempfile.TemporaryDirectory() as d:
     Path(d, "t.c").write_text(prog)
-    r = subprocess.run(["cc", "-std=gnu11", "-O1", "-Wall", "-Wno-unused", "-Wno-unused-function",
+    r = subprocess.run(["cc", "-std=gnu11", "-O1", "-ffunction-sections", "-Wl,--gc-sections", "-Wall", "-Wno-unused", "-Wno-unused-function",
                         "-I" + str(repo / "port/include"), d + "/t.c", "-o", d + "/t", "-lm"],
                        capture_output=True, text=True)
     if r.returncode:

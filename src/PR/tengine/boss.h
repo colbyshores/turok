@@ -21,15 +21,12 @@
 #define BOSS_GetPos(pThis) (pThis->ah.ih.m_vPos)
 #define BOSS_GetVel(pThis) ((pThis)->ah.m_vVelocity)
 
-#define BOSS_CollisionHeightOffset(pThis)	(pThis->ah.ih.m_CollisionHeightOffset)
 #define BOSS_MODE_INFO(a,b,c,d,f)		{(void *)a, (void *)b, c, d, f}
 
 #define TUROK_Health(pThis)	(pThis->m_AI.m_Health)
 #define TUROK_GetPos(pThis)	(pThis->ah.ih.m_vPos)
-#define TUROK_GetVel(pThis)	((pThis)->ah.m_vVelocity)
 
 
-#define TUROK_WAIST_HEIGHT				(5*SCALING_FACTOR)
 
 
 
@@ -125,12 +122,6 @@ typedef struct t_PsuedoColor
 // Boss event flags
 #define BF_EVENT1		(1<<0)
 #define BF_EVENT2		(1<<1)
-#define BF_EVENT3		(1<<2)
-#define BF_EVENT4		(1<<3)
-#define BF_EVENT5		(1<<4)
-#define BF_EVENT6		(1<<5)
-#define BF_EVENT7		(1<<6)
-#define BF_EVENT8		(1<<7)
 
 
 typedef struct CShield_t
@@ -215,8 +206,8 @@ typedef struct CBoss_t
 	void (*m_pHitByParticleFunction)(void *pThis, void *pBoss, void *pParticle) ;
 
 	struct CBossModeInfo_t *m_pModeTable ;						// Pointer to bosses mode table
-	void (*m_pPreDrawFunction)(void *pThis, void *pBoss, Gfx **ppDLP) ;
-	void (*m_pPostDrawFunction)(void *pThis, void *pBoss, Gfx **ppDLP) ;
+	void (*m_pPreDrawFunction)(void *pThis, void *pBoss) ;
+	void (*m_pPostDrawFunction)(void *pThis, void *pBoss) ;
 	void (*m_pPauseFunction)(void *pThis, void *pBoss) ;
 	void (*m_pRestoreFunction)(void *pThis, void *pBoss) ;
 
@@ -299,7 +290,6 @@ INT32	BOSS_HitByParticleFlinchMode(CGameObjectInstance *pThis, CBoss *pBoss, CFl
 
 INT32 BOSS_GetClosestPositionIndex(CGameObjectInstance *pThis, CVector3 *pvPos, INT32 Length) ;
 
-void BOSS_SetPosition(CGameObjectInstance *pThis, FLOAT x, FLOAT z) ;
 
 BOOL BOSS_OffsetFromPlayerObstructed(CGameObjectInstance *pThis, FLOAT Radius, FLOAT AngleOffset, CGameRegion **ppRegion, CVector3 *pvOutPos) ;
 
@@ -325,11 +315,9 @@ CQuatern BOSS_CalculateOrientation(CGameObjectInstance *pThis) ;
 FLOAT AccelerateFLOAT(FLOAT Var, FLOAT Accel, FLOAT MaxSpeed) ;
 FLOAT DecelerateFLOAT(FLOAT Var, FLOAT Decel) ;
 
-#define	AccelerateVarFLOAT(pVar, Accel, MaxSpeed)		*(pVar) = AccelerateFLOAT(*(pVar), Accel, MaxSpeed)
 #define	DecelerateVarFLOAT(pVar, Decel)					*(pVar) = DecelerateFLOAT(*(pVar), Decel)
 
 
-INT32 AccelerateINT32(INT32 Var, INT32 Accel, INT32 MaxSpeed) ;
 
 FLOAT ZoomFLOAT(FLOAT Var, FLOAT Target, FLOAT Speed) ;
 void ProportionalZoomVarFLOAT(FLOAT *pVar, FLOAT Target, FLOAT Speed) ;
