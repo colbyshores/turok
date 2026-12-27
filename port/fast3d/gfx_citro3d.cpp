@@ -538,8 +538,8 @@ static void bindCompatProgram(void)
 // right eye submits part one, takes ITS OWN copy, then submits part two, so each eye's heat samples its own
 // picture at its own parallax. The GX queue is serial, so the right copy cannot overwrite the texture before
 // the left eye's part two has run.
-// GX QUEUE BUDGET: citro3d's queue holds 32 entries and a full one is svcBreak. The copy adds a split and a
-// transfer per eye, and the right eye one more list submission. It is taken only with that room left for
+// GX QUEUE BUDGET: citro3d's queue holds 32 entries and a full one is svcBreak. The copy adds a split and
+// three transfers per eye, and the right eye one more list submission. It is taken only with that room left for
 // both eyes; otherwise it is skipped and counted, and the heat draws, which find no copy, are not drawn.
 static u32 *sEyeList;       // first word of the open left-eye list (part two's, once a copy split it)
 static C3D_Tex sCopyTex;
@@ -567,20 +567,32 @@ static bool copyTexReady(void) {
     return true;
 }
 
+#define COPY_EDGE 16
 static __attribute__((noinline)) void copyRows(C3D_RenderTarget *t, int r0, int r1) {
     const u32 rowB = 240u * 8u * 4u * (u32)sAa, texRowB = 256u * 8u * 4u * (u32)sAa;
     u8 *src = (u8 *)t->frameBuf.colorBuf + (u32)r0 * rowB;
     u8 *dst = (u8 *)sCopyTex.data + (u32)r0 * texRowB;
     GX_TextureCopy((u32 *)src, GX_BUFFER_DIM(rowB >> 4, 0), (u32 *)dst, GX_BUFFER_DIM(rowB >> 4, (texRowB - rowB) >> 4),
                    (u32)(r1 - r0) * rowB, GX_TRANSFER_RAW_COPY(1));
+    // The texture is larger than the picture at the panel's top and right edge, where a shifted sample reads past it:
+    // the picture's last COPY_EDGE pixels stand there again. At the other two edges the sampler clamps.
+    const u32 edgeB = COPY_EDGE * 8u * 4u * (u32)sAa;
+    GX_TextureCopy((u32 *)(dst + rowB - edgeB), GX_BUFFER_DIM(edgeB >> 4, (texRowB - edgeB) >> 4), (u32 *)(dst + rowB),
+                   GX_BUFFER_DIM(edgeB >> 4, (texRowB - edgeB) >> 4), (u32)(r1 - r0) * edgeB, GX_TRANSFER_RAW_COPY(1));
+    if (r1 == TOP_H / 8) {
+        u8 *end = (u8 *)sCopyTex.data + (u32)r1 * texRowB;
+        const u32 n = COPY_EDGE / 8 * texRowB;
+        GX_TextureCopy((u32 *)(end - n), GX_BUFFER_DIM(texRowB >> 4, 0), (u32 *)end, GX_BUFFER_DIM(texRowB >> 4, 0), n,
+                       GX_TRANSFER_RAW_COPY(1));
+    }
 }
 
 static __attribute__((noinline)) void sceneCopyExec(const DrawCmd *cmd) {
     const int r0 = (int)cmd->vboOffset, r1 = (int)cmd->vertCount;
     sCopyFrameOk = false;
     if (!sReplayTarget || r1 <= r0 || !copyTexReady()) { sCopySkipped++; return; }
-    // a split + a copy here; in a recorded list also the right eye's part-one submission, split and copy
-    if (c3d_ctx_gx_room() < (sReplayListRec ? 8 : 3)) { sCopySkipped++; return; }
+    // a split + a copy (three transfers) here; in a recorded list also the right eye's part-one submission, split and copy
+    if (c3d_ctx_gx_room() < (sReplayListRec ? 12 : 5)) { sCopySkipped++; return; }
     C3Di_UpdateContext();
     if (sReplayListRec) {
         u32 *start, *end, size, off;

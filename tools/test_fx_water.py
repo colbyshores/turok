@@ -215,13 +215,15 @@ int main(int argc, char **argv) {
       ok(s_nzero == 0, "no vertex carries more than a full weight"); }
   ok(s_copies == 0 && s_warp_draws == 0, "warp off: no scene copy staged, no warp flag");
   turok_fx_end_frame(); reset();
-  /* ---- the warp: one cell in its reach, the pool warps as one (they share a band) ---- */
+  /* ---- the warp: one cell in its reach ---- */
   g_cfg_fx_water_warp = 1;   /* radius 480: cell 1's water at 1500 is far out of it */
   {   const float xa[2] = { 100, 1500 }, za[2] = { 100, 100 };
       int i;
       for (i = 0; i < 4; i++) { reset(); frame(2, xa, za, 2); turok_fx_stage_overlays(); if (i < 3) turok_fx_end_frame(); }
-      ok(s_wrefl_draws == 2 && s_warp_draws == 2 && s_copies == 1 && s_fxw_draw[1].warp[0] > 0.0f && s_fxw_group[0].probe == 1 && !s_fxw_group[0].near_,
-         "the warp: the far cell draws the same way as the near one, one scene copy"); }
+      ok(s_wrefl_draws == 3 && s_warp_draws == 1 && s_copies == 1 && s_fxw_draw[0].warp[0] > 0.0f && s_fxw_group[0].probe == 1 && !s_fxw_group[0].near_,
+         "the warp: the near cell's wobble, one scene copy");
+      ok(s_fxw_draw[0].map == TGFX_NULL && s_fxw_draw[1].map == 7 && s_fxw_draw[2].map == 9 && !s_fxw_draw[1].warp[0] && !s_fxw_draw[2].warp[0],
+         "and over it both cells' reflections, as without the warp"); }
   turok_fx_end_frame();
   printf("test_fx_water(c): %s\n", fail ? "FAIL" : "PASS");
   return fail;
@@ -257,7 +259,7 @@ except (OSError, subprocess.CalledProcessError) as e:
 sh = Shader(d + "/n.shbin")
 reg = {typ: r for typ, r, _ in sh.outs}
 OFF = dict.fromkeys(("uv_quant", "texgen_en", "light_en", "fog_en", "eye3d", "light_more", "skin_en",
-                     "light_baked", "heat_en", "grass_en"), False)
+                     "light_baked", "heat_en", "grass_en", "wcopy_en"), False)
 def tri(x): return 4 * abs(x - np.floor(x) - .5) - 1
 def model(D, W, g):
     # seam 2b in doubles: D = water - eye, W = the water point (y 0), both relative to the group's origin
@@ -276,13 +278,13 @@ def rows(g, eye):
     fxr = np.zeros((57, 4))
     fxr[0, :3] = eye; fxr[0, 3] = 900
     fxr[1] = 1e-3, 1e-3, .1, .2
-    fxr[2] = 2 * g["tilt"], g["still"], g["k"], g["ph"]
+    fxr[2] = 2 * g["tilt"], 0, g["k"], g["ph"]
     fxr[5, 3], fxr[8, 3] = g["clear"]
     fxr[6, 2:] = g["top"] / (.3 * g["top"]), 1 / (.3 * g["top"])
     fxr[7] = g["box"]; fxr[8, :3] = g["cap"]
     return fxr.astype(F)
 rng = np.random.default_rng(5)
-worst = np.zeros(4); kept = []
+worst = np.zeros(3); kept = []
 def run(W, eye, g, col):
     attrs = np.zeros((16, 4), F); attrs[:, 3] = 1
     attrs[0, :3] = W; attrs[2] = col[0], col[1], 255, 255
@@ -291,7 +293,7 @@ def run(W, eye, g, col):
               eye=[np.zeros(4, F)], fx=rows(g, eye))
     return sh.run(attrs, fv, dict(OFF, water_en=True, wrefl_en=True, wbaked_en=True))
 for i in range(3000):
-    g = dict(tilt=.035, ph=rng.uniform(0, 1), still=float(i & 1), k=rng.uniform(.1, .85), top=rng.uniform(100, 700), w=rng.uniform(50, 1500),
+    g = dict(tilt=.035, ph=rng.uniform(0, 1), k=rng.uniform(.1, .85), top=rng.uniform(100, 700), w=rng.uniform(50, 1500),
              box=np.array([-rng.uniform(200, 900), -rng.uniform(200, 900), rng.uniform(200, 900), rng.uniform(200, 900)]),
              clear=(rng.uniform(-.5, 1.2), rng.uniform(0, 900)))
     W = np.array([rng.uniform(g["box"][0], g["box"][2]), 0, rng.uniform(g["box"][1], g["box"][3])]).round()
@@ -300,17 +302,36 @@ for i in range(3000):
     dd, f, fade, H = model(W - eye, W, g)
     col = [int(rng.integers(0, 256)), 0]; col[1] = int(rng.integers(0, 256 - col[0]))
     o = run(W, eye, g, col); w, L = col[0] / 255, col[1] / 255
-    a = g["k"] * f * fade; b = a if g["still"] else 1.0
-    S = w / max(1 - b * L, 1e-4)
+    a = g["k"] * f * fade; S = w / max(1 - a * L, 1e-4)
     q = np.linalg.norm(dd) + dd[1]; tc = np.array([dd[0] / 3 + q / 2, q / 2 - dd[2] / 3, q])     # t = 1 - v: the PICA's rows
     worst = np.maximum(worst, [np.linalg.norm(o[reg[3], :3] - tc) / np.linalg.norm(tc), abs(o[reg[2], 0] - g["k"] * f),
-                               abs(o[reg[2], 1] - (a * S if g["still"] else a)), abs(o[reg[2], 2] - S)])
+                               abs(o[reg[2], 1] - a * S)])
     kept.append(fade)
-print("   vertex program against the formulas, worst: map point %.1e, F %.1e, alpha %.1e, share %.1e (fade > 0 in %.0f%%)"
+print("   vertex program against the formulas, worst: map point %.1e, F %.1e, alpha %.1e (fade > 0 in %.0f%%)"
       % (*worst, 100 * np.mean(np.array(kept) > 0)))
 ok(worst.max() < 2e-3, "PICA: the compiled program computes the map point, the fade, the alpha and the cell's share")
+# the wobble: the copy's texcoord is the pixel's own screen point (homogeneous, so the chip's per-pixel division gives
+# it back everywhere between the corners, also from one behind the eye) plus the waves' shift, faded by the distance
+worst = np.zeros(2)
+for i in range(2000):
+    W = np.array([rng.uniform(-900, 900), 0, rng.uniform(-900, 900)]).round(); eye = np.array([rng.uniform(-900, 900), rng.uniform(5, 400), rng.uniform(-900, 900)])
+    clip = np.array([rng.uniform(-600, 600), rng.uniform(-600, 600), 1, rng.uniform(-300, 900)]); ph = rng.uniform(0, 1); w = rng.uniform(.05, 1); L = rng.uniform(0, 1 - w)
+    attrs = np.zeros((16, 4), F); attrs[:, 3] = 1; attrs[0, :3] = W; attrs[2] = round(255 * w), round(255 * L), 255, 255
+    mvp = np.zeros((4, 4)); mvp[:, 3] = clip
+    fxr = np.zeros((57, 4)); fxr[0, :3] = eye; fxr[3] = .46875, 0, 0, .46875; fxr[4] = 0, .390625, 0, .609375
+    amp = np.array([240 / 256, 240 / 512]) * (i & 1); R = 480; k = 1 / (.4 * R); fxr[5] = *amp, ph, -1.7 * ph; fxr[6, :2] = R * k, k
+    fv = dict(mvp=mvp.astype(F), uvx=np.zeros((3, 4), F), tgv=np.zeros((2, 4), F), lights=np.zeros((9, 4), F), fogv=[np.zeros(4, F)], eye=[np.zeros(4, F)], fx=fxr.astype(F))
+    o = sh.run(attrs, fv, dict(OFF, water_en=True, wrefl_en=True, wcopy_en=True))
+    near = np.clip((R - np.linalg.norm(W - eye)) * k, 0, 1)
+    wave = np.array([tri(W[0] * .0071 + W[2] * .0043 + ph), tri(-W[0] * .0049 + W[2] * .0062 - 1.7 * ph)])
+    tc = np.array([.46875 * (clip[0] + clip[3]), .390625 * clip[1] + .609375 * clip[3]]) + amp * near * wave
+    share = min(round(255 * w) / 255 / max(1 - round(255 * L) / 255, 1e-4), 1)
+    worst = np.maximum(worst, [np.abs(o[reg[3], :2] - tc).max(), abs(min(o[reg[2], 0], 1) - share)])
+    if abs(o[reg[3], 2] - clip[3]) > 1e-3: worst[0] = 9
+print("   the wobble against the formulas, worst: texcoord %.1e, share %.1e" % tuple(worst))
+ok(worst.max() < 5e-3, "PICA: the wobble's texcoord is the pixel's own point plus the shift, over the clip w")
 bad = jump = 0
-g = dict(tilt=0., ph=0., still=1., k=.85, top=400., w=300., box=np.array([-600., -500., 700., 600.]), cap=np.array([40., 40., -30.]), clear=(1., 0.))
+g = dict(tilt=0., ph=0., k=.85, top=400., w=300., box=np.array([-600., -500., 700., 600.]), cap=np.array([40., 40., -30.]), clear=(1., 0.))
 for z in range(-480, 580, 60):
     prev = None
     for x in range(-590, 690, 10):                     # one row of water, the eye fixed above it: steep to grazing
@@ -352,15 +373,15 @@ int main(void) {
     float t[3][4], prim[4], konst[4], prev[4] = { 0 }, out[4]; C3dMatPlan p;
     for (k = 0; k < 4; k++) { t[0][k] = rand() / (float) RAND_MAX; t[1][k] = rand() / (float) RAND_MAX; t[2][k] = rand() / (float) RAND_MAX; prim[k] = rand() / (float) RAND_MAX; konst[k] = rand() / (float) RAND_MAX; }
     memset(&p, 0, sizeof p);
-    c3d_fx_plan_wrefl(&p, TGFX_MF_WREFL | TGFX_MF_WR_BAKED | (w ? TGFX_MF_WR_WARP : 0));
+    c3d_fx_plan_wrefl(&p, TGFX_MF_WREFL | (w ? TGFX_MF_WR_WARP : TGFX_MF_WR_BAKED));
     for (n = 0; n < p.nstages; n++) { const C3dTevStage *s = &p.st[n];
       for (k = 0; k < 3; k++) out[k] = fn(s->rgb_func, src(&p, s->rgb_src[0], s->rgb_op[0], k, t, prim, konst, prev, 0), src(&p, s->rgb_src[1], s->rgb_op[1], k, t, prim, konst, prev, 0), src(&p, s->rgb_src[2], s->rgb_op[2], k, t, prim, konst, prev, 0));
       out[3] = fn(s->a_func, src(&p, s->a_src[0], s->a_op[0], 3, t, prim, konst, prev, 1), src(&p, s->a_src[1], s->a_op[1], 3, t, prim, konst, prev, 1), src(&p, s->a_src[2], s->a_op[2], 3, t, prim, konst, prev, 1));
       memcpy(prev, out, sizeof prev); }
     {   const float a = t[0][3] * prim[1];
         for (k = 0; k < 3; k++) { float c = t[0][k] - (1 - prim[0]) * t[1][k] * konst[k], e; if (c < 0) c = 0;
-          e = fabsf(prev[k] - (w ? c * a + t[2][k] * (1 - a) : c)); if (e > worst) worst = e; }
-        k = fabsf(prev[3] - (w ? prim[2] : a)) > 1e-5f; if (k) worst = 9; } }
+          e = fabsf(prev[k] - (w ? t[0][k] : c)); if (e > worst) worst = e; }
+        k = fabsf(prev[3] - (w ? prim[0] : a)) > 1e-5f; if (k) worst = 9; } }
   printf("   the plan against the formulas, worst %.1e\n", worst);
   return worst > 1e-5f; }
 '''
@@ -374,7 +395,7 @@ if r.returncode:
     print(r.stderr[-3000:]); print("test_fx_water: FAIL (plan build)"); sys.exit(1)
 r = subprocess.run([d + "/p"], capture_output=True, text=True)
 print(r.stdout, end="")
-ok(r.returncode == 0, "PICA: the stages give map - (1 - F) sky and the alpha; under the wobble the shifted water below and the share")
+ok(r.returncode == 0, "PICA: the stages give map - (1 - F) sky and the alpha; the wobble the shifted copy and the share")
 shutil.rmtree(d)
 print("test_fx_water: %s" % ("FAIL" if fail else "PASS"))
 sys.exit(1 if fail else 0)

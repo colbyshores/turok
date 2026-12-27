@@ -41,9 +41,10 @@ ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_WREFL) {" in stage, "rep
 ok("s_fxw_pending" not in stage and "turok_fx_wrefl_flush" not in stage, "no in-stream hook left in the stage paths")
 m = re.search(r"ifu water_en\n\tifu heat_en\n.*?\.else\n\tifu grass_en\n.*?\t\.else\n\t\tifu wrefl_en\n", pica, re.S)
 ok(m is not None, "PICA: wrefl_en is nested under water_en (the else of heat_en, then of grass_en): other draws run no new instruction")
-ok(pica.count("max r13.xy, fxcl.xy, r13.xy") == 1, "PICA: the warp's copy texcoord stays in the written area")
-ok(".out -      texcoord2 outtc1.zw" in pica and "outtc2" not in pica and "mov r5.zw, r13.xxxy" in pica,
-   "PICA: texcoord2 (outtc1.zw, shared with the grass mask: no fifth output) carries the warp's copy (unit 2)")
+w = re.search(r"\tifu wcopy_en\n(.*?)\t\.else\n", pica, re.S)
+ok(w is not None and "mov r6.zw, r0.ww" in w.group(1) and "outtc" not in w.group(1) and "rcp r14.x, r0.w" not in pica,
+   "PICA: the wobble's copy texcoord is divided per pixel (unit 0, projective), never by the vertex program")
+ok(".out -      texcoord2 outtc1.zw" in pica and "outtc2" not in pica, "PICA: texcoord2 rides outtc1.zw: no fifth output")
 ok("FX_GL_MIRROR_UNIT 8" in glfx and "glUniform1i(s_u_fxmir, FX_GL_MIRROR_UNIT);" in glfx, "GL: the mirror image is on its own unit")
 c3d = (repo / "port/fast3d/gfx_citro3d.cpp").read_text()
 ok("if (i == sMirFrom && sMirTo > i) { i = sMirTo - 1; continue; }" in c3d, "PICA: the eyes' replay steps over the mirrored draws")
@@ -247,14 +248,19 @@ int main(void) {
   g_cfg_fx_water_warp = 1;   /* radius 480 (A 0.6 at 400 px): the cell at 1100 (1000 from the eye) is out */
   frame(2, xfar, zfar, NULL); turok_fx_stage_overlays(); turok_fx_end_frame(); reset();
   frame(2, xfar, zfar, NULL); turok_fx_stage_overlays();
-  ok(s_wrefl_draws == 2 && s_fxw_group[0].near_ + s_fxw_group[1].near_ == 1, "radius 480: the cell 1000 units away draws the coarse grid");
-  ok(s_warp_draws == 1, "and samples no scene copy");
+  ok(s_fxw_group[0].near_ + s_fxw_group[1].near_ == 1 && s_warp_draws == 1 && s_copies == 1, "radius 480: the cell 1000 units away draws no wobble");
+  ok(s_wrefl_draws == 3 && s_fxw_draw[0].warp[0] > 0.0f && !s_fxw_draw[1].warp[0] && !s_fxw_draw[2].warp[0], "the wobble is drawn first, the two reflections over it");
   turok_fx_end_frame(); reset();
   {   /* the fade is continuous: amplitude(d) = clamp(R*k - d*k, 0, 1) as the shader computes it */
       const float R = 480.0f, k = 1.0f / (FXW_WARP_FADE * R); float d, prev = 1.0f, step = 0.0f;
       for (d = 0.0f; d < 2.0f * R; d += 1.0f) { float a = R * k - d * k; a = a < 0 ? 0 : (a > 1 ? 1 : a);
         if (fabsf(a - prev) > step) step = fabsf(a - prev); prev = a; }
       ok(step < 0.006f && prev == 0.0f, "the warp's fade: at most 1/192 per world unit (no ring), zero by the radius"); }
+  {   /* the shift stays inside what the scene copy holds past the picture's edge: a point of the water in view, `up` under
+       * the eye, has w >= up * cos(48 degrees), the corner of a 60-degree view */
+      float up, worst = 0.0f;
+      for (up = 0.5f; up < 100.0f; up += 0.5f) { const float a = FXW_WARP_AMP * (up < FXW_WARP_LOW ? up / FXW_WARP_LOW : 1.0f) * 400.0f / (up * 0.665f); if (a > worst) worst = a; }
+      printf("   the largest shift: %.1f pixels\n", worst); ok(worst <= %EDGE%.0f, "the shift never passes COPY_EDGE pixels"); }
   ok(TURFX_WARP_MAX == 1, "the 3DS has no glints: the config and the menu stop at 1");
   /* ---- a level reset: the section meshes die and come back under other handles ---- */
   g_cfg_fx_water = TURFX_WATER_MIRROR; g_cfg_fx_water_warp = 0; frame(1, x1, z1, NULL); turok_fx_stage_overlays(); turok_fx_end_frame();
@@ -295,7 +301,8 @@ int main(void) {
 '''
 d = tempfile.mkdtemp(prefix="fxwrefl.")
 src = os.path.join(d, "t.c")
-open(src, "w").write(prog.replace("%FX%", str(fx)).replace("%WR%", str(wr)))
+edge = re.search(r"#define COPY_EDGE (\d+)", c3d).group(1)
+open(src, "w").write(prog.replace("%EDGE%", edge).replace("%FX%", str(fx)).replace("%WR%", str(wr)))
 r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-w", "-I", str(repo / "port/include"), src, "-o", os.path.join(d, "t"), "-lm"],
                    capture_output=True, text=True)
 if r.returncode != 0:

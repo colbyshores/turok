@@ -82,8 +82,10 @@ int turok_fx_water_next(void);
 #include "turok_config.h"      /* the toggles themselves, g_cfg_fx_*, each explained in config.c */
 #if defined(PLATFORM_3DS)
 #define TURFX_WARP_MAX 1       /* the top fx_water_warp level this platform draws: the 3DS has no glints */
+#define TURFX_WARP_PASS 1      /* the wobble is a draw of its own under the reflection: the PICA divides per pixel on one unit only */
 #else
 #define TURFX_WARP_MAX 2
+#define TURFX_WARP_PASS 0
 #endif
 /* The EFFECTS preset row: derived from the rows above, never stored (turok.cfg keeps the rows, the single
  * source of truth). off = everything 0; low = shadows + heat 1; medium = low + water 1 + heat 2 +

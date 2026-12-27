@@ -87,7 +87,7 @@ m = re.search(r"if \(sCopyInList\) \{(.*?)\}\s*GX_ProcessCommandList\(sEyeList, 
 ok(m is not None and m.group(1).index("GX_ProcessCommandList(sEyeSegA") < m.group(1).index("copyRows(right"),
    "right eye: list part one, then ITS OWN copy, then part two")
 ok(c3d.count("copyRows(") == 3, "copyRows: defined once, called for the left/mono eye and for the right eye")
-ok(re.search(r"c3d_ctx_gx_room\(\) < \(sReplayListRec \? 8 : 3\)", c3d) is not None, "GX queue room checked before a copy (skip, never block)")
+ok(re.search(r"c3d_ctx_gx_room\(\) < \(sReplayListRec \? 12 : 5\)", c3d) is not None, "GX queue room checked before a copy (skip, never block)")
 # --- the overlay keeps the framebuffer's alpha (2026-12-18: SRC_ALPHA on the alpha pipe rewrote ~95 % of it,
 #     which every capture and compositor read as a grey smear with the sheet seams drawn in) ---
 hs = heat.read_text()
