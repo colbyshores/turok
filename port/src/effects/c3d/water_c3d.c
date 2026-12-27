@@ -94,7 +94,7 @@ static void wobble_rows(C3dFxWrefl *e, const TurokFxWaterOverlay *w, const float
     float vw, vh;
     c3d_fx_screen_rows(e->fx[3], e->fx[4], &vw, &vh);
     e->fx[5][0] = w->wobble * vh * (1.0f / 256.0f);
-    e->fx[5][1] = w->wobble * vh * (1.0f / 512.0f);
+    e->fx[5][1] = -w->wobble * vh * (1.0f / 512.0f);
     /* the waves run in world space: the program's fxq * the group's origin, so they pass from cell to cell */
     e->fx[5][2] = w->phase + org[0] * 0.0071f + org[2] * 0.0043f;
     e->fx[5][3] = -1.7f * w->phase - org[0] * 0.0049f + org[2] * 0.0062f;

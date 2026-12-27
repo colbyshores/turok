@@ -421,7 +421,7 @@
 			max r12.xy, r12.xy, -r12.xy
 			mul r12.xy, fxh.yy, r12.xy
 			add r12.xy, tgneg.xy, r12.xy         ; the two waves, -1..1
-			mul r12.xy, fx[5].xy, r12.xy         ; * the amplitude per axis
+			mul r12.xy, fx[5].xy, r12.yx         ; * the amplitude per axis: wave 0 to the right (-t), wave 1 up (s)
 			mul r12.xy, r12.xy, r8.xx            ; * the near field
 			dp4 r6.x, fx[3], r0
 			dp4 r6.y, fx[4], r0
