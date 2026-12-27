@@ -328,9 +328,9 @@ static __attribute__((noinline)) const FxgInst *fxg_instance(const FxgCand *c)
     in->fx[3][3] -= in->ntile[1];
     {   /* the pack: the visible water instead of the collision's, and the mask */
         const uint8_t *pe = fxg_gm_find(wmn);
-        if (pe && (fxg_rd32(pe + 28) & 1u)) wy = fxg_rdf(pe + 12);
-        if (pe && (fxg_rd32(pe + 28) & 4u)) wy = -1.0e6f;   /* no plane: the mask carries the water texel by texel */
-        if (pe && (fxg_rd32(pe + 28) & 2u)) fxg_mask_attach(in, pe);
+        if (pe && (fx_rd32(pe + 28) & 1u)) wy = fx_rdf(pe + 12);
+        if (pe && (fx_rd32(pe + 28) & 4u)) wy = -1.0e6f;   /* no plane: the mask carries the water texel by texel */
+        if (pe && (fx_rd32(pe + 28) & 2u)) fxg_mask_attach(in, pe);
     }
     in->fx[4][3] -= wy;                                                         /* height above the water */
     in->wy = wy;
@@ -352,15 +352,6 @@ static inline float fxg_eye_d2(const FxgCand *c, const float *q, const float *ey
 }
 
 #define FXG_SWAY_HZ  0.23f
-#define FXG_Q16_SWAY ((uint32_t) (FXG_SWAY_HZ * (65536.0f / 60.0f) + 0.5f))
-/* -frac(speed * t) of the heat clock, as fxh_phase: Q16 fixed point on the integer fields (no float->int). */
-static float fxg_phase(uint32_t speed_q16, float speed)
-{
-    const TurokFxFrame *f = &g_turok_fx;
-    const uint32_t q = (f->heat_fields * speed_q16) & 0xFFFFu;
-    return -((float) q * (1.0f / 65536.0f) + f->heat_sub * (speed * (1.0f / 60.0f)));
-}
-
 /* A blade's size on screen goes as height / distance: at H lines a band sits H / 240 times farther than on the 3DS and covers the
  * same pixels. Capped at FXG_RES_CAP (720 lines): farther costs fill for blades too small to see. Every band, the range and the
  * chunks' cut scale together, so a chunk still drops a shell only past its band. */
@@ -392,7 +383,7 @@ void turok_fx_stage_grass(void)
     rk = fxg_res_scale();
     inv_range = 1.0f / (s_fxg_look.range * rk);   /* once a frame */
     turok_fx_view_now();
-    phase = fxg_phase(FXG_Q16_SWAY, FXG_SWAY_HZ);
+    phase = fx_phase(FX_Q16(FXG_SWAY_HZ), FXG_SWAY_HZ);
     st = *tgfx_drawstate_get_frame();
     st.df = 0; st.cy2 = 0;
     st.dt = 1; st.du = 1; st.dc = 1; st.dsp = 0;

@@ -87,7 +87,7 @@ int g_cfg_fx_heat, g_cfg_fx_water_warp, g_cfg_fx_grass;
 static void turok_fx_heat_stage(void) {}
 int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
 int g_cfg_fx_lights; static void turok_fx_light_update(void) {} static void turok_fx_light_end_frame(void) {}   /* tools/test_fx_light.py */
-static void turok_fx_shadow_end_frame(void) {}   /* tools/test_fx_shadow.py */
+static void turok_fx_shadow_end_frame(void) {} static void turok_fx_piece_end_frame(void) {}   /* tools/test_fx_shadow.py */
 static void turok_fx_heat_end_frame(void) {}
 static void turok_fx_grass_end_frame(void) {}
 static void turok_fx_wrefl_stage(void) {}
@@ -483,11 +483,8 @@ with tempfile.TemporaryDirectory() as d:
 def has(path, pat):
     return re.search(pat, (repo / path).read_text()) is not None
 # owner bug 1: the halo overlay material must use OPA (strict depth test), never DEC (decal pull).
-_ov = re.search(r"static void turok_fx_overlay_material\(.*?\n\}", glow_src, re.S)
-ok(_ov is not None and re.search(r"st->zm\s*=\s*\(uint8_t\)\s*TGFX_ZMODE_OPA", _ov.group(0)) is not None,
-   "fx_glow.inc: turok_fx_overlay_material sets st->zm = TGFX_ZMODE_OPA (owner bug 1: no decal pull on halos)")
-ok(_ov is not None and "TGFX_ZMODE_DEC" not in _ov.group(0),
-   "fx_glow.inc: the halo overlay material no longer references TGFX_ZMODE_DEC")
+ok("fx_overlay(&m, &st, TGFX_CC_MODULATERGBA, TGFX_RM_FX_ADD, 0, TGFX_ZMODE_OPA);" in glow_src,
+   "fx_glow.inc: the halo is drawn at TGFX_ZMODE_OPA (no decal pull)")
 ok(not has("tools/contracts/hotpath_corpus.json", r"build_glow|turok_fx_quad"), "hotpath_corpus.json: no stale entries for the removed helpers")
 
 print("test_fx_glow: FAIL" if fail else "test_fx_glow: PASS")

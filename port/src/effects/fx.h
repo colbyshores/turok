@@ -2,8 +2,7 @@
  * engine and the backends see port/include/turok_fx.h. */
 #ifndef FX_H
 #define FX_H
-#include "turok_fx.h"
-#include <math.h>
+#include "fx_util.h"
 
 /* ---- the stage calls these for the draws it records ---- */
 /* the water classifier's first test, inline at the call: one shift and a mask for every staged mesh while fx_water is on */
@@ -56,6 +55,7 @@ static void turok_fx_wbake_stage(void);
 static void turok_fx_heat_end_frame(void);
 static void turok_fx_grass_end_frame(void);
 static void turok_fx_wrefl_end_frame(void);
+static void turok_fx_piece_end_frame(void);
 static void turok_fx_light_end_frame(void);
 static void turok_fx_shadow_end_frame(void);
 static void turok_fx_round_end_frame(void);
@@ -69,6 +69,5 @@ static void turok_sunlight_level(int level, const uint8_t amb[3], const uint8_t 
 /* ---- from one effect to another ---- */
 static void turok_fx_sources_finish(void);                    /* fx_sources: radii and order of the frame's list */
 static TGfxMesh turok_fx_grass_floor(TGfxMesh m, const float *mv);   /* fx_ground: the floor of a piece that grows grass */
-static int  fxgm_lum(const uint8_t *p);
 
 #endif /* FX_H */

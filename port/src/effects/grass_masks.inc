@@ -35,8 +35,6 @@ static struct {
     int      level, want;          /* the level whose blob is in the buffer; the level loaded */
     uint32_t nentry;               /* its entries */
 } s_masks = { .state = -1, .level = -1, .want = -1 };
-static uint32_t fxg_rd32(const uint8_t *p) { return (uint32_t) p[0] | ((uint32_t) p[1] << 8) | ((uint32_t) p[2] << 16) | ((uint32_t) p[3] << 24); }
-static float fxg_rdf(const uint8_t *p) { const uint32_t u = fxg_rd32(p); float f; memcpy(&f, &u, 4); return f; }
 static void fxg_gm_open(void)
 {
     char path[512];
@@ -50,15 +48,15 @@ static void fxg_gm_open(void)
     s_masks.fp = fopen(path, "rb");
     if (!s_masks.fp) return;
     if (fread(h, 1, sizeof h, s_masks.fp) != sizeof h || memcmp(h, "TUROKGM2", 8) != 0
-        || fxg_rd32(h + 8) != 2u) goto bad;
-    if (fxg_rd32(h + 12) != cart) { turokLog("[ground] grass_masks.pak was baked from another cart - masks off"); goto off; }
-    n = fxg_rd32(h + 16); maxblob = fxg_rd32(h + 20);
+        || fx_rd32(h + 8) != 2u) goto bad;
+    if (fx_rd32(h + 12) != cart) { turokLog("[ground] grass_masks.pak was baked from another cart - masks off"); goto off; }
+    n = fx_rd32(h + 16); maxblob = fx_rd32(h + 20);
     if (n == 0 || n > 256 || maxblob == 0 || maxblob > (4u << 20)) goto bad;
-    if (fseek(s_masks.fp, 0, SEEK_END) != 0 || (end = ftell(s_masks.fp)) < 0 || (uint32_t) end != fxg_rd32(h + 28)) goto bad;
+    if (fseek(s_masks.fp, 0, SEEK_END) != 0 || (end = ftell(s_masks.fp)) < 0 || (uint32_t) end != fx_rd32(h + 28)) goto bad;
     s_masks.block = (uint8_t *) malloc(n * FXG_GM_LEV + maxblob);
     if (!s_masks.block || fseek(s_masks.fp, (long) FXG_GM_HDR, SEEK_SET) != 0
         || fread(s_masks.block, 1, n * FXG_GM_LEV, s_masks.fp) != n * FXG_GM_LEV
-        || turokCrc32(s_masks.block, n * FXG_GM_LEV) != fxg_rd32(h + 24)) goto bad;
+        || turokCrc32(s_masks.block, n * FXG_GM_LEV) != fx_rd32(h + 24)) goto bad;
     s_masks.nlevel = n; s_masks.maxblob = maxblob;
     s_masks.blob = s_masks.block + n * FXG_GM_LEV;
     s_masks.state = 1;
@@ -82,10 +80,10 @@ static void fxg_gm_load(int level)
     if (s_masks.state != 1) { if (s_masks.state < 0) s_masks.level = -1; return; }   /* the cart id comes later: retry then */
     for (i = 0; i < s_masks.nlevel; i++) {
         const uint8_t *t = s_masks.block + i * FXG_GM_LEV;
-        const uint32_t off = fxg_rd32(t + 4), size = fxg_rd32(t + 8), cnt = fxg_rd32(t + 12);
-        if ((int) fxg_rd32(t) != level) continue;
+        const uint32_t off = fx_rd32(t + 4), size = fx_rd32(t + 8), cnt = fx_rd32(t + 12);
+        if ((int) fx_rd32(t) != level) continue;
         if (size > s_masks.maxblob || cnt * FXG_GM_ENT > size || fseek(s_masks.fp, (long) off, SEEK_SET) != 0
-            || fread(s_masks.blob, 1, size, s_masks.fp) != size || turokCrc32(s_masks.blob, size) != fxg_rd32(t + 16)) {
+            || fread(s_masks.blob, 1, size, s_masks.fp) != size || turokCrc32(s_masks.blob, size) != fx_rd32(t + 16)) {
             turokLog("[ground] grass_masks.pak: a short or corrupt read - no masks in this level");
             return;
         }
@@ -99,8 +97,8 @@ static const uint8_t *fxg_gm_find(const float wmn[3])
     uint32_t i;
     for (i = 0; i < s_masks.nentry; i++) {
         const uint8_t *e = s_masks.blob + i * FXG_GM_ENT;
-        if (fabsf(fxg_rdf(e) - wmn[0]) <= FXG_GM_KEY_EPS && fabsf(fxg_rdf(e + 4) - wmn[1]) <= FXG_GM_KEY_EPS
-            && fabsf(fxg_rdf(e + 8) - wmn[2]) <= FXG_GM_KEY_EPS) return e;
+        if (fabsf(fx_rdf(e) - wmn[0]) <= FXG_GM_KEY_EPS && fabsf(fx_rdf(e + 4) - wmn[1]) <= FXG_GM_KEY_EPS
+            && fabsf(fx_rdf(e + 8) - wmn[2]) <= FXG_GM_KEY_EPS) return e;
     }
     return NULL;
 }
@@ -109,9 +107,9 @@ static const uint8_t *fxg_gm_find(const float wmn[3])
 static void fxg_mask_attach(FxgInst *in, const uint8_t *e)
 {
     static uint8_t rgba[FXG_MASK_MAX * FXG_MASK_MAX * 4];
-    const uint32_t off = fxg_rd32(e + 32);
-    const float x0 = fxg_rdf(e + 16), z0 = fxg_rdf(e + 20), size = fxg_rdf(e + 24), k = FXG_NOISE_TILE / size;
-    const uint32_t w = (fxg_rd32(e + 28) & 8u) ? FXG_MASK_MAX : FXG_MASK_W, tw = w / 8u, ncode = tw * tw / 4u;
+    const uint32_t off = fx_rd32(e + 32);
+    const float x0 = fx_rdf(e + 16), z0 = fx_rdf(e + 20), size = fx_rdf(e + 24), k = FXG_NOISE_TILE / size;
+    const uint32_t w = (fx_rd32(e + 28) & 8u) ? FXG_MASK_MAX : FXG_MASK_W, tw = w / 8u, ncode = tw * tw / 4u;
     const uint8_t *codes, *raw;
     uint32_t tile, used = 0;
     if (off + ncode > s_masks.maxblob || !(size > 1.0f)) return;

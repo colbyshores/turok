@@ -46,11 +46,12 @@ def num(expr):
     return float(eval(re.sub(r"(?<=[0-9.])f\b", "", expr), {"__builtins__": {}}))
 
 # ---- 1. the fix is in the source: the halo overlay material sets OPA, not DEC ----
-ov = re.search(r"static void turok_fx_overlay_material\(.*?\n\}", inc, re.S)
-ok(ov is not None, "fx_glow.inc defines turok_fx_overlay_material")
-ok(ov and re.search(r"st->zm\s*=\s*\(uint8_t\)\s*TGFX_ZMODE_OPA", ov.group(0)) is not None,
-   "the halo overlay material sets st->zm = TGFX_ZMODE_OPA")
-ok(ov and "TGFX_ZMODE_DEC" not in ov.group(0), "the halo overlay material no longer sets TGFX_ZMODE_DEC")
+util = (repo / "port/src/effects/fx_util.h").read_text()
+halos = re.search(r"static __attribute__\(\(noinline\)\) void turok_fx_build_halos\(void\).*?\n\}", inc, re.S)
+zmode = re.findall(r"fx_overlay\(&m, &st, TGFX_CC_MODULATERGBA, TGFX_RM_FX_ADD, 0, (\w+)\);", code(halos.group(0)) if halos else "")
+ok(zmode == ["TGFX_ZMODE_OPA"], "the halo's overlay material asks for TGFX_ZMODE_OPA, no decal pull")
+ov = re.search(r"static inline void fx_overlay\(.*?\n\}", util, re.S)
+ok(ov and "st->zm = (uint8_t) zmode;" in ov.group(0), "fx_overlay takes the depth mode it is given")
 # depth test on, write off, compare on, not prim-source (the overlay's own draw state)
 ok(ov and re.search(r"st->dt\s*=\s*1", ov.group(0)) and re.search(r"st->du\s*=\s*0", ov.group(0))
    and re.search(r"st->dc\s*=\s*1", ov.group(0)) and re.search(r"st->dsp\s*=\s*0", ov.group(0)),

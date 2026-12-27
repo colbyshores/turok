@@ -138,6 +138,7 @@ static __attribute__((noinline)) void turok_fx_end_frame(void)
 {
     turok_fx_heat_end_frame();
     turok_fx_grass_end_frame();
+    turok_fx_piece_end_frame();
     turok_fx_light_end_frame();
     turok_fx_shadow_end_frame();
     turok_fx_round_end_frame();

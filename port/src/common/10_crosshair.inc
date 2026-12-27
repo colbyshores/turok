@@ -53,11 +53,7 @@ void turok_crosshair_stage(int dot)
                 memcpy(o->rgba, dot ? white : rgba[pass], 4);
             }
         }
-    turok_fx_overlay_material(&m, &st);
-    m.key.combine = (uint16_t) TGFX_CC_SHADE;
-    m.key.render = (uint16_t) TGFX_RM_XLU_SURF_NODEPTH;
-    m.key.flags = 0;
-    m.tex = m.tex1 = TGFX_NULL;
+    fx_overlay(&m, &st, TGFX_CC_SHADE, TGFX_RM_XLU_SURF_NODEPTH, 0, TGFX_ZMODE_OPA);
     st.dt = st.dc = 0;                                          /* the world never hides it */
     turok_fx_stage_dyn_mp(v, (int) (o - v), &m, TGFX_PRIM_TRIS, &st, mp);
 }

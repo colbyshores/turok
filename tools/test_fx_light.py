@@ -77,7 +77,7 @@ int main(void) {
     ok(s_piece.n == 2 && s_piece.draw[0].mesh == 5 && !s_piece.draw[0].d.over && s_piece.draw[1].mesh == 9 && s_piece.draw[1].d.over && !memcmp(s_piece.draw[0].d.fx, s_piece.draw[1].d.fx, sizeof s_piece.draw[0].d.fx), "ground that grows grass: lit as it lies, and its floor over the blades");
     ok(s_piece.draw[0].mp[14] == B * 0 + mp[14] || fabsf(s_piece.draw[0].mp[14]) < .02f * D, "the first lies where the ground does");
     g = (A * D + B + s_piece.draw[1].mp[14]) / D;                        /* the lit ground at distance D */
-    t = D * (1 - FXL_BLADE / H); tip = (A * t + B) / t;                /* the blade whose tip hides it */
+    t = D * (1 - FX_PIECE_BLADE / H); tip = (A * t + B) / t;                /* the blade whose tip hides it */
     ok(g <= tip + 1e-6f && g > (A * (t * 0.98f) + B) / (t * 0.98f), "its depth lies at the blade's tip, no nearer");
     for (i = 0, good = 1; i < 16; i++) if (i != 14 && s_piece.draw[1].mp[i] != 0) good = 0;
     ok(good, "only the depth moved, not the place on the screen"); g_cfg_fx_grass = 0; }

@@ -12,15 +12,13 @@ static struct {
     float sun[2], color[3]; /* read by the two ops at replay */
 } s_rays;
 
-static float fxr_clamp01(float v) { return TURFX_LT(v, 0.0f) ? 0.0f : (TURFX_LT(1.0f, v) ? 1.0f : v); }
-
 /* How strong the shafts are for a share `open` (0..1) of clear sky round the sun: nothing when it is shut, little under
  * an open sky, full from the point where about a third of the ring is covered. */
 static float fxr_strength(float open)
 {
-    float g = fxr_clamp01((1.0f - open) * (1.0f / 0.35f));
+    float g = fx_clamp01((1.0f - open) * (1.0f / 0.35f));
     if (TURFX_LT(g, FXR_OPEN_MIN)) g = FXR_OPEN_MIN;
-    return g * fxr_clamp01(open * (1.0f / 0.12f));
+    return g * fx_clamp01(open * (1.0f / 0.12f));
 }
 
 /* First at the overlay point: the open-sky mask goes into the frame before any overlay and before the scene copy. */
@@ -42,7 +40,7 @@ static __attribute__((noinline)) void turok_fx_rays_mask(void)
             s_rays.sun[k] = c;
             if (TURFX_LT(off, o)) off = o;
         }
-        want = FXR_GAIN * fxr_strength(f->sun_open) * fxr_clamp01(1.0f - off * (1.0f / FXR_OFF_FADE));
+        want = FXR_GAIN * fxr_strength(f->sun_open) * fx_clamp01(1.0f - off * (1.0f / FXR_OFF_FADE));
     }
     s_rays.gain += (want - s_rays.gain) * FXR_EASE;
     if (!TURFX_LT(0.01f, s_rays.gain) || !TURFX_LT(0.05f, w)) return;

@@ -78,7 +78,6 @@ uint32_t turok_fx_heat_particle(uint32_t fl, int ts, int type, const float *vel)
  * 64x64 tileable value noise (2 octaves, integer hash), white; alpha = the prototype's patchy-shimmer gate
  * clamp(2n - 0.5) baked in, so the combiner only multiplies it with the vertex alpha (one stage on the PICA). */
 static TGfxTex s_fxh_noise;
-static uint32_t fxh_hash(uint32_t x, uint32_t y) { uint32_t h = x * 374761393u + y * 668265263u; h = (h ^ (h >> 13)) * 1274126177u; return h ^ (h >> 16); }
 TGfxTex turok_fx_heat_noise_tex(void)
 {
     static uint8_t t[64 * 64 * 4];
@@ -89,18 +88,7 @@ TGfxTex turok_fx_heat_noise_tex(void)
             float acc = 0.0f, amp = 0.65f, g;
             int period = 8;
             uint8_t *p = &t[(y * 64 + x) * 4];
-            for (o = 0; o < 2; o++, period *= 2, amp *= 0.55f) {
-                const int cell = 64 / period, gx = x / cell, gy = y / cell;
-                const float fx = (float) (x % cell) / (float) cell, fy = (float) (y % cell) / (float) cell;
-                const float sx = fx * fx * (3.0f - 2.0f * fx), sy = fy * fy * (3.0f - 2.0f * fy);
-                const uint32_t ox = 97u * (uint32_t) o;
-                const float a = (float) (fxh_hash((uint32_t) (gx % period), (uint32_t) (gy % period) + ox) & 255u) * (1.0f / 255.0f);
-                const float b = (float) (fxh_hash((uint32_t) ((gx + 1) % period), (uint32_t) (gy % period) + ox) & 255u) * (1.0f / 255.0f);
-                const float c = (float) (fxh_hash((uint32_t) (gx % period), (uint32_t) ((gy + 1) % period) + ox) & 255u) * (1.0f / 255.0f);
-                const float d = (float) (fxh_hash((uint32_t) ((gx + 1) % period), (uint32_t) ((gy + 1) % period) + ox) & 255u) * (1.0f / 255.0f);
-                const float ab = a + (b - a) * sx, cd = c + (d - c) * sx;
-                acc += amp * (ab + (cd - ab) * sy);
-            }
+            for (o = 0; o < 2; o++, period *= 2, amp *= 0.55f) acc += amp * fx_noise(x, y, period, 97u * (uint32_t) o);
             g = 2.0f * acc - 0.5f;
             if (g < 0.0f) g = 0.0f;
             if (g > 1.0f) g = 1.0f;
@@ -122,17 +110,6 @@ static __attribute__((noinline)) void turok_fx_heat_replay(uint32_t idx1)
 /* ============================ per frame ============================ */
 #define FXH_VIS_MAX 16       /* volume chunk draws per frame at most */
 
-
-/* -frac(speed * t), t = the heat clock (fields of 1/60 s + the render part): the integer fields go through a
- * Q16 fixed-point product (no float -> int, no floorf), the render part is under one period. speed_q16 is
- * speed / 60 * 65536, a compile-time integer. Result in (-1.1, 0]: the shader's triangle wave takes any phase. */
-#define FXH_Q16(speed) ((uint32_t) ((speed) * (65536.0f / 60.0f) + 0.5f))
-static float fxh_phase(uint32_t speed_q16, float speed)
-{
-    const TurokFxFrame *f = &g_turok_fx;
-    const uint32_t q = (f->heat_fields * speed_q16) & 0xFFFFu;
-    return -((float) q * (1.0f / 65536.0f) + f->heat_sub * (speed * (1.0f / 60.0f)));
-}
 
 /* The fog fade as a linear function of clip w: fade = clamp(w * a + b). The frame's fog factor along the
  * view axis, (cz/cw) * fmul + foff, is solved for 0 and 255; no fog = (0, 1). */
@@ -157,22 +134,6 @@ static __attribute__((noinline)) void fxh_fog_fade(float out[2])
     if (!TURFX_LT(w[0] + 1.0f, w[1])) return;
     out[0] = -1.0f / (w[1] - w[0]);
     out[1] = w[1] / (w[1] - w[0]);
-}
-
-static __attribute__((noinline)) void fxh_material(TGfxMaterial *m, TGfxDrawState *st)
-{
-    memset(m, 0, sizeof *m);
-    m->key.combine = (uint16_t) TGFX_CC_MODULATERGBA;
-    m->key.render  = (uint16_t) TGFX_RM_FX_BLEND;            /* SRC_ALPHA / 1-SRC_ALPHA, dst alpha kept, depth test */
-    m->key.flags   = TGFX_MF_HEAT;
-    m->prim[0] = m->prim[1] = m->prim[2] = m->prim[3] = 255;
-    if (g_cfg_fx_heat >= 3) { m->prim[1] = FXH_GRADE_G; m->prim[2] = FXH_GRADE_B; }   /* high: the volume's warm grade */
-    m->env[0] = m->env[1] = m->env[2] = m->env[3] = 255;
-    m->tex_scale_s = m->tex_scale_t = 1.0f;
-    *st = *tgfx_drawstate_get_frame();
-    st->gf = 0; st->df = 0; st->cy2 = 0;
-    st->dt = 1; st->du = 0; st->dc = 1; st->dsp = 0;
-    st->zm = (uint8_t) TGFX_ZMODE_INTER;                     /* NEARER_OR_EQUAL: a patch on its flame's plane */
 }
 
 static int fxh_push(const TurokFxHeatDraw *h, uint32_t idx1)
@@ -226,9 +187,9 @@ static __attribute__((noinline)) void fxh_patch_table(void)
             const float u = (float) gx / (float) FXH_A_NX, v = (float) gy / (float) FXH_A_NY;
             const float tx = 1.0f - fabsf(2.0f * u - 1.0f), ty = 1.0f - fabsf(2.0f * v - 1.0f);
             const float a = (2.0f * tx < 1.0f ? 2.0f * tx : 1.0f) * (2.0f * ty < 1.0f ? 2.0f * ty : 1.0f) * (1.15f - 0.5f * v);
-            s_heat.taper[FXH_SH_LAVA][gx * (FXH_A_NY + 1) + gy] = fxh_u8(a);
-            s_heat.taper[FXH_SH_RISE][gx * (FXH_A_NY + 1) + gy] = fxh_u8(tx * rise[gy]);
-            s_heat.alpha[FXH_SH_LAVA][gx * (FXH_A_NY + 1) + gy] = fxh_u8(a);
+            s_heat.taper[FXH_SH_LAVA][gx * (FXH_A_NY + 1) + gy] = fx_u8(255.0f * a);
+            s_heat.taper[FXH_SH_RISE][gx * (FXH_A_NY + 1) + gy] = fx_u8(255.0f * (tx * rise[gy]));
+            s_heat.alpha[FXH_SH_LAVA][gx * (FXH_A_NY + 1) + gy] = fx_u8(255.0f * a);
             s_heat.alpha[FXH_SH_RISE][gx * (FXH_A_NY + 1) + gy] = 255;   /* the displacement tapers: no seam */
         }
     for (gx = 0; gx < FXH_A_NX; gx++)
@@ -594,9 +555,9 @@ static __attribute__((noinline)) void turok_fx_heat_stage(void)
     if (TURFX_LT(1.5f, xr[1] - xr[0])) { xr[0] = -1.0f; xr[1] = 1.0f; }
     if (!tgfx_native_stage_scene_copy(xr[0], xr[1])) return;
     if (turok_fx_heat_noise_tex() == TGFX_NULL) return;
-    fxh_material(&m, &st);
+    fx_overlay(&m, &st, TGFX_CC_MODULATERGBA, TGFX_RM_FX_BLEND, TGFX_MF_HEAT, TGFX_ZMODE_INTER);   /* nearer or equal: a patch lies on its flame's plane */
     /* B: the volume chunks (the time's phases once per frame, the origin's per chunk) */
-    if (nvis) { ph_b0 = fxh_phase(FXH_Q16(1.17f), 1.17f); ph_b1 = fxh_phase(FXH_Q16(0.9f), 0.9f); ph_bn = fxh_phase(FXH_Q16(0.2f), 0.2f); }
+    if (nvis) { ph_b0 = fx_phase(FX_Q16(1.17f), 1.17f); ph_b1 = fx_phase(FX_Q16(0.9f), 0.9f); ph_bn = fx_phase(FX_Q16(0.2f), 0.2f); }
     for (j = 0; j < nvis; j++) {
         const FxhChunk *c = &s_vol.chunk[vis[j]];
         const float *P = f->proj;
@@ -635,12 +596,12 @@ static __attribute__((noinline)) void turok_fx_heat_stage(void)
         uint32_t idx;
         m.prim[1] = m.prim[2] = 255;
         memset(&h, 0, sizeof h);
-        h.wave[0][0] = 0.011f; h.wave[0][1] = 0.031f; h.wave[0][2] = 0.007f; h.wave[0][3] = fxh_phase(FXH_Q16(1.7f), 1.7f);
-        h.wave[1][0] = 0.007f; h.wave[1][1] = 0.024f; h.wave[1][2] = -0.013f; h.wave[1][3] = fxh_phase(FXH_Q16(1.3f), 1.3f);
+        h.wave[0][0] = 0.011f; h.wave[0][1] = 0.031f; h.wave[0][2] = 0.007f; h.wave[0][3] = fx_phase(FX_Q16(1.7f), 1.7f);
+        h.wave[1][0] = 0.007f; h.wave[1][1] = 0.024f; h.wave[1][2] = -0.013f; h.wave[1][3] = fx_phase(FX_Q16(1.3f), 1.3f);
         h.disp[0] = 0.0f; h.disp[1] = FXH_A_DISP_R;            /* wave 0: sideways, varying with height */
         h.disp[2] = FXH_A_DISP_U; h.disp[3] = 0.0f;            /* wave 1: the lift */
         h.ramp[0] = 0.0f; h.ramp[1] = 1.0f; h.ramp[2] = fog[0]; h.ramp[3] = fog[1];
-        h.noise[0] = h.noise[1] = 1.0f; h.noise[2] = 0.0f; h.noise[3] = fxh_phase(FXH_Q16(0.9f), 0.9f);
+        h.noise[0] = h.noise[1] = 1.0f; h.noise[2] = 0.0f; h.noise[3] = fx_phase(FX_Q16(0.9f), 0.9f);
         idx = turok_fx_stage_dyn_mp(s_heat.vtx, nav, &m, TGFX_PRIM_TRIS, &st, f->proj);
         fxh_push(&h, idx);
     }

@@ -92,7 +92,7 @@ ok(re.search(r"c3d_ctx_gx_room\(\) < \(sReplayListRec \? 12 : 5\)", c3d) is not 
 # --- the overlay keeps the framebuffer's alpha (2026-12-18: SRC_ALPHA on the alpha pipe rewrote ~95 % of it,
 #     which every capture and compositor read as a grey smear with the sheet seams drawn in) ---
 hs = heat.read_text()
-ok(re.search(r"m->key.render\s*= \(uint16_t\) TGFX_RM_FX_BLEND;", hs) is not None and hs.count("TGFX_RM_") == 1,
+ok(re.search(r"fx_overlay\(&m, &st, TGFX_CC_MODULATERGBA, TGFX_RM_FX_BLEND, TGFX_MF_HEAT, TGFX_ZMODE_INTER\);", hs) is not None and hs.count("TGFX_RM_") == 1,
    "the heat draws use TGFX_RM_FX_BLEND and no other render mode")
 glm = (repo / "port/src/gl/05_material.inc").read_text()
 ok(re.search(r"case TGFX_RM_FX_BLEND:.*?glBlendFuncSeparate\(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE\)",
@@ -119,7 +119,7 @@ static void turok_fx_grass_end_frame(void) {}   /* the grass (fx_ground.inc) has
 static void turok_fx_wrefl_stage(void) {}
 int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
 int g_cfg_fx_lights; static void turok_fx_light_update(void) {} static void turok_fx_light_end_frame(void) {}   /* tools/test_fx_light.py */
-static void turok_fx_shadow_end_frame(void) {}   /* tools/test_fx_shadow.py */
+static void turok_fx_shadow_end_frame(void) {} static void turok_fx_piece_end_frame(void) {}   /* tools/test_fx_shadow.py */
 static void turok_fx_wrefl_end_frame(void) {}
 static void turok_fx_wbake_stage(void) {}
 static void turok_fx_water_level(int l) { (void) l; }

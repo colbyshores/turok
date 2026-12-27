@@ -48,7 +48,6 @@ static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, cons
   if (mat->key.flags & TGFX_MF_REACH) nreach++; else if (mat->key.flags & TGFX_MF_SHADE) nshade++; else memcpy(part_mp[nparts++], mp, 64); return ++cnt; }
 static void turok_fx_view_now(void) {}
 static float turok_fx_fog_at(const float p[3], float *w) { (void) p; *w = 1; return 0; }
-static float fxr_clamp01(float v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
 int turok_fx_sources(const TurokFxSource **o) { *o = 0; return 0; }
 #define pinned_tex_create(w, h, px, hash) tgfx_tex_create(w, h, TGFX_TF_RGBA32, px, hash)
 #include "%E%/fx.h"
@@ -102,13 +101,13 @@ int main(void) {
     ok(nreach == 3 && nshade == 3 && s_piece.n == 6, "every piece in his way goes into the image once and is darkened once");
     for (i = 0, good = 1; i < 3; i++) if (!s_piece.draw[i].d.reach || s_piece.draw[i].d.sil || s_piece.draw[i].d.bit || s_piece.draw[3 + i].d.reach || s_piece.draw[3 + i].d.sil != 1 || s_piece.draw[i].mesh != s_piece.draw[3 + i].mesh || memcmp(s_piece.draw[i].d.fx, s_piece.draw[3 + i].d.fx, sizeof s_piece.draw[i].d.fx)) good = 0;
     ok(good, "both with the same rows: a surface compares with itself as equal");
-    for (n = 0, good = 1; n < 3; n++) { const FxlDraw *d = &s_piece.draw[n]; const float p[3] = { 13 + 7 * n, 20 * n, 31 }; const float x = p[0] * d->mp[0] + p[1] * d->mp[4] + p[2] * d->mp[8] + d->mp[12], y = p[0] * d->mp[1] + p[1] * d->mp[5] + p[2] * d->mp[9] + d->mp[13];
+    for (n = 0, good = 1; n < 3; n++) { const FxPiece *d = &s_piece.draw[n]; const float p[3] = { 13 + 7 * n, 20 * n, 31 }; const float x = p[0] * d->mp[0] + p[1] * d->mp[4] + p[2] * d->mp[8] + d->mp[12], y = p[0] * d->mp[1] + p[1] * d->mp[5] + p[2] * d->mp[9] + d->mp[13];
       if (fabsf(.5f + .5f * x - row(d->d.fx[2], p)) > 1e-3f || fabsf(.5f - .5f * y - row(d->d.fx[3], p)) > 1e-3f) good = 0; } ok(good, "a point lands in the image on the texel it reads there");
 #define PLACE(D, X, Y, Z) (row((D)->d.fx[4], (float[3]) { X, Y, Z }) * 0.028571429f + 0.8f)
 #define AT(V, C) ((V) <= .5f / 64 ? strip[C] : strip[4 * (int) fminf(63, 64 * (V)) + (C)])
 #define GONE(OWN, MAP) (((OWN) - (MAP) - TURFX_SHADE_BIAS) * TURFX_SHADE_GAIN >= 255)
     { /* the ray through his chest: wall 5 at x = at + 60, wall 6 at + 90, the floor's plane, a floor 200 below */
-      const float c0[3] = { 0, 60, 0 }, t5 = 60 / -sun[0], t6 = 90 / -sun[0]; const FxlDraw *w5 = &s_piece.draw[4], *w6 = &s_piece.draw[5], *f = &s_piece.draw[3];
+      const float c0[3] = { 0, 60, 0 }, t5 = 60 / -sun[0], t6 = 90 / -sun[0]; const FxPiece *w5 = &s_piece.draw[4], *w6 = &s_piece.draw[5], *f = &s_piece.draw[3];
       const float a5 = AT(PLACE(w5, c0[0] - sun[0] * t5, c0[1] - sun[1] * t5, c0[2] - sun[2] * t5), 3), a6 = AT(PLACE(w6, c0[0] - sun[0] * t6, c0[1] - sun[1] * t6, c0[2] - sun[2] * t6), 3);
       const float fl = 60 / sun[1], low = 260 / sun[1], aa = AT(PLACE(f, at[0] - sun[0] * fl, 0, at[2] - sun[2] * fl), 3), al = AT(PLACE(f, at[0] - sun[0] * low, -200, at[2] - sun[2] * low), 3);
       ok(!GONE(a5, a5) && GONE(a6, a5), "the wall behind him is dark, the next room's is not"); ok(!GONE(aa, aa) && GONE(al, aa), "the floor is dark, the storey below is not");

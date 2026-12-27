@@ -148,9 +148,6 @@ static float fxh_seg_dist(const float *p, const float *a, const float *b)
 /* One built vertex before chunking: world position, noise texcoord, displacement weight, alpha. */
 typedef struct { float p[3]; float s, t; uint8_t w, a; int32_t ck; } FxhV;   /* ck: the chunk key, -1 = emitted */
 
-static int16_t fxh_s16(float v) { return (int16_t) (v < -32767.0f ? -32767.0f : (v > 32767.0f ? 32767.0f : (v < 0.0f ? v - 0.5f : v + 0.5f))); }
-static uint8_t fxh_u8(float v) { return (uint8_t) (v <= 0.0f ? 0 : (v >= 1.0f ? 255 : (int) (v * 255.0f + 0.5f))); }
-
 /* The chunk key of a world point: its cell on the FXH_CHUNK grid. */
 static int fxh_cell(float v) { return (int) floorf(v * (1.0f / FXH_CHUNK)); }
 
@@ -193,9 +190,9 @@ static __attribute__((noinline)) void fxh_emit_chunks(FxhV *v, int nv, int pool,
             for (j = 0; j < 3; j++) {
                 const FxhV *q = &v[i + j];
                 TGfxVtxN64 *o = &ov[n];
-                o->x = fxh_s16(q->p[0] - org[0]); o->y = fxh_s16(q->p[1] - org[1]); o->z = fxh_s16(q->p[2] - org[2]);
+                o->x = fx_s16(q->p[0] - org[0]); o->y = fx_s16(q->p[1] - org[1]); o->z = fx_s16(q->p[2] - org[2]);
                 o->flag = 1;
-                o->s = fxh_s16(q->s); o->t = fxh_s16(q->t);
+                o->s = fx_s16(q->s); o->t = fx_s16(q->t);
                 o->cn.rgba[0] = q->w; o->cn.rgba[1] = 255; o->cn.rgba[2] = 255; o->cn.rgba[3] = q->a;
                 oi[n] = (uint16_t) n;
                 n++;
@@ -336,8 +333,8 @@ static __attribute__((noinline)) void fxh_build_pool(int pool, int kind)
                                 const float *L = lat[ix[t3]];
                                 o->p[0] = L[0]; o->p[1] = L[1] + hgt; o->p[2] = L[2];
                                 o->s = L[0] * FXH_NOISE_S; o->t = L[2] * FXH_NOISE_S;
-                                o->w = fxh_u8(L[3] * wk * FXH_SHEET_W);
-                                o->a = fxh_u8(L[3] * ak);
+                                o->w = fx_u8(255.0f * (L[3] * wk * FXH_SHEET_W));
+                                o->a = fx_u8(255.0f * (L[3] * ak));
                             }
                         }
             }
@@ -364,8 +361,8 @@ static __attribute__((noinline)) void fxh_build_pool(int pool, int kind)
                         o->p[2] = A[2] + (B[2] - A[2]) * u;
                         o->s = (o->p[0] + o->p[2]) * FXH_NOISE_S;
                         o->t = o->p[1] * FXH_NOISE_CV;
-                        o->w = fxh_u8(wgt);
-                        o->a = fxh_u8(0.9f * wgt);
+                        o->w = fx_u8(255.0f * wgt);
+                        o->a = fx_u8(255.0f * (0.9f * wgt));
                     }
                 }
         }

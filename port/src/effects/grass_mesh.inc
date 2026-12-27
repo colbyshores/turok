@@ -40,20 +40,6 @@ static int fxg_id_of_set(int set)
 
 /* ============================ the noise and the ramp (cold, made once) ============================ */
 static TGfxTex s_fxg_noise, s_fxg_ramp;
-static uint32_t fxg_hash(uint32_t x, uint32_t y) { uint32_t h = x * 374761393u + y * 668265263u; h = (h ^ (h >> 13)) * 1274126177u; return h ^ (h >> 16); }
-/* tileable value noise, period `period` cells over 64 texels, 0..1 */
-static float fxg_vnoise(int x, int y, int period, uint32_t seed)
-{
-    const int cell = 64 / period, gx = x / cell, gy = y / cell;
-    const float fx = (float) (x % cell) / (float) cell, fy = (float) (y % cell) / (float) cell;
-    const float sx = fx * fx * (3.0f - 2.0f * fx), sy = fy * fy * (3.0f - 2.0f * fy);
-    const float a = (float) (fxg_hash((uint32_t) (gx % period), (uint32_t) (gy % period) + seed) & 255u) * (1.0f / 255.0f);
-    const float b = (float) (fxg_hash((uint32_t) ((gx + 1) % period), (uint32_t) (gy % period) + seed) & 255u) * (1.0f / 255.0f);
-    const float c = (float) (fxg_hash((uint32_t) (gx % period), (uint32_t) ((gy + 1) % period) + seed) & 255u) * (1.0f / 255.0f);
-    const float d = (float) (fxg_hash((uint32_t) ((gx + 1) % period), (uint32_t) ((gy + 1) % period) + seed) & 255u) * (1.0f / 255.0f);
-    const float ab = a + (b - a) * sx, cd = c + (d - c) * sx;
-    return ab + (cd - ab) * sy;
-}
 /* Rank `n` values into alpha bytes (uniform: every value 0..255 the same number of times, ties by index): a shell's
  * reference is then exactly the share of the ground its blades leave bare, at every mip level. A counting sort on a
  * 16-bit key (no qsort: the port renames it for the game). Cold. Returns 0 when the scratch is refused. */
@@ -98,9 +84,9 @@ TGfxTex turok_fx_grass_noise_tex(void)
     for (l = 1, w = FXG_NW; l < FXG_NLV; l++, w >>= 1) lv[l] = lv[l - 1] + (size_t) w * w * 4;
     chain = (uint32_t *) (lv[0] + total);
     /* level 0: the tufts */
-    for (i = 0; i < FXG_NW * FXG_NW; i++) v[i] = 0.10f * (float) (fxg_hash((uint32_t) i, 7u) & 1023u) * (1.0f / 1023.0f);
+    for (i = 0; i < FXG_NW * FXG_NW; i++) v[i] = 0.10f * (float) (fx_hash((uint32_t) i, 7u) & 1023u) * (1.0f / 1023.0f);
     for (i = 0; i < 2600; i++) {
-        const uint32_t h = fxg_hash((uint32_t) i, 1234u), h2 = fxg_hash((uint32_t) i, 4321u);
+        const uint32_t h = fx_hash((uint32_t) i, 1234u), h2 = fx_hash((uint32_t) i, 4321u);
         const int cx = (int) (h & 127u), cy = (int) ((h >> 7) & 127u);
         const float rad = 1.0f + (float) ((h >> 14) & 15u) * (1.2f / 15.0f);
         const float top = 0.40f + (float) (h2 & 255u) * (0.60f / 255.0f);
@@ -117,7 +103,7 @@ TGfxTex turok_fx_grass_noise_tex(void)
     for (y = 0; y < FXG_NW; y++)
         for (x = 0; x < FXG_NW; x++) {
             uint8_t *p = &lv[0][(y * FXG_NW + x) * 4];
-            const float patch = fxg_vnoise(x >> 1, y >> 1, 4, 37u), dry = fxg_vnoise(x >> 1, y >> 1, 2, 41u);
+            const float patch = fx_noise(x >> 1, y >> 1, 4, 37u), dry = fx_noise(x >> 1, y >> 1, 2, 41u);
             const float rk = (float) p[3] * (1.0f / 255.0f);
             const float br = 0.50f + 0.12f * patch + 0.30f * rk * rk;     /* stored at half: x2 in the tint */
             float r = br * (0.94f + 0.12f * dry), g = br, b = br * (0.92f - 0.12f * dry);
@@ -136,7 +122,7 @@ TGfxTex turok_fx_grass_noise_tex(void)
                 int c;
                 for (c = 0; c < 3; c++) lv[l][(y * w + x) * 4 + c] = (uint8_t) ((q[0][c] + q[1][c] + q[2][c] + q[3][c] + 2) >> 2);
                 v[y * w + x] = (float) (q[0][3] + q[1][3] + q[2][3] + q[3][3]) * (1.0f / 1020.0f)
-                             + (float) (fxg_hash((uint32_t) (y * w + x), 77u + (uint32_t) l) & 63u) * (1.0f / 1.0e6f);
+                             + (float) (fx_hash((uint32_t) (y * w + x), 77u + (uint32_t) l) & 63u) * (1.0f / 1.0e6f);
             }
         fxg_rank(v, w * w, lv[l], cnt, key);
     }
@@ -265,9 +251,6 @@ static void fxg_refused(void)
     turok_grassbake_refused();
 #endif
 }
-static int16_t fxg_s16(float v) { return (int16_t) (v < -32767.0f ? -32767 : (v > 32767.0f ? 32767 : (int) (v < 0.0f ? v - 0.5f : v + 0.5f))); }
-static uint8_t fxg_u8(float v) { return (uint8_t) (v <= 0.0f ? 0 : (v >= 255.0f ? 255 : (int) (v + 0.5f))); }
-
 /* A floor triangle: its object normal within 45 degrees of up. The floors wind so that the cross product of the edges points
  * down. Floats: s16 extremes overflow an int64 square. */
 static int fxg_floor(const TGfxVtxN64 *a, const TGfxVtxN64 *b, const TGfxVtxN64 *c)
@@ -360,11 +343,11 @@ void turok_fx_grass_section(TGfxMesh ground, uint64_t hash, const TGfxVtxN64 *v,
                     const FxgV *tri[3] = { &tmp[1][0], &tmp[1][k], &tmp[1][k + 1] };
                     for (i = 0; i < 3; i++) {
                         TGfxVtxN64 *o = &ov[nout + i];
-                        o->x = fxg_s16(tri[i]->p[0]); o->y = fxg_s16(tri[i]->p[1]); o->z = fxg_s16(tri[i]->p[2]);
+                        o->x = fx_s16(tri[i]->p[0]); o->y = fx_s16(tri[i]->p[1]); o->z = fx_s16(tri[i]->p[2]);
                         o->flag = 1;
-                        o->s = fxg_s16(tri[i]->tc[0]); o->t = fxg_s16(tri[i]->tc[1]);
-                        o->cn.rgba[0] = fxg_u8(tri[i]->c[0]); o->cn.rgba[1] = fxg_u8(tri[i]->c[1]);
-                        o->cn.rgba[2] = fxg_u8(tri[i]->c[2]); o->cn.rgba[3] = 255;
+                        o->s = fx_s16(tri[i]->tc[0]); o->t = fx_s16(tri[i]->tc[1]);
+                        o->cn.rgba[0] = fx_u8(tri[i]->c[0]); o->cn.rgba[1] = fx_u8(tri[i]->c[1]);
+                        o->cn.rgba[2] = fx_u8(tri[i]->c[2]); o->cn.rgba[3] = 255;
                     }
                     cell[nout / 3] = cz * ncx + cx;
                     nout += 3;

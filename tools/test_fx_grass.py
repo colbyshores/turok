@@ -411,7 +411,7 @@ int main(void) {
     fxg_gm_load(7);
     e = fxg_gm_find(near_key);
     ok(s_masks.state == 1 && s_masks.nentry == 3 && e != NULL, "the pack opens (cart id, table CRC) and the level's blob loads");
-    ok(e && fxg_rdf(e + 12) == 42.5f && (fxg_rd32(e + 28) & 3u) == 3u, "the entry's visible water and flags read back");
+    ok(e && fx_rdf(e + 12) == 42.5f && (fx_rd32(e + 28) & 3u) == 3u, "the entry's visible water and flags read back");
     ok(fxg_gm_find(key) == e && !fxg_gm_find((const float[3]) { 100.25f, -20.0f, 301.0f }), "the key matches within 0.25, not beyond");
     memset(&in, 0, sizeof in);
     if (e) fxg_mask_attach(&in, e);
@@ -425,7 +425,7 @@ int main(void) {
       const uint8_t *e2 = fxg_gm_find(k128);
       FxgInst i2; int ok2 = 1;
       memset(&i2, 0, sizeof i2);
-      ok(e2 && (fxg_rd32(e2 + 28) & 10u) == 10u, "a 128 x 128 entry carries flag 8");
+      ok(e2 && (fx_rd32(e2 + 28) & 10u) == 10u, "a 128 x 128 entry carries flag 8");
       if (e2) fxg_mask_attach(&i2, e2);
       for (z = 0; z < 128; z++) for (x = 0; x < 128; x++) {
         const int want = (x >= 100 && x < 124 && z >= 70 && z < 73) ? 0 : ((x == 127 && z == 127) ? 9 : ((z >= 8 && z < 16) ? 0 : 255));

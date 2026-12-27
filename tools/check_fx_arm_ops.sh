@@ -52,7 +52,7 @@ OBJS = {
 PER_FRAME = {
     # heat warp (effects/fx_heat.inc, heat_volume.inc)
     "turok_fx_heat_stage": 1, "fxh_build_patches": 1, "fxh_confirm_pools": 1, "fxh_frustum": 1,
-    "fxh_chunk_visible": 1, "fxh_fog_fade": 1, "fxh_material": 1, "turok_fx_heat_replay": 1,
+    "fxh_chunk_visible": 1, "fxh_fog_fade": 1, "turok_fx_heat_replay": 1,
     "turok_fx_heat_end_frame": 1, "turok_fx_heat_particle": 1, "fxh_cull_ranges": 1, "fxh_clock_step": 1, "fxh_pool_levels": 1, "fxh_track": 1, "fxh_emit_patch": 1,
     # the shared seams and the other effects (effects/fx.inc, fx_sources, fx_glow, fx_water, shadow_round)
     "turok_fx_gather": 1, "turok_fx_sources_finish": 1, "turok_fx_view_now": 1, "turok_fx_stage_overlays": 1,
@@ -72,10 +72,10 @@ PER_FRAME = {
     "drawMirror": 1, "mirrorReady": 1, "gfx_citro3d_mirror_tex": 1,
     # the shaped shadows (effects/fx_shadows.inc, gfx_citro3d.cpp; seam 10)
     "turok_fx_shadow_begin": 1, "turok_fx_shadow_end": 1, "turok_fx_shadow_collect": 1, "turok_fx_stage_shadows": 1, "turok_fx_shadow_end_frame": 1,
-    "fxs_world_box": 1, "fxl_receives": 1, "fxl_pull": 1, "drawOutlines": 1, "silReady": 1, "tgfx_sil_on": 1, "tgfx_sil_off": 1, "c3d_fx_light_ready": 1,
+    "fx_piece_receives": 1, "fx_piece_pull": 1, "fx_piece_add": 1, "turok_fx_piece_end_frame": 1, "drawOutlines": 1, "silReady": 1, "tgfx_sil_on": 1, "tgfx_sil_off": 1, "c3d_fx_light_ready": 1,
     # the flames' light on the world (effects/fx_lights.inc, fx_worldpiece, c3d/worldpiece_c3d; seam 9)
     "turok_fx_light_collect": 1, "turok_fx_stage_lights": 1, "turok_fx_light_update": 1, "turok_fx_light_replay": 1, "turok_fx_light_end_frame": 1,
-    "fxl_self_lit": 1, "turok_fx_grass_floor": 1, "c3d_fx_light_stage": 1, "c3d_fx_light_apply": 1, "c3d_fx_stencil_off": 1,
+    "fx_piece_shines": 1, "turok_fx_grass_floor": 1, "c3d_fx_light_stage": 1, "c3d_fx_light_apply": 1, "c3d_fx_stencil_off": 1,
     # the sun's light shafts (effects/fx_rays.inc, gfx_citro3d.cpp; seam 8)
     "turok_fx_rays_mask": 1, "turok_fx_rays_draw": 1, "fxr_strength": 1, "tgfx_rays_mask": 1, "tgfx_rays_draw": 1, "drawRays": 1, "raysExec": 1,
     "raysState": 1, "raysBlend": 1, "rayQuad": 1, "rayVert": 1,
@@ -116,7 +116,7 @@ COLD_NOF64 = ["turok_sunlight_level", "turok_sunlight_regions", "turok_sunlight_
               "turok_sunlight_is_sunlit", "turok_sl_build", "turok_sl_stock"]
 COLD = ["fxh_level_update", "fxh_build_pool", "fxh_emit_chunks", "fxh_release_all", "fxh_patch_table",
         "turok_fx_heat_noise_tex", "turok_fx_game_lava",
-        "turok_fx_inv_init", "fxl_textures", "fxs_texture",
+        "turok_fx_inv_init", "fxl_textures", "fxs_strip",
         # the water's per-level regions and baked maps, and the overlay's tessellation (first sight of a water mesh)
         "fxw_pools_read", "fxw_probes_load", "fxw_level_update", "fxw_group_build", "fxw_probe_pools", "fxw_weights",
         "fxw_face_want", "fxw_probe_map", "fxw_map_table", "fxw_mix", "fxw_tri", "fxw_vtx", "fxw_mid",

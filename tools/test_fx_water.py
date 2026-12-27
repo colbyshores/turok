@@ -55,7 +55,7 @@ int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_heat,
 static void turok_fx_heat_stage(void) {}
 int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}
 int g_cfg_fx_lights; static void turok_fx_light_update(void) {} static void turok_fx_light_end_frame(void) {}
-static void turok_fx_shadow_end_frame(void) {}
+static void turok_fx_shadow_end_frame(void) {} static void turok_fx_piece_end_frame(void) {}
 static void turok_fx_heat_end_frame(void) {}
 static void turok_fx_grass_end_frame(void) {}
 static void turok_fx_light_level(void) {} static void turok_fx_grass_level(int l) { (void) l; }

@@ -135,7 +135,7 @@ static void fxgb_note(TGfxTex tex, int w, int h, const uint8_t *rgba, uint64_t h
         if (p[0] > e->tint[0]) e->tint[0] = p[0];
         if (p[1] > e->tint[1]) e->tint[1] = p[1];
         if (p[2] > e->tint[2]) e->tint[2] = p[2];
-        if (fxgm_lum(p) >= FXGB_BRIGHT_LUM) e->nbright++;
+        if (fx_luminance(p) >= FXGB_BRIGHT_LUM) e->nbright++;
     }
     e->hash = hash; e->src = tex; e->n = (uint16_t) n;
 }

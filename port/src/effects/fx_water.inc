@@ -181,8 +181,6 @@ static void fxw_probes_release(void)
 }
 static int fxw_probe_want(void) { return g_cfg_fx_water == TURFX_WATER_BAKED ? s_fxw_level : -1; }
 
-static uint32_t fxw_rd32(const uint8_t *p) { return (uint32_t) p[0] | ((uint32_t) p[1] << 8) | ((uint32_t) p[2] << 16) | ((uint32_t) p[3] << 24); }
-static float fxw_rdf(const uint8_t *p) { union { uint32_t u; float f; } c; c.u = fxw_rd32(p); return c.f; }
 /* The face size a backend wants: the 3DS 64; the PC by its render height (64 up to 600 lines, 128 up to 1000,
  * 256 above), capped by what the pack holds. */
 static int fxw_face_want(void)
@@ -312,18 +310,18 @@ static __attribute__((noinline)) void fxw_probes_load(int level)
     int found = 0;
     if (turokFindDataFile("water_cubes.pak", path, sizeof path)) fp = fopen(path, "rb");
     if (!fp) return;
-    if (fread(hd, 1, 32, fp) != 32 || memcmp(hd, "TRKWCP01", 8) != 0 || fxw_rd32(hd + 8) != 1) { fclose(fp); return; }
-    nlev = fxw_rd32(hd + 12);
-    if (fseek(fp, (long) fxw_rd32(hd + 16), SEEK_SET) != 0) { fclose(fp); return; }
+    if (fread(hd, 1, 32, fp) != 32 || memcmp(hd, "TRKWCP01", 8) != 0 || fx_rd32(hd + 8) != 1) { fclose(fp); return; }
+    nlev = fx_rd32(hd + 12);
+    if (fseek(fp, (long) fx_rd32(hd + 16), SEEK_SET) != 0) { fclose(fp); return; }
     for (k = 0; k < nlev && !found; k++) {
         if (fread(ix, 1, 16, fp) != 16) break;
-        if ((int) fxw_rd32(ix) != level) continue;
+        if ((int) fx_rd32(ix) != level) continue;
         found = 1;
-        if (fxw_rd32(ix + 4) != s_fxw_pool_sig) {   /* the pack was baked from other collision data */
+        if (fx_rd32(ix + 4) != s_fxw_pool_sig) {   /* the pack was baked from other collision data */
             fclose(fp);
             return;
         }
-        nprobe = fxw_rd32(ix + 8); poff = fxw_rd32(ix + 12);
+        nprobe = fx_rd32(ix + 8); poff = fx_rd32(ix + 12);
     }
     if (nprobe > FXW_PROBE_MAX) nprobe = FXW_PROBE_MAX;
     tab = nprobe ? (uint8_t *) malloc(nprobe * 68u) : NULL;
@@ -332,14 +330,14 @@ static __attribute__((noinline)) void fxw_probes_load(int level)
         const uint8_t *pr = tab + k * 68u;
         FxwProbe *p = &s_fxw_probe[s_fxw_nprobe];
         uint32_t f, lv = 0, skip = 0;
-        const uint32_t n = fxw_rd32(pr + 52), levels = fxw_rd32(pr + 56), want = (uint32_t) fxw_face_want();
+        const uint32_t n = fx_rd32(pr + 52), levels = fx_rd32(pr + 56), want = (uint32_t) fxw_face_want();
         if (n < 8 || n > 1024 || (n & (n - 1)) || levels < 1) break;
         memset(p, 0, sizeof *p);
-        p->elev = fxw_rdf(pr);
-        for (f = 0; f < 4; f++) { p->cell[f] = fxw_rdf(pr + 4 + 4 * f); p->box[f] = fxw_rdf(pr + 20 + 4 * f); }
-        p->top = fxw_rdf(pr + 36);
-        p->cap[0] = fxw_rdf(pr + 40); p->cap[1] = fxw_rdf(pr + 44); p->cap[2] = fxw_rdf(pr + 48);
-        p->off = fxw_rd32(pr + 60); p->fbytes = fxw_rd32(pr + 64);
+        p->elev = fx_rdf(pr);
+        for (f = 0; f < 4; f++) { p->cell[f] = fx_rdf(pr + 4 + 4 * f); p->box[f] = fx_rdf(pr + 20 + 4 * f); }
+        p->top = fx_rdf(pr + 36);
+        p->cap[0] = fx_rdf(pr + 40); p->cap[1] = fx_rdf(pr + 44); p->cap[2] = fx_rdf(pr + 48);
+        p->off = fx_rd32(pr + 60); p->fbytes = fx_rd32(pr + 64);
         while ((n >> lv) > want && lv + 1 < levels) { skip += (n >> lv) * (n >> lv); lv++; }   /* ETC1A4: 1 byte a texel */
         p->n = (int) (n >> lv); p->skip = skip;
         if (p->fbytes > (2u << 20) || p->skip + (uint32_t) p->n * (uint32_t) p->n > p->fbytes) break;

@@ -48,40 +48,23 @@ static int fxl_textures(void)
     return s_lights.tex[0] != TGFX_NULL && s_lights.tex[1] != TGFX_NULL;
 }
 
-/* For every opaque world piece staged while a light is on: is it within a light's reach? `grass` = it grows grass. */
+/* For every opaque world piece staged while a light is on: is it within a light's reach? */
 static __attribute__((noinline)) void turok_fx_light_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv)
 {
-    const float *mn, *mx;
     float ctr[3], ext[3];
     TGfxMesh floor_;
-    int i, k, l;
-    if (!fxl_receives(mat) || tgfx_mesh_bounds(m, &mn, &mx) <= 0) return;
-    for (i = 0; i < 3; i++) {
-        ctr[i] = mv[12 + i]; ext[i] = 0.0f;
-        for (k = 0; k < 3; k++) {
-            ctr[i] += 0.5f * (mn[k] + mx[k]) * mv[4 * k + i];
-            ext[i] += 0.5f * (mx[k] - mn[k]) * __builtin_fabsf(mv[4 * k + i]);
-        }
-    }
+    int k, l;
+    if (!fx_piece_receives(mat) || !fx_world_box(m, mv, ctr, ext)) return;
     floor_ = g_cfg_fx_grass ? turok_fx_grass_floor(m, mv) : TGFX_NULL;   /* the piece's sides would show through its neighbours */
     for (l = 0; l < s_lights.n; l++) {
         const FxlLight *L = &s_lights.light[l];
         const float ir = 0.5f / L->reach;
-        float d2 = 0.0f;
-        FxlDraw *d;
-        for (i = 0; i < 3; i++) {
-            const float o = __builtin_fabsf(L->pos[i] - ctr[i]) - ext[i];
-            if (TURFX_LT(0.0f, o)) d2 += o * o;
-        }
-        if (!TURFX_LT(d2, L->reach * L->reach)) continue;
-        if (s_piece.n >= FXL_LIT) return;
-        d = &s_piece.draw[s_piece.n++];
-        d->mesh = m; d->light = (uint8_t) l;
-        d->cull = mat->key.flags & TGFX_MF_CULL_BACK;
-        memcpy(d->mp, mp, sizeof d->mp);
-        memset(&d->d, 0, sizeof d->d);
-        d->d.bit = L->bit; d->idx1 = 0;
-        /* object space -> the light's box, 0..1 across: x and z on the disc, y on the strip. The rows are the grass
+        FxPiece *d, *o;
+        if (!TURFX_LT(fx_box_dist2(ctr, ext, L->pos), L->reach * L->reach)) continue;
+        if (!(d = fx_piece_add(m, mp, mat->key.flags & TGFX_MF_CULL_BACK, FXL_LIT))) return;
+        d->light = (uint8_t) l;
+        d->d.bit = L->bit;
+        /* object space -> the light's box, 0..1 across: x and z on the disc, y on the strip. The rows are the ground detail's
          * program's (turok_fx.h): its height ramp is 0.8 + h / 35, undone here. */
         for (k = 0; k < 3; k++) {
             d->d.fx[2][k] = mv[4 * k] * ir;
@@ -91,14 +74,10 @@ static __attribute__((noinline)) void turok_fx_light_collect(TGfxMesh m, const T
         d->d.fx[2][3] = 0.5f + (mv[12] - L->pos[0]) * ir;
         d->d.fx[3][3] = 0.5f + (mv[14] - L->pos[2]) * ir;
         d->d.fx[4][3] = (0.5f - 0.8f + (mv[13] - L->pos[1]) * ir) * 35.0f;
-        d->d.fx[1][3] = 1.0f;                    /* the vertex colour plays no part */
-        d->mp[14] += fxl_pull(0, 0.0f);
-        if (floor_ != TGFX_NULL && s_piece.n < FXL_LIT) {      /* once more, over the blades */
-            FxlDraw *o = &s_piece.draw[s_piece.n++];
-            *o = *d;
-            o->mesh = floor_; o->d.over = 1;
-            memcpy(o->mp, mp, sizeof o->mp);
-            o->mp[14] += fxl_pull(1, ctr[1]);
+        d->mp[14] += fx_piece_pull(0, 0.0f);
+        if (floor_ != TGFX_NULL && (o = fx_piece_add(floor_, mp, d->cull, FXL_LIT))) {      /* once more, over the blades */
+            o->light = d->light; o->d = d->d; o->d.over = 1;
+            o->mp[14] += fx_piece_pull(1, ctr[1]);
         }
     }
 }
@@ -111,19 +90,11 @@ void turok_fx_stage_lights(void)
     int i, k;
     s_fx_gate.light = 0;                         /* what the world draws now comes too late */
     if (!s_piece.n || !fxl_textures()) { s_piece.n = 0; return; }
-    memset(&m, 0, sizeof m);
-    m.key.combine = (uint16_t) TGFX_CC_MODULATERGBA;
-    m.key.render  = (uint16_t) TGFX_RM_FX_LIGHT;
+    fx_overlay(&m, &st, TGFX_CC_MODULATERGBA, TGFX_RM_FX_LIGHT, 0, TGFX_ZMODE_INTER);    /* equal depths pass */
     m.tex = s_lights.tex[0]; m.tex1 = s_lights.tex[1];
-    m.prim[3] = m.env[0] = m.env[1] = m.env[2] = m.env[3] = 255;
-    m.tex_scale_s = m.tex_scale_t = 1.0f;
-    st = *tgfx_drawstate_get_frame();
-    st.gf = 0; st.df = 0; st.cy2 = 0;
-    st.dt = 1; st.du = 0; st.dc = 1; st.dsp = 0;
-    st.zm = (uint8_t) TGFX_ZMODE_INTER;          /* equal depths pass */
     for (i = 0; i < s_piece.n; i++) {
-        FxlDraw *d = &s_piece.draw[i];
-        m.key.flags = d->cull | TGFX_MF_GLOWLIGHT | TGFX_MF_TEX1 | TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T | TGFX_MF_NO_MIP;
+        FxPiece *d = &s_piece.draw[i];
+        m.key.flags = d->cull | FX_PIECE_FLAGS;
         for (k = 0; k < 3; k++) m.prim[k] = (uint8_t) turok_fx_f2i(255.0f * s_lights.light[d->light].col[k]);
         d->idx1 = turok_fx_stage_mesh_mp(d->mesh, &m, &st, d->mp);
     }
@@ -216,7 +187,7 @@ static void fxl_light(const FxlFlame *f)
     const int top = f->rgb[0] > f->rgb[1] ? (f->rgb[0] > f->rgb[2] ? f->rgb[0] : f->rgb[2]) : (f->rgb[1] > f->rgb[2] ? f->rgb[1] : f->rgb[2]);
     FxlLight *L = &s_lights.light[s_lights.n];
     float w;
-    const float g = f->gain * f->on * fxr_clamp01((FXL_FAR - f->dist) * (1.0f / (FXL_FAR - FXL_NEAR))) * (1.0f - turok_fx_fog_at(f->pos, &w));
+    const float g = f->gain * f->on * fx_clamp01((FXL_FAR - f->dist) * (1.0f / (FXL_FAR - FXL_NEAR))) * (1.0f - turok_fx_fog_at(f->pos, &w));
     int k;
     if (!TURFX_LT(0.02f, g) || top < 1) return;
     memcpy(L->pos, f->pos, sizeof L->pos); L->reach = f->reach; L->flame = (uint8_t) (f - s_lights.flame); L->burst = !f->steady;
@@ -276,7 +247,6 @@ static __attribute__((noinline)) void turok_fx_light_update(void)
 
 static void turok_fx_light_end_frame(void)
 {
-    s_piece.n = 0; s_piece.cursor = 0; s_piece.stencil = 0; g_turok_fx_light_cur = NULL;
     if (!(g_cfg_fx_glow && g_cfg_fx_lights) && s_lights.n) turok_fx_light_level();
     s_fx_gate.light = s_lights.n;
 }

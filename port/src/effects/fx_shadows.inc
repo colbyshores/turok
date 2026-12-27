@@ -76,7 +76,7 @@ static float fxs_light(const float foot[3], int sun, uint8_t keep, uint8_t *src,
         *src = L->flame;
         d = 1.0f / sqrtf(d2);
         dir[0] = x * d; dir[1] = TURFX_LT(y * d, 0.25f) ? 0.25f : y * d; dir[2] = z * d;   /* never from below */
-        k = fxr_clamp01((r - 1.0f / d) * (2.0f / r)) * L->col[0];
+        k = fx_clamp01((r - 1.0f / d) * (2.0f / r)) * L->col[0];
     }
     if (*src == FXS_NONE) return 0.0f;
     d = 1.0f / sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
@@ -106,7 +106,7 @@ int turok_fx_shadow_begin(const void *who, const float foot[3], int sun, int dea
         if (s_shape.held[i].frame < h->frame) h = &s_shape.held[i];
     }
     if (h->who != who || h->frame + 4 < s_shape.frame) { h->who = who; h->src = FXS_NONE; h->k = -1.0f; h->was = h->R[0] = h->R[1] = 0.0f; }   /* not seen lately */
-    k = fxr_clamp01((FXS_FAR - d) * (1.0f / (FXS_FAR - FXS_NEAR)));
+    k = fx_clamp01((FXS_FAR - d) * (1.0f / (FXS_FAR - FXS_NEAR)));
     if (dead && !TURFX_LT(0.0f, h->k)) {         /* it is gone: he takes no image from the living */
         h->frame = s_shape.frame;
         return turok_fx_f2i(256.0f * k * h->was);
@@ -114,7 +114,7 @@ int turok_fx_shadow_begin(const void *who, const float foot[3], int sun, int dea
     for (i = FXS_MAX; i > 0 && TURFX_LT(d, s_shape.near_[i - 1]); i--) s_shape.near_[i] = s_shape.near_[i - 1];
     if (TURFX_LT(d, s_shape.near_[i])) s_shape.near_[i] = d;
     if (s_shape.n >= FXS_MAX || !TURFX_LT(d, s_shape.cut)) return 0;
-    k *= fxr_clamp01((s_shape.cut - d) * (1.0f / 60.0f));
+    k *= fx_clamp01((s_shape.cut - d) * (1.0f / 60.0f));
     h->frame = s_shape.frame;
     lk = fxs_light(foot, sun, h->src, &src, dir);
     if (dead) h->k = TURFX_LT(FXS_DIE, h->k) ? h->k - FXS_DIE : 0.0f;
@@ -143,21 +143,6 @@ int turok_fx_shadow_begin(const void *who, const float foot[3], int sun, int dea
 }
 void turok_fx_shadow_end(void) { fxs_drawing(-1); }
 
-/* The mesh's box in the world. */
-static int fxs_world_box(TGfxMesh m, const float *mv, float ctr[3], float ext[3])
-{
-    const float *mn, *mx;
-    int i, k;
-    if (tgfx_mesh_bounds(m, &mn, &mx) <= 0) return 0;
-    for (i = 0; i < 3; i++) {
-        ctr[i] = mv[12 + i]; ext[i] = 0.0f;
-        for (k = 0; k < 3; k++) {
-            ctr[i] += 0.5f * (mn[k] + mx[k]) * mv[4 * k + i];
-            ext[i] += 0.5f * (mx[k] - mn[k]) * __builtin_fabsf(mv[4 * k + i]);
-        }
-    }
-    return 1;
-}
 /* A part's box, turned with him, along the light's axes: a world box would be loose around a long body. With `skin` the box is
  * the posed actor's (the mesh is then only one section of what is drawn), under the matrix it was made for. */
 static int fxs_part_box(FxsActor *a, TGfxMesh m, const float *mv, uint32_t skin)
@@ -184,7 +169,7 @@ static int fxs_part_box(FxsActor *a, TGfxMesh m, const float *mv, uint32_t skin)
 static __attribute__((noinline)) void turok_fx_shadow_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv)
 {
     float ctr[3], ext[3];
-    int i, z;
+    int z;
     if (s_shape.cur >= 0) {
         FxsActor *a = &s_shape.actor[s_shape.cur];
         const uint32_t skin = s_native_draws[s_native_count].skin;   /* the record being staged */
@@ -193,14 +178,9 @@ static __attribute__((noinline)) void turok_fx_shadow_collect(TGfxMesh m, const 
         memcpy(a->part[a->n++].mv, mv, 16 * sizeof(float));
         return;
     }
-    if (s_shape.npiece >= FXS_PIECES || !fxl_receives(mat) || !fxs_world_box(m, mv, ctr, ext)) return;
+    if (s_shape.npiece >= FXS_PIECES || !fx_piece_receives(mat) || !fx_world_box(m, mv, ctr, ext)) return;
     for (z = 0; z < s_shape.nzone; z++) {
-        float d2 = 0.0f;
-        for (i = 0; i < 3; i++) {
-            const float o = __builtin_fabsf(s_shape.zone[z].c[i] - ctr[i]) - ext[i];
-            if (TURFX_LT(0.0f, o)) d2 += o * o;
-        }
-        if (TURFX_LT(d2, s_shape.zone[z].r * s_shape.zone[z].r)) {
+        if (TURFX_LT(fx_box_dist2(ctr, ext, s_shape.zone[z].c), s_shape.zone[z].r * s_shape.zone[z].r)) {
             FxsPiece *p = &s_shape.piece[s_shape.npiece++];
             p->mesh = m; p->grass = g_cfg_fx_grass ? turok_fx_grass_floor(m, mv) : TGFX_NULL;
             p->cull = mat->key.flags & TGFX_MF_CULL_BACK;
@@ -245,14 +225,11 @@ static void fxs_image_mp(const FxsActor *A, const float c[3], const float R[3], 
 }
 /* Piece q in the lit pieces' list, drawn with `mp`. Its rows: object space -> the image (0..1), and along the light through the
  * height ramp (the strip begins at the enemy's middle, c[2]). */
-static FxlDraw *fxs_draw(const FxsActor *A, const FxsPiece *q, const float c[3], const float R[3], const float mp[16])
+static FxPiece *fxs_draw(const FxsActor *A, const FxsPiece *q, const float c[3], const float R[3], const float mp[16])
 {
-    FxlDraw *d = &s_piece.draw[s_piece.n++];
+    FxPiece *d = fx_piece_add(q->mesh, mp, q->cull, TURFX_LIGHT_MAX);
     const float ir[3] = { 0.5f / R[0], 0.5f / R[1], 1.0f / R[2] };
     int i, k;
-    memset(&d->d, 0, sizeof d->d);
-    d->mesh = q->mesh; d->cull = q->cull;
-    memcpy(d->mp, mp, sizeof d->mp);
     for (k = 0; k < 4; k++) {
         float v[3];
         for (i = 0; i < 3; i++) {
@@ -265,7 +242,6 @@ static FxlDraw *fxs_draw(const FxsActor *A, const FxsPiece *q, const float c[3],
         d->d.fx[3][k] = v[1] + (k == 3 ? 0.5f : 0.0f);
         d->d.fx[4][k] = (v[2] + (k == 3 ? 1.0f / 64.0f - 0.8f : 0.0f)) * 35.0f;
     }
-    d->d.fx[1][3] = 1.0f;
     return d;
 }
 
@@ -289,7 +265,7 @@ void turok_fx_stage_shadows(void)
     w = m;                                       /* a world piece in an image: how far the light gets */
     w.key.combine = (uint16_t) TGFX_CC_MODULATERGBA;
     w.key.render  = (uint16_t) TGFX_RM_FX_LIGHT;
-    w.key.flags   = TGFX_MF_GLOWLIGHT | TGFX_MF_SHADE | TGFX_MF_REACH | TGFX_MF_TEX1 | TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T | TGFX_MF_NO_MIP;
+    w.key.flags   = FX_PIECE_FLAGS | TGFX_MF_SHADE | TGFX_MF_REACH;
     w.tex1 = s_shape.strip;
     for (p = 0; p < s_shape.npiece; p++) s_shape.piece[p].hit = 0;
     for (a = 0; a < s_shape.n; a++) {
@@ -318,7 +294,7 @@ void turok_fx_stage_shadows(void)
         }
         for (p = 0; p < s_shape.npiece && s_piece.n < TURFX_LIGHT_MAX; p++) {
             FxsPiece *q = &s_shape.piece[p];
-            FxlDraw *d;
+            FxPiece *d;
             float mp[16];
             for (i = 0; i < 3; i++) {            /* the piece's box against the shadow's, along its three axes */
                 const float *x = A->ax[i];
@@ -355,11 +331,11 @@ void turok_fx_stage_shadows(void)
             int over;
             if (!((q->hit >> a) & 1)) continue;
             for (over = 0; over < (q->grass != TGFX_NULL ? 2 : 1) && s_piece.n < TURFX_LIGHT_MAX; over++) {      /* the ground, and over its blades (fx_worldpiece.inc) */
-                FxlDraw *d = fxs_draw(A, q, c[a], R[a], q->mp);
+                FxPiece *d = fxs_draw(A, q, c[a], R[a], q->mp);
                 if (over) d->mesh = q->grass;
                 d->d.bit = FXS_BIT; d->d.sil = (uint8_t) (a + 1); d->d.over = (uint8_t) over;
-                d->mp[14] += fxl_pull(over, q->ctr[1]);
-                m.key.flags = d->cull | TGFX_MF_GLOWLIGHT | TGFX_MF_SHADE | TGFX_MF_TEX1 | TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T | TGFX_MF_NO_MIP;
+                d->mp[14] += fx_piece_pull(over, q->ctr[1]);
+                m.key.flags = d->cull | FX_PIECE_FLAGS | TGFX_MF_SHADE;
                 d->idx1 = turok_fx_stage_mesh_mp(d->mesh, &m, &st, d->mp);
             }
         }

@@ -26,8 +26,6 @@ static struct {
     unsigned trimmed;                   /* ... emitters whose halo hit the area floor */
 } s_glow;
 
-static int fxgm_lum(const uint8_t *p) { return (p[0] * 77 + p[1] * 150 + p[2] * 28) >> 8; }
-
 /* The entry of a source content hash, or NULL. */
 static FxgMask *fxgm_find(uint64_t hash)
 {
@@ -50,7 +48,7 @@ static int fxgm_needs_mask(const uint8_t *rgba, int n)
     int i, over = 0;
     for (i = 0; i < n; i++) {
         const uint8_t *p = rgba + (size_t) i * 4;
-        if (fxgm_lum(p) > (int) p[3] + FXGM_MARGIN) over++;
+        if (fx_luminance(p) > (int) p[3] + FXGM_MARGIN) over++;
     }
     return over * 20 > n;           /* > 5 % of the texels (the star frames: 24 %; flames: 0 %) */
 }
@@ -76,7 +74,7 @@ void turok_fx_tex_created(TGfxTex tex, int w, int h, const uint8_t *rgba, uint64
     if (!e->bits) return;
     for (i = 0; i < n; i++) {
         const uint8_t *p = rgba + (size_t) i * 4;
-        int l = fxgm_lum(p);
+        int l = fx_luminance(p);
         e->bits[i] = (uint8_t) (l > (int) p[3] ? l : p[3]);   /* the union mask: max(alpha, luminance) */
     }
     e->hash = content_hash; e->src = tex; e->mask = TGFX_NULL;
@@ -107,22 +105,6 @@ static __attribute__((noinline)) TGfxTex turok_fx_halo_mask(TGfxTex src)
 /* The halo of one flame or shot: additive draws of the emitter's largest sprite, enlarged and feathered, depth-tested against
  * the world: a halo behind a wall or its own torch pillar is hidden. */
 
-static void turok_fx_overlay_material(TGfxMaterial *m, TGfxDrawState *st)
-{
-    memset(m, 0, sizeof *m);
-    m->key.combine = (uint16_t) TGFX_CC_MODULATERGBA;        /* texel * vertex colour, both pipes */
-    m->key.render  = (uint16_t) TGFX_RM_FX_ADD;              /* additive, depth-tested: occlusion holds */
-    m->key.flags   = TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T;
-    m->prim[0] = m->prim[1] = m->prim[2] = m->prim[3] = 255;
-    m->env[0] = m->env[1] = m->env[2] = m->env[3] = 255;
-    m->tex_scale_s = m->tex_scale_t = 1.0f;
-    *st = *tgfx_drawstate_get_frame();
-    st->gf = 0; st->df = 0; st->cy2 = 0;
-    st->dt = 1; st->du = 0; st->dc = 1; st->dsp = 0;
-    st->zm = (uint8_t) TGFX_ZMODE_OPA;                        /* strict depth test and no decal pull: the halo lies in the plane of its sprite, which writes no depth, and a pull
- * would show it through the pillar in front of the flame */
-}
-
 #define TURFX_HALO_AREA    2.0f       /* total halo area per eye, NDC units (the screen is 4) */
 /* One draw per emitter: a tight bright rim (IN) under a wider soft one (OUT); fx_glow 2 adds a third, very soft one (FAR). The
  * sprite's wrap and mirror bits come along: its texcoords run past 1 where it mirrors. The area budget (nearest first) keeps
@@ -148,7 +130,9 @@ static __attribute__((noinline)) void turok_fx_build_halos(void)
     int i, L, k;
     if (!s_src.n) return;
     /* the sources are already nearest-first (turok_fx_sources_finish sorted them and moved the halos with them) */
-    turok_fx_overlay_material(&m, &st);
+    /* strict depth test and no decal pull: the halo lies in the plane of its sprite, which writes no depth, and a pull would show
+     * it through the pillar in front of the flame */
+    fx_overlay(&m, &st, TGFX_CC_MODULATERGBA, TGFX_RM_FX_ADD, 0, TGFX_ZMODE_OPA);
     for (i = 0; i < s_src.n; i++) {
         const TurokFxSource *src = &s_src.list[i];
         const TurokFxHalo *h = &s_src.sprite[i];
