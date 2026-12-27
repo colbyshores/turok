@@ -85,6 +85,8 @@ int g_cfg_fx_lights; static void turok_fx_light_update(void) {} static void turo
 static void turok_fx_shadow_end_frame(void) {}   /* tools/test_fx_shadow.py */
 static void turok_fx_heat_end_frame(void) {}
 static void turok_fx_grass_end_frame(void) {}   /* the ground detail (09_fxgrass.inc): tools/test_fx_grass.py */
+static void turok_fx_light_level(void) {} static void turok_fx_grass_level(int l) { (void) l; }
+static void turok_sunlight_level(int l, const uint8_t a[3], const uint8_t d[3], const signed char v[3]) { (void) l; (void) a; (void) d; (void) v; }
 static TGfxDrawState s_frame_state;
 const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_frame_state; }
 static float s_eye[3] = { 100, 60, 100 };

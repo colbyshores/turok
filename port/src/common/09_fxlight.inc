@@ -175,7 +175,7 @@ void turok_fx_stage_lights(void)
     }
 }
 
-/* A level is loaded (09_sunlight.inc's level hook): its flames are not the last one's. */
+/* A level is loaded (turok_fx_level): its flames are not the last one's. */
 static void turok_fx_light_level(void) { s_fxl_nlight = 0; memset(s_fxl_flame, 0, sizeof s_fxl_flame); }
 
 /* The game draws no flame off the screen, so one that is missing there may still burn. */

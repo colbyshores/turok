@@ -927,30 +927,53 @@ static __attribute__((noinline)) void turok_fx_shadow_stretch(float mp[16])
     s_fx_shadows_drawn++;
 }
 
+static void turok_fx_round_end_frame(void) { s_fx_shadows_drawn = 0; s_fx_sh_ok = -1; }
+
+static void turok_fx_water_end_frame(void)
+{
+    g_turok_fx_water_cur = NULL;
+    s_fx_water_n = 0;
+    s_fx_water_cursor = 0;
+}
+
+static void turok_fx_sources_end_frame(void)
+{
+    int i;
+    for (i = 0; i < s_fx_src_n; i++) s_fx_halo[i].valid = 0;   /* representatives die with their sources */
+    s_fx_src_n = 0;
+    s_fx_src_final = 0;
+}
+
 /* ============================ the frame boundary ============================ */
 static void turok_fx_heat_end_frame(void);   /* common/09_fxheat.inc */
 static void turok_fx_grass_end_frame(void);  /* common/09_fxgrass.inc */
 static void turok_fx_wrefl_end_frame(void);  /* common/09_fxwater.inc */
 static void turok_fx_light_end_frame(void);  /* common/09_fxlight.inc */
 static void turok_fx_shadow_end_frame(void); /* common/09_fxshadow.inc */
-static void turok_fx_water_level(int level);  /* common/09_fxwater.inc: 09_sunlight.inc's level hook */
-static void turok_fx_light_level(void);      /* common/09_fxlight.inc: the same hook */
 static __attribute__((noinline)) void turok_fx_end_frame(void)
 {
     turok_fx_heat_end_frame();
     turok_fx_grass_end_frame();
     turok_fx_light_end_frame();
     turok_fx_shadow_end_frame();
+    turok_fx_round_end_frame();
     turok_fx_wrefl_end_frame();
+    turok_fx_water_end_frame();
+    turok_fx_sources_end_frame();
     g_turok_fx.sky_valid = s_fx_sky_fresh;
     s_fx_sky_fresh = 0;
     g_turok_fx.view_valid = 0;
-    g_turok_fx_water_cur = NULL;
-    s_fx_water_n = 0;
-    s_fx_water_cursor = 0;
-    {   int i; for (i = 0; i < s_fx_src_n; i++) s_fx_halo[i].valid = 0; }   /* representatives die with their sources */
-    s_fx_src_n = 0;
-    s_fx_src_final = 0;
-    s_fx_shadows_drawn = 0;
-    s_fx_sh_ok = -1;
+}
+
+/* ============================ a level loads ============================ */
+static void turok_fx_water_level(int level);  /* common/09_fxwater.inc */
+static void turok_fx_light_level(void);       /* common/09_fxlight.inc */
+static void turok_fx_grass_level(int level);   /* common/09_fxgrass.inc */
+static void turok_sunlight_level(int level, const uint8_t amb[3], const uint8_t dcol[3], const signed char dir[3]);   /* 09_sunlight.inc */
+void turok_fx_level(int level, const uint8_t amb[3], const uint8_t dcol[3], const signed char dir[3])
+{
+    turok_fx_water_level(level);
+    turok_fx_light_level();
+    turok_fx_grass_level(level);
+    turok_sunlight_level(level, amb, dcol, dir);
 }

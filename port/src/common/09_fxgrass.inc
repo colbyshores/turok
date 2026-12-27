@@ -854,11 +854,11 @@ static void fxg_mask_attach(FxgInst *in, const uint8_t *e)
     in->mrow[3] = 0.0f;
 }
 
-/* The level being loaded (turok_sunlight_level, CScene__LevelInfoReceived: cold). The instance cache is flushed (its
+/* A level loads (turok_fx_level: cold). The instance cache is flushed (its
  * water and masks belong to the old level), and the level's mask blob is read while the ground detail is on (else at
  * its first staged frame). A respawn or a reload of the same level keeps everything. */
 static int s_fxg_level = -1;
-void turok_fx_grass_level(int level)
+static void turok_fx_grass_level(int level)
 {
     int i;
 #if TUROK_DEV && !defined(PLATFORM_3DS)

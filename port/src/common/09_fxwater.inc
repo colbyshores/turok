@@ -36,7 +36,6 @@ const TurokFxWreflDraw *g_turok_fx_wrefl_cur;
 
 static int      s_fxw_level = -1;
 static uint32_t s_fxw_frame;
-/* 09_sunlight.inc's level hook forwards the level number (every level load, before the level's sections). */
 static void turok_fx_water_level(int level) { s_fxw_level = level; }
 
 /* ============================ the pools (the level's water regions) ============================ */

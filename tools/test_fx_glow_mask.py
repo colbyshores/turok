@@ -61,6 +61,8 @@ static void turok_fx_wrefl_stage(void) {}
 static void turok_fx_wrefl_end_frame(void) {}
 static void turok_fx_wbake_stage(void) {}
 static void turok_fx_water_level(int l) { (void) l; }
+static void turok_fx_light_level(void) {} static void turok_fx_grass_level(int l) { (void) l; }
+static void turok_sunlight_level(int l, const uint8_t a[3], const uint8_t d[3], const signed char v[3]) { (void) l; (void) a; (void) d; (void) v; }
 static int turok_fx_wrefl_assign(int e, TGfxMesh m, const float *b, const float *mv) { (void)e;(void)m;(void)b;(void)mv; return 1; }
 static TGfxDrawState s_frame_state;
 const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_frame_state; }

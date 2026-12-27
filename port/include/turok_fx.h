@@ -285,6 +285,10 @@ void turok_fx_stage_overlays(void);
 /* The crosshair (common/10_crosshair.inc): right after the overlays, before the weapon; onscrn.c decides when. */
 void turok_crosshair_stage(int dot);
 
+/* A level loads: every effect's per-level data. CScene__LevelInfoReceived, before the real-time light is set up. The light
+ * is the level's own; fx_sunlight's step is latched here until a different level loads (one curve for all its sections). */
+void turok_fx_level(int level, const uint8_t amb[3], const uint8_t dcol[3], const signed char dir[3]);
+
 /* ---- seam 5: per-level render-side lighting (common/09_sunlight.inc) ---- */
 #define TURFX_SUNLIGHT_MAX 3
 /* A level counts as sunlit when at least 1 in TURFX_SUNLIGHT_SUN_SHARE of its collision regions carries the flag
@@ -293,9 +297,6 @@ void turok_crosshair_stage(int dot);
 int  turok_sunlight_is_sunlit(int sun_regions, int regions);
 /* CScene__CollisionReceived: the level's region census (read through GetDataPtr: no cache age, no LRU move). */
 void turok_sunlight_regions(int sun_regions, int regions);
-/* CScene__LevelInfoReceived, before the real-time light is set up: latch fx_sunlight for this level. The step
- * read here holds until a different level loads, so every section of one level is baked with one curve. */
-void turok_sunlight_level(int level, const uint8_t amb[3], const uint8_t dcol[3], const signed char dir[3]);
 /* CScene__SetupRealTimeLight: scale the actor light record (col and colc of the ambient and the directional
  * light) for the latched step. No-op while inactive. */
 void turok_sunlight_actor(uint8_t amb[3], uint8_t ambc[3], uint8_t dcol[3], uint8_t dcolc[3]);
@@ -375,9 +376,6 @@ void turok_fx_grass_section(TGfxMesh ground, uint64_t hash, const TGfxVtxN64 *v,
 /* textload.c, when the engine publishes a texture for (set address, bitmap): tag the handle when it is a grass
  * identity. Called once per texture change, not per draw. */
 void turok_fx_grass_tex_note(TGfxTex tex, const void *rpset, int bitmap);
-/* The level being loaded (09_sunlight.inc's turok_sunlight_level, called from CScene__LevelInfoReceived): the grass
- * flushes its per-instance cache and reads the level's baked masks (grass_masks.pak) while it is on. */
-void turok_fx_grass_level(int level);
 /* scene.c, after CScene__DrawEnvironment: stage the frame's grass (one record per grass section in range), so the
  * shells draw after the opaque ground and before the actors and the translucent water. */
 void turok_fx_stage_grass(void);

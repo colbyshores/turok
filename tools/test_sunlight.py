@@ -44,7 +44,7 @@ if m:
 cr = re.search(r"void CScene__CollisionReceived\(CScene \*pThis, CCacheEntry \*\*ppceTarget\)\n\{(.*?)\n\}", scene, re.S)
 ok(cr is not None and "CScene__SunlightCensus(pThis);" in cr.group(1), "the census runs when the collision arrives")
 li = re.search(r"void CScene__LevelInfoReceived\(.*?\n\}", scene, re.S)
-ok(li is not None and li.group(0).find("turok_sunlight_level(") < li.group(0).find("CScene__SetupRealTimeLight(pThis)"),
+ok(li is not None and li.group(0).find("turok_fx_level(") < li.group(0).find("CScene__SetupRealTimeLight(pThis)"),
    "the level latch runs before the real-time light is set up")
 rt = re.search(r"void CScene__SetupRealTimeLight\(CScene \*pThis\)\n\{(.*?)\n\}", scene, re.S)
 ok(rt is not None and "turok_sunlight_actor(thelight.a.l.col, thelight.a.l.colc, thelight.l[0].l.col, "
@@ -67,7 +67,7 @@ for f in sorted((repo / "src/PR/tengine").glob("*.c")) + sorted((repo / "port/sr
         mm = re.search(r"\bturok_sunlight_(\w+)\(", ln)
         if mm and not ln.lstrip().startswith(("/*", "*", "//")) and "void turok_sunlight" not in ln:
             calls.append((f.name, mm.group(1)))
-allowed = {("scene.c", "regions"), ("scene.c", "level"), ("scene.c", "actor"), ("geometry.c", "section"),
+allowed = {("scene.c", "regions"), ("08_fx.inc", "level"), ("scene.c", "actor"), ("geometry.c", "section"),
            ("sun.c", "level_sunlit")}   # the last only reads the census (the light shafts' gate)
 ok(set(calls) == allowed, "the seam is called only from the three load-time hooks: %s" % sorted(set(calls)))
 
@@ -80,9 +80,6 @@ prog = r'''
 #include "turok_dev.h"
 int g_cfg_fx_sunlight, g_cfg_debug;
 void turokLog(const char *fmt, ...) { (void) fmt; }
-void turok_fx_grass_level(int level) { (void) level; }   /* the ground detail's per-level hook (09_fxgrass.inc) */
-static void turok_fx_water_level(int l) { (void) l; }
-static void turok_fx_light_level(void) {}   /* the water reflection's level hook (09_fxwater.inc) */
 #include "%SRC%"
 static int fail;
 static void ok(int c, const char *w) { printf("%-78s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }

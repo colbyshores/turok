@@ -1122,7 +1122,7 @@ void CScene__LevelInfoReceived(CScene *pThis, CCacheEntry **ppceTarget)
 
 
 	/* fx_sunlight: latch the step for this level from its own light (the census came with the collision) */
-	turok_sunlight_level(pThis->m_nLevel, pThis->m_LevelInfo.m_AmbientLight, pThis->m_LevelInfo.m_DirectionalLight,
+	turok_fx_level(pThis->m_nLevel, pThis->m_LevelInfo.m_AmbientLight, pThis->m_LevelInfo.m_DirectionalLight,
 	                     pThis->m_LevelInfo.m_Direction);
 
 	// set up real-time light
