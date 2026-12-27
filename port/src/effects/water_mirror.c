@@ -16,6 +16,7 @@
 static struct {
     int      set;          /* there is a mirrored plane; the first one is taken at once */
     float    h;            /* its height */
+    float    top;          /* the highest water that shows it */
     float    k;            /* the share of the reflections that shows: under 1 while the plane changes */
     int      shown;        /* reflections drawn in the last frame */
     uint32_t clk; float clks;
@@ -49,18 +50,56 @@ static float mirror_corner(const float m[16], const float ur[3], int k)
 {
     return (ur[0] * m[3] + ur[1] * m[7] + ur[2] * m[11] + m[15]) / (ur[0] * m[k] + ur[1] * m[4 + k] + ur[2] * m[8 + k] + m[12 + k]);
 }
-float turok_fx_mirror_spread(const float ur[3])
+/* The image's scale for this view (tgfx_mirror_scale). A lookup's shift goes with 1 / w, so the nearest water that can be in view decides:
+ * where the view's lowest corner ray meets the plane. An eye that swims is 13 units over the water. */
+static void mirror_fit(const float m[16], const float eye[3], float k[2])
 {
-    float wide[2], c;
-    tgfx_mirror_scale(wide);
-    c = mirror_corner(turok_stage_projection(), ur, 0) / wide[0];
-    return TURFX_LT(1.0f, c) ? c : 1.0f;
+    const float up = eye[1] - s_mirror.top - FXW_LIFT;
+    float near_[2], A, B, down = -m[7];
+    int i;
+    for (i = 0; i < 2; i++) down += fabsf(m[4 + i]) / (m[i] * m[i] + m[4 + i] * m[4 + i] + m[8 + i] * m[8 + i]);
+    near_[1] = TURFX_LT(up, down * 1.0e4f) ? up / down : 1.0e4f;
+    if (TURFX_LT(near_[1], 1.0f)) near_[1] = 1.0f;
+    water_depth_line(m, eye, &A, &B);
+    near_[0] = A * near_[1] + B;
+    tgfx_mirror_scale(near_, FXW_RIPPLE_AMP / near_[1], k);
+}
+/* The least forward per side of a view's four corner rays, seen from above: how far round it reaches (0 = to the side and beyond). */
+static float mirror_reach(const float ray[4][2], const float side[2], const float fwd[2])
+{
+    float least = 1.0e9f;
+    int i;
+    for (i = 0; i < 4; i++) {
+        const float s = fabsf(ray[i][0] * side[0] + ray[i][1] * side[1]), f = ray[i][0] * fwd[0] + ray[i][1] * fwd[1];
+        if (TURFX_LT(f, least * s)) least = f / (TURFX_LT(1.0e-3f, s) ? s : 1.0e-3f);
+    }
+    return least;
+}
+float turok_fx_mirror_spread(const float c[15])
+{
+    const float *m = turok_stage_projection();
+    float k[2], fan[4][2], img[4][2], side[2], fwd[2], a, b;
+    int i, j;
+    turok_fx_view_now();
+    mirror_fit(m, g_turok_fx.eye, k);
+    side[0] = c[6] - c[3]; side[1] = c[8] - c[5];
+    fwd[0] = -side[1]; fwd[1] = side[0];
+    if (TURFX_LT(m[3] * fwd[0] + m[11] * fwd[1], 0.0f)) { fwd[0] = -fwd[0]; fwd[1] = -fwd[1]; }
+    for (i = 0; i < 4; i++) for (j = 0; j < 2; j++) {
+        const int r = j * 2;                                /* x, z */
+        const float n0 = m[0] * m[0] + m[4] * m[4] + m[8] * m[8], n1 = m[1] * m[1] + m[5] * m[5] + m[9] * m[9];
+        fan[i][j] = c[3 * i + 3 + r] - c[r];
+        img[i][j] = m[4 * r + 3] + ((i & 1) ? m[4 * r] : -m[4 * r]) / (n0 * k[0]) + ((i & 2) ? m[4 * r + 1] : -m[4 * r + 1]) / (n1 * k[1]);
+    }
+    a = mirror_reach((const float (*)[2]) fan, side, fwd);
+    b = mirror_reach((const float (*)[2]) img, side, fwd);
+    if (!TURFX_LT(0.0f, a)) return 1.0f;
+    return TURFX_LT(a, b) ? 1.0f : (TURFX_LT(a, 2.0f * b) ? a / b : 2.0f);
 }
 /* The part of the image the drawn water can show (x0, y0, x1, y1): the scenery outside it is skipped by the game's walk.
  * `m` is the image's projection. In units of the game's view corners, +-1 = the corner `ur` (up right, a world point),
  * which lies outside the screen. 0 = no part. */
-static const float k_rect_pad[2] = { 0.22f, 0.1f };   /* the shifts: sideways the 3D's too (the image's margin, tgfx_mirror_scale) */
-static int mirror_rect(const float m[16], const float ur[3], float r[4])
+static int mirror_rect(const float m[16], const float ur[3], const float wide[2], float r[4])
 {
     const float *box;
     float h;
@@ -85,7 +124,8 @@ static int mirror_rect(const float m[16], const float ur[3], float r[4])
     for (k = 0; k < 2; k++) {
         const float c = mirror_corner(m, ur, k);
         const float edge = TURFX_LT(1.0f, c) ? c : 1.0f;     /* the image's, where it is wider than the corners */
-        const float lo = (r[k] - k_rect_pad[k]) * c, hi = (r[2 + k] + k_rect_pad[k]) * c;
+        const float pad = TURFX_LT(wide[k], 0.9f) ? 1.0f - wide[k] : 0.1f;       /* the shifts: the image's margin */
+        const float lo = (r[k] - pad) * c, hi = (r[2 + k] + pad) * c;
         r[k] = TURFX_LT(-edge, lo) ? lo : -edge;
         r[2 + k] = TURFX_LT(hi, edge) ? hi : edge;
     }
@@ -142,8 +182,9 @@ static int mirror_plane_pick(void)
 int turok_fx_mirror_begin(const float ur[3], float *h, float rect[4])
 {
     const TurokFxFrame *f = &g_turok_fx;
-    float m[16], wide[2];
-    int i;
+    float m[16], wide[2], top;
+    const float *box;
+    int i, g = 0;
     s_mirror.image = 0;
     if (g_cfg_fx_water != TURFX_WATER_MIRROR || !tgfx_mirror_available()) { s_mirror.set = 0; return 0; }
     turok_fx_view_now();
@@ -151,9 +192,11 @@ int turok_fx_mirror_begin(const float ur[3], float *h, float rect[4])
     *h = s_mirror.h;
     memcpy(s_mirror.save, turok_stage_projection(), sizeof s_mirror.save);
     memcpy(m, s_mirror.save, sizeof m);
-    tgfx_mirror_scale(wide);
+    for (s_mirror.top = s_mirror.h; water_in_view(&g, &box, &top); )
+        if (mirror_same_plane(top, s_mirror.h) && TURFX_LT(s_mirror.top, top)) s_mirror.top = top;
+    mirror_fit(m, f->eye, wide);
     for (i = 0; i < 16; i += 4) { m[i] *= wide[0]; m[i + 1] *= wide[1]; }
-    if (!mirror_rect(m, ur, rect)) return 0;
+    if (!mirror_rect(m, ur, wide, rect)) return 0;
     s_mirror.image = 1;
     for (i = 0; i < 3; i++) { const uint8_t c = tgfx_drawstate_get_frame()->fog[i]; s_mirror.fog[i] = (uint8_t) ((c & 0xF8) | (c >> 5)); }   /* RGB5551, as the frame's clear */
     mirror_clip_plane(m, f->eye, *h, s_mirror.clip);

@@ -125,7 +125,7 @@ static TGfxNativeDraw s_native_draws[64]; static uint32_t s_native_count;
 static int s_copies;
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1) { (void) x0; (void) x1; s_copies++; return ++s_native_count; }
 int tgfx_mirror_available(void) { return 1; }
-static float s_wide[2] = { 400.0f / 512, 240.0f / 256 }; void tgfx_mirror_scale(float k[2]) { k[0] = s_wide[0]; k[1] = s_wide[1]; }
+static float s_wide[2] = { 400.0f / 512, 240.0f / 256 }; void tgfx_mirror_scale(const float water[2], float ripple, float k[2]) { k[0] = s_wide[0]; k[1] = s_wide[1]; }
 static int s_nat_mp_valid; static int s_ops[8]; static int s_strength;
 uint32_t turok_native_stage_op(uint8_t kind) { s_ops[kind]++; return ++s_native_count; }
 static int s_wrefl_draws, s_bad_draw, s_warp_draws, s_mir_draws, s_bad_depth; static float s_last_ty;

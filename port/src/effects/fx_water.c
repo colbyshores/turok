@@ -402,9 +402,7 @@ static __attribute__((noinline)) int fxw_group_build(FxwGroup *G, int fine)
 /* ============================ the overlay draws ============================
  * One draw per group: the wobble of the surface and what it reflects. It lies FXW_LIFT over the water: the decal depth bias is a constant
  * in stored depth, on the 3DS 30 units at 300 and hundreds at 1000, and the reflection would show through the banks. */
-#define FXW_LIFT 1.0f
 #define FXW_RIPPLE_TILT  0.035f   /* the cube reflection's ripple: the normal's tilt (radians, about) */
-#define FXW_RIPPLE_AMP   1.5f     /* the mirror's: a shift of AMP * (render width) / w pixels, as the wobble's */
 #define FXW_WARP_AMP     0.6f     /* the wobble, A: a shift of A * (render width) / w pixels: 400 pixels wide, 30 units away: 8 */
 #define FXW_WARP_LOW     24.0f    /* an eye lower over the water than this has a smaller shift: at most 16 pixels, what the PICA's scene copy
                                    * holds past the picture's edge (gfx_citro3d.cpp COPY_EDGE) */

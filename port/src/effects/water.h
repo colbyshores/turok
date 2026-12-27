@@ -9,6 +9,8 @@ typedef struct { float elev, box[4]; } WaterPool;    /* one of the level's water
 /* ---- fx_water ---- */
 /* The next group of water in view this frame from *i on: its box and height. 0 = no more. */
 int water_in_view(int *i, const float **box, float *h);
+#define FXW_LIFT 1.0f                         /* the overlay lies this far over the water */
+#define FXW_RIPPLE_AMP 1.5f                   /* the mirror's ripple: a shift of at most AMP * (render width) / w pixels, as the wobble's */
 int water_level(void);                        /* the level loaded */
 #define FXW_REG_MAX 4096                      /* water triangles read of one level */
 

@@ -4772,7 +4772,7 @@ void CScene__DrawSky(CScene *pThis)
 	 * distance, so a larger fan would be sheared. The world reaches farther and stands before it. */
 	if (turok_far_split()) skyClampDrawdist = 0;
 	if (g_cfg_fx_water == TURFX_WATER_MIRROR)
-		spread = turok_fx_mirror_spread(&skyCorners[2].x);
+		spread = turok_fx_mirror_spread(&skyCorners[0].x);
 	sideX = skyCorners[2].x - skyCorners[1].x;
 	sideZ = skyCorners[2].z - skyCorners[1].z;
 

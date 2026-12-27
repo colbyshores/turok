@@ -89,7 +89,9 @@ extern const TurokFxWaterOverlay *g_turok_fx_water_over;   /* valid for one TGFX
  * draw. `clip` is the water plane in the mirrored clip space: what has dot(clip, position) < 0 lies under it and is cut. */
 void tgfx_mirror_on(const float clip[4], const uint8_t fog[3]);
 void tgfx_mirror_off(void);
-void tgfx_mirror_scale(float k[2]);       /* the image is wider than the view: clip x and y are drawn into it times k (1 = no margin) */
+/* The image is wider than the view: clip x and y are drawn into it times k (1 = no margin), so that no lookup leaves it. `water` = the clip z and w
+ * of the nearest water in view, `ripple` = the ripple's largest shift there, of the view's width. Before _on. */
+void tgfx_mirror_scale(const float water[2], float ripple, float k[2]);
 int  tgfx_mirror_available(void);        /* 0 = the backend has no memory for the image: every pool shows the sky */
 
 /* ============================ the heat warp ============================

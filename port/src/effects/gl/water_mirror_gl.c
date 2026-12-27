@@ -58,7 +58,7 @@ void tgfx_mirror_off(void)
     g_tgfx_gl_target = TGFX_GL_FRAME;
 }
 int tgfx_mirror_available(void) { return 1; }
-void tgfx_mirror_scale(float k[2]) { k[0] = k[1] = 1.0f; }
+void tgfx_mirror_scale(const float water[2], float ripple, float k[2]) { (void) water; (void) ripple; k[0] = k[1] = 1.0f; }
 
 void fx_gl_mirror_use(const TurokFxWaterMirror *m)
 {
