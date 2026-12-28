@@ -128,6 +128,16 @@ static bool sTopWants2x;             // the setting the targets were last made f
 static bool sWideCfgPrev;            // the wide setting the wish was last computed against
 static int  sWidePending;            // consecutive frames the wish has disagreed with the mode
 static bool sWideGiveUp;             // wide mode failed once (VRAM, or the LCD mode refused): no more attempts this run
+static bool sTopBroken;              // the last remake left NO top target: topTargetsFollow retries the remake every frame
+
+// A remake that could not make ANY top target: the renderer has nothing to draw into. Log ONCE —
+// topTargetsFollow calls the remake again every frame until one succeeds, and a log line per frame would
+// be an SD write per frame on the appliance card (CLAUDE.md 11.2).
+static void topTargetsFail(void) {
+    if (sTopBroken) return;
+    sTopBroken = true;
+    turokLog("[tgfx3ds] top targets FAILED to allocate: retrying the remake every frame");
+}
 
 // Remake the top targets for the wanted mode. Only ever called between frames (the caller checks
 // gfx_citro3d_in_frame). Deleting a target that is bound to a screen output drains the GPU command queue
@@ -157,20 +167,27 @@ static void topTargetsSet(bool wide, bool aa) {
         if (topTargetsMake(true, scale)) {
             gfxSet3D(false);
             gfxSetWide(true);
-            if (gfxIsWide()) return;
+            if (gfxIsWide()) { sTopBroken = false; return; }
             turokLog("[tgfx3ds] gfxSetWide(true) did not take: wide mode off for this run");
             sWideGiveUp = true;
             C3D_RenderTargetDelete(sTopLeft);            // the wide target the panel will not drive
             sTopLeft = NULL;
+            sWideActive = false; sTopH = 400;            // the state must not claim wide without its target
         } else {
             turokLog("[tgfx3ds] 800px targets %dx800 did not fit in VRAM: wide mode off for this run", 240 * scale);
             sWideGiveUp = true;
         }
-        if (!topTargetsMake(false, scale)) topTargetsMake(false, 1);
-        return;                                          // the mode never moved: still the old non-wide one
+        if (topTargetsMake(false, scale) || topTargetsMake(false, 1)) { sTopBroken = false; return; }
+        topTargetsFail();                                // the mode never moved: still the old non-wide one
+        return;
     }
-    if (!topTargetsMake(false, scale)) { topTargetsMake(false, 1); return; }   // the old 2x-then-1x fallback
-    gfxSetWide(false);   // out of wide: the per-frame gfxSet3D re-enables stereo if the slider is up
+    if (topTargetsMake(false, scale) || topTargetsMake(false, 1)) {
+        gfxSetWide(false);   // out of wide: the per-frame gfxSet3D re-enables stereo if the slider is up
+        sTopBroken = false;
+        return;
+    }
+    sWideActive = false; sTopH = 400;                    // no targets at all: nothing here claims wide
+    topTargetsFail();
 }
 
 // ── 800px wide mode (issue #8) ──────────────────────────────────────────────────────────────
@@ -196,7 +213,8 @@ static void topTargetsFollow(float slider) {
     else                      want = slider <= WIDE_ON_S;     // enter wide only clearly below it
     if (want == sWideActive) {
         sWidePending = 0;
-        if (want2x != sTopWants2x) topTargetsSet(want, want2x);   // the antialiasing row changed
+        // the antialiasing row changed, OR the last remake left no targets at all: retry every frame
+        if (!sTopLeft || want2x != sTopWants2x) topTargetsSet(want, want2x);
         return;
     }
     if (!cfgChanged && supported && ++sWidePending < WIDE_DEBOUNCE) return;

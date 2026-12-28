@@ -55,7 +55,12 @@ static int c3d_expand_lines(const TGfxVtxDyn *v, int nv, const float *mp, float 
         vw = (s_vp[2] > 0) ? (float) s_vp[2] : (float) tw;
         vh = (s_vp[3] > 0) ? (float) s_vp[3] : (float) th;
     }
-    const float hw = vw * 0.5f, hh = vh * 0.5f;
+    /* Wide mode (issue #8): the top's LOGICAL width is 800 while the panel is physically 400 with 1:2
+     * pixels. The perpendicular and the thickness are computed in PHYSICAL pixels so half_px is isotropic
+     * and a vertical line is as thick as a horizontal one; the offset's NDC x divides by the viewport's
+     * PHYSICAL half-width. The bottom screen has no wide mode. */
+    const float hw = vw * 0.5f * ((!s_c3d_bottom && gfx3dsTopHeight() > 400) ? 0.5f : 1.0f);
+    const float hh = vh * 0.5f;
     const float n64_px = (width_px > 0.0f) ? width_px : 1.5f;   /* gfx_sp_line3d's (1.5 + wd/2), wd == 0 */
     const float half_px = n64_px * 0.5f * (vh / 240.0f);
     const int is2d = (g_turok_proj_is_2d != 0);

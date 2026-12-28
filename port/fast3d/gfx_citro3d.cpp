@@ -589,8 +589,13 @@ static __attribute__((noinline)) void copyRows(C3D_RenderTarget *t, int r0, int 
     if (sCopyCols[0] >= COPY_EDGE)
         GX_TextureCopy((u32 *)bottom, dim, (u32 *)(bottom - edgeB), dim, size, GX_TRANSFER_RAW_COPY(1));
     if (r1 == sTopH / 8) {      // the picture's last tile row: 50, or 100 in wide mode
+        // The ROW repeat covers COPY_EDGE PHYSICAL rows: a wide-mode row is half a physical row and the
+        // displacement reach is physical (heat FXH_A_DISP_R x 400 = 9.6 physical = 19.2 wide rows; water
+        // FXW_WARP_LOW caps its shift at 16 physical = 32 wide rows). The 1024-row wide texture has room
+        // (800 + 32 <= 1024). The COLUMN repeat above stays COPY_EDGE: the width axis is the portrait's
+        // 240, which wide mode does not change. sTopH/400 is a constant divisor (no idiv, R11).
         u8 *end = (u8 *)sCopyTex.data + (u32)r1 * texRowB;
-        const u32 n = COPY_EDGE / 8 * texRowB;
+        const u32 n = COPY_EDGE * (u32)(sTopH / 400) / 8 * texRowB;   // 16 rows, or 32 in wide mode
         GX_TextureCopy((u32 *)(end - n), GX_BUFFER_DIM(texRowB >> 4, 0), (u32 *)end, GX_BUFFER_DIM(texRowB >> 4, 0), n,
                        GX_TRANSFER_RAW_COPY(1));
     }
@@ -1370,7 +1375,7 @@ extern "C" void gfx_citro3d_top_targets_lost(void) {
     if (sCopyState > 0) C3D_TexDelete(&sCopyTex);
     sCopyState = 0; sCopyFrameOk = false;
     sRayMask.ok = false;
-    sSunProbe.submitted = sSunProbe.recorded = false;
+    sSunProbe.submitted = sSunProbe.recorded = sSunProbe.fresh = false;   // a stale mask must not answer once after the switch
 }
 
 // The game asks once per frame (CSun__ReadZDepth, during the next frame's build). The frame is usually

@@ -18,7 +18,11 @@ int plat3dsIsNew(void) { return 1; }
 #else
 int plat3dsIsNew(void) { return 0; }
 #endif
+#ifdef FAKE_WIDE_UNSUPPORTED
+int plat3dsWideSupported(void) { return 0; }   /* an Old 2DS: it cannot drive the 800px top mode (issue #8) */
+#else
 int plat3dsWideSupported(void) { return 1; }   /* the fixtures run on a console that can drive 800px mode */
+#endif
 H
 cat > "$W/drv.c" <<'C'
 #include <stdio.h>
@@ -27,13 +31,15 @@ int g_turok_walk_mode;
 extern int g_cfg_framecap30, g_cfg_hdtex, g_cfg_new_models, g_cfg_fx_water, g_cfg_fx_water_warp, g_cfg_fx_glow,
   g_cfg_fx_lights, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_heat, g_cfg_fx_grass, g_cfg_antialias;
 extern float g_cfg_drawdist;
+extern int g_cfg_wide;
 extern float turok_drawdist_max(void);
 extern void turokConfigLoad(void);
 extern void turokConfigSave(void);
 int main(int argc, char **argv) {
   turokConfigLoad();
   if (argc > 1 && !strcmp(argv[1], "save")) turokConfigSave();
-  if (argc > 1 && !strcmp(argv[1], "look")) printf("hd%d models%d water%d ripple%d glow%d lights%d rays%d shadows%d sun%d heat%d ground%d aa%d\n",
+  if (argc > 1 && !strcmp(argv[1], "wide")) printf("wide=%d\n", g_cfg_wide);
+  else if (argc > 1 && !strcmp(argv[1], "look")) printf("hd%d models%d water%d ripple%d glow%d lights%d rays%d shadows%d sun%d heat%d ground%d aa%d\n",
     g_cfg_hdtex, g_cfg_new_models, g_cfg_fx_water, g_cfg_fx_water_warp, g_cfg_fx_glow, g_cfg_fx_lights, g_cfg_fx_rays,
     g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_heat, g_cfg_fx_grass, g_cfg_antialias);
   else printf("drawdist=%g framecap30=%d max=%g\n", g_cfg_drawdist, g_cfg_framecap30, turok_drawdist_max());
@@ -46,6 +52,10 @@ for mode in o3ds n3ds; do
      -DPLATFORM_PORT -DPLATFORM_3DS $X -Iport/include "$W/drv.c" "$W/console.c" port/src/config.c -lm -o "$W/$mode" \
      || { echo "build $mode FAILED"; exit 1; }
 done
+# an Old 2DS: the same Old 3DS build whose plat3dsWideSupported() says no
+cc -std=gnu11 -O1 -Wall -fsanitize=undefined,float-cast-overflow -fno-sanitize-recover=all \
+   -DPLATFORM_PORT -DPLATFORM_3DS -DFAKE_WIDE_UNSUPPORTED -Iport/include "$W/drv.c" "$W/console.c" port/src/config.c -lm -o "$W/o3dsu" \
+   || { echo "build o3dsu FAILED"; exit 1; }
 # PC: the same driver without PLATFORM_3DS (no <3ds.h>; the file is $TUROK_CFG)
 cc -std=gnu11 -O1 -Wall -fsanitize=undefined,float-cast-overflow -fno-sanitize-recover=all \
    -DPLATFORM_PORT -Iport/include "$W/drv.c" "$W/console.c" port/src/config.c port/src/turok_env.c -lm -o "$W/pc" || { echo "build pc FAILED"; exit 1; }
@@ -116,5 +126,34 @@ for m in o3ds n3ds; do
   [ "$again" = "$first" ] && echo "ok   [$m] the saved file reads back the same ($again)" \
     || { echo "FAIL [$m] round trip: first '$first' again '$again'"; fail=1; }
 done
+# the 800px wide mode (issue #8): a 3DS-only setting, sanitized on hardware that cannot drive it
+wchk() { # mode "player cfg" ("-" = no file) expected label
+  local m=$1 pc=$2 want=$3 label=$4 pf got
+  if [ $m = pc ]; then pf=$PCC; else pf=$P3; fi
+  rm -f "$pf" "$D3" "$PCD"; [ "$2" = - ] || printf "$2" > "$pf"
+  got=$(cd "$W" && TUROK_CFG="$PCC" ./$m wide 2>/dev/null) || { echo "FAIL [wide] $label: aborted (sanitizer?)"; fail=1; return; }
+  [ "$got" = "$want" ] && echo "ok   [wide] $label" || { echo "FAIL [wide] $label"; echo "   want: $want"; echo "   got:  $got"; fail=1; }
+}
+wchk o3ds  -           "wide=0" "first run: 800px mode off by default (Old 3DS)"
+wchk n3ds  -           "wide=0" "first run: 800px mode off by default (New 3DS)"
+wchk pc    -           "wide=0" "first run: 800px mode off by default (PC)"
+wchk o3ds  'wide 1\n'  "wide=1" "a saved wide 1 stays on a console that can drive it"
+wchk o3dsu 'wide 1\n'  "wide=0" "a saved wide 1 is sanitized off on hardware that cannot (Old 2DS)"
+wchk pc    'wide 1\n'  "wide=1" "PC reads the key like every CP_3DS row (the value is inert there)"
+# the gating is on the SAVE: a PC turok.cfg never carries the 3DS-only row (README: keys a platform does not use are not written)
+rm -f "$PCC"; printf 'wide 1\n' > "$PCC"; (cd "$W" && TUROK_CFG="$PCC" ./pc save >/dev/null 2>&1)
+got=$(grep '^wide ' "$PCC" || true)
+[ -z "$got" ] && echo "ok   [wide] PC never writes the 3DS-only key" \
+  || { echo "FAIL [wide] PC save wrote '$got'"; fail=1; }
+# the sanitize reaches the SAVE too: an unsupported console re-saves the key as 0, a supported one keeps 1
+rm -f "$P3"; printf 'wide 1\n' > "$P3"; (cd "$W" && ./o3dsu save >/dev/null 2>&1)
+got=$(grep '^wide ' "$P3" || true)
+[ "$got" = "wide 0" ] && echo "ok   [wide] the unsupported console re-saves the key as 0" \
+  || { echo "FAIL [wide] re-save on unsupported: got '$got'"; fail=1; }
+rm -f "$P3"; printf 'wide 1\n' > "$P3"; (cd "$W" && ./o3ds save >/dev/null 2>&1)
+got=$(grep '^wide ' "$P3" || true)
+[ "$got" = "wide 1" ] && echo "ok   [wide] a supported console keeps wide 1 in the file" \
+  || { echo "FAIL [wide] re-save on supported: got '$got'"; fail=1; }
+
 rm -f "$P3" "$D3" "$PCC" "$PCD"
 [ $fail = 0 ] && echo "test_config_console_defaults: PASS" || { echo "test_config_console_defaults: FAIL"; exit 1; }

@@ -42,6 +42,7 @@ for fn in re.findall(r"^.*turok_fx_(?:gather|shadow|light|grass)\w*\(.*$", stage
 prog = r'''
 /* fx_water.c whole, built as the 3DS build sees it; its reflections have their own fixtures (test_fx_water.py, test_fx_wrefl.py) */
 #define PLATFORM_3DS 1
+void tgfx_target_size(int *w, int *h) { *w = 400; *h = 240; }   /* the 3DS panel: the render width the water warp threshold reads (issue #8) */
 #define TUROK_DEV 0
 #include <stdint.h>
 #include <stdbool.h>

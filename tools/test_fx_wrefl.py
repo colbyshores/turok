@@ -110,6 +110,7 @@ void c3d_waves(const TurokFxWaterOverlay *w, float phase[4]) {
 
 prog = r'''
 #define PLATFORM_3DS 1
+void tgfx_target_size(int *w, int *h) { *w = 400; *h = 240; }   /* the 3DS panel: the render width the water warp threshold reads (issue #8) */
 #include <stdint.h>
 #include <stdbool.h>
 typedef int LightSemaphore; typedef int32_t s32;

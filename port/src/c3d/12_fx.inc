@@ -108,13 +108,16 @@ static void c3d_fx_list_begin(void)
  * (= topH - landscape x) maps to t = (y + H - topH) / H; viewport x is the memory column, s = x / 256. The
  * portrait viewport is applyViewport's, from the same logical rect.
  * The OUTPUTS stay in PHYSICAL 400x240 units (lines <= 240, columns <= 400): in wide mode the logical
- * landscape x is twice the physical column, so py and lw halve on the way in — and with H = 1024 = 2x512 and
+ * landscape x is twice the physical column, so py and lw scale by 1/2 on the way in (in float: an odd
+ * logical edge keeps its half) — and with H = 1024 = 2x512 and
  * topH = 800 = 2x400 the normalized t of the wide texture is the same number as the physical formula, so
  * the /256 and /512 below stand for both modes. */
 void c3d_fx_screen_rows(float s[4], float t[4], float *lines, float *columns)
 {
     const int topH = gfx3dsTopHeight();   /* the logical landscape width: 400, or 800 in wide mode */
-    const int wide1 = (topH == 800);      /* 1 in wide: logical landscape x = twice the physical column */
+    const float phys = (topH == 800) ? 0.5f : 1.0f;  /* logical landscape x -> physical column: a float
+                                                      * scale, not a shift — an odd logical edge must not
+                                                      * truncate; and no runtime divide (R11) */
     float vx = 0.0f, vy = 0.0f, vw = 240.0f, vh = 400.0f;
     if (s_vp[2] > 0 && s_vp[3] > 0) {
         int lx = s_vp[0], ly = s_vp[1], lw = s_vp[2], lh = s_vp[3], py;
@@ -123,9 +126,10 @@ void c3d_fx_screen_rows(float s[4], float t[4], float *lines, float *columns)
         if (lw < 0) lw = 0;               /* a viewport past the panel's edge holds nothing */
         py = topH - (lx + lw);
         if (py < 0) py = 0;
-        /* /2 by a shift, not by a runtime divisor: this is a per-frame function and the ARM11 has no
-         * divide instruction (R11 family — check_fx_arm_ops flags idiv here). wide1 is 0 or 1. */
-        vx = (float) ly; vy = (float) (py >> wide1); vw = (float) lh; vh = (float) (lw >> wide1);
+        /* scaled by phys (a multiply, never a runtime divide: the ARM11 has no divide instruction and
+         * check_fx_arm_ops flags idiv in this per-frame function), and in FLOAT so an odd logical edge
+         * keeps its half — 101 logical rows are 50.5 physical, not 50. */
+        vx = (float) ly; vy = (float) py * phys; vw = (float) lh; vh = (float) lw * phys;
     }
     s[0] = 0.5f * vw * (1.0f / 256.0f); s[3] = (vx + 0.5f * vw) * (1.0f / 256.0f);
     t[1] = 0.5f * vh * (1.0f / 512.0f); t[3] = (vy + 0.5f * vh + 112.0f) * (1.0f / 512.0f);

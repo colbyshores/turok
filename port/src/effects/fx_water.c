@@ -479,20 +479,21 @@ static int fxw_runs(const FxwGroup *G, int fine, TurokFxTriRun run[TURFX_WRUN_MA
  * in stored depth, on the 3DS 30 units at 300 and hundreds at 1000, and the reflection would show through the banks. */
 #define FXW_RIPPLE_TILT  0.035f   /* the cube reflection's ripple: the normal's tilt (radians, about) */
 #define FXW_WARP_AMP     0.6f     /* the wobble, A: a shift of A * (render width) / w pixels: 400 pixels wide, 30 units away: 8 */
-#define FXW_WARP_LOW     24.0f    /* an eye lower over the water than this has a smaller shift: at most 16 pixels, what the PICA's scene copy
-                                   * holds past the picture's edge (gfx_citro3d.cpp COPY_EDGE) */
+#define FXW_WARP_LOW     24.0f    /* an eye lower over the water than this has a smaller shift: at most 16 PHYSICAL pixels — 32 wide-mode
+                                   * rows — what the PICA's scene copy holds past the picture's edge (gfx_citro3d.cpp COPY_EDGE, doubled
+                                   * in the 800px wide mode) */
 #define FXW_WARP_FADE    0.4f     /* the amplitude fades to zero over the last 40 % of the radius */
 #define FXW_GLINT_GAIN   3.0f
 #define FXW_WAVE_HZ      1.2f     /* the first wave's speed, periods a second */
 
-/* The warp's radius: where its shift A * W / w falls under half a pixel (W the render width: the 3DS panel's 400),
- * w >= 2 * A * W; |eye - W| >= w, so the fade on the eye distance is conservative. */
+/* The warp's radius: where its shift A * W / w falls under half a pixel (W the render width: the 3DS
+ * panel's 400, its 800px wide mode's 800 — the threshold is half a RENDER pixel on every platform, as it
+ * always was on PC), w >= 2 * A * W; |eye - W| >= w, so the fade on the eye distance is conservative. */
 static float fxw_warp_radius(void)
 {
     int w = 400, h = 240;
-#if !defined(PLATFORM_3DS)
-    tgfx_target_size(&w, &h);
-#endif
+    tgfx_target_size(&w, &h);   /* every platform: the 3DS returns the top target's width — 400, or 800
+                                 * in the 800px wide mode (issue #8) */
     (void) h;
     return 2.0f * FXW_WARP_AMP * (float) w;
 }

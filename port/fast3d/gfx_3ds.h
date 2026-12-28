@@ -30,8 +30,9 @@ int gfx3dsStereoActive(void);
 // 800px wide mode (issue #8): true while the top screen runs wide — one 240x800 portrait target, no right
 // eye, no parallax barrier. Selected by the 3D slider when the option is on; see gfx_3ds.c.
 int gfx3dsWideActive(void);
-// The logical landscape height of the current top targets: 400, or 800 in wide mode. Viewport and scissor
-// rects are stored in this logical landscape space; the renderer maps them into the portrait target with it.
+// The top targets' LOGICAL LANDSCAPE WIDTH — which is their portrait target HEIGHT: 400, or 800 in wide
+// mode (never 240: that is the landscape height / portrait width). Viewport and scissor rects are stored
+// in this logical landscape space; the renderer maps them into the portrait target with it.
 int gfx3dsTopHeight(void);
 
 #ifdef __cplusplus
