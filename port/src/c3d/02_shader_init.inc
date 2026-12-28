@@ -177,7 +177,9 @@ void tgfx_set_scissor(int x, int y, int w, int h) { s_sc[0]=x; s_sc[1]=y; s_sc[2
  * NDC x of the world viewport; the transport copies whole 8-pixel tile rows of the portrait target, and a
  * tile row is 8 columns of the panel (c3d_top_fb_word: screen x walks the target's rows). */
 void tgfx_scene_copy_apply(float x0, float x1) {
-    float vx = 0.0f, vw = 400.0f;
+    const int topH = gfx3dsTopHeight();   /* the logical landscape width: 400, or 800 in wide mode (issue #8) */
+    const int rows = topH >> 3;           /* the portrait target's tile rows: 50, or 100 */
+    float vx = 0.0f, vw = (float)topH;
     int r0, r1, c0 = 0, c1 = 240;
     if (s_vp[2] > 0 && s_vp[3] > 0) {
         vx = (float) s_vp[0]; vw = (float) s_vp[2];
@@ -188,10 +190,10 @@ void tgfx_scene_copy_apply(float x0, float x1) {
     r0 = turok_fx_f2i((vx + (x0 * 0.5f + 0.5f) * vw) * 0.125f - 0.5f);
     r1 = turok_fx_f2i((vx + (x1 * 0.5f + 0.5f) * vw) * 0.125f + 0.5f);
     if (TURFX_LE(x0, -1.0f)) r0 = 0;
-    if (TURFX_LE(1.0f, x1)) r1 = 50;
+    if (TURFX_LE(1.0f, x1)) r1 = rows;
     if (r0 < 0) r0 = 0;
-    if (r1 > 50) r1 = 50;
-    if (r1 - r0 < 4) { r1 = r0 + 4; if (r1 > 50) { r1 = 50; r0 = 46; } }   /* the transfer engine's 32-row floor */
+    if (r1 > rows) r1 = rows;
+    if (r1 - r0 < 4) { r1 = r0 + 4; if (r1 > rows) { r1 = rows; r0 = rows - 4; } }   /* the transfer engine's 32-row floor */
     gfx_citro3d_native_scene_copy(r0, r1, c0, c1);
 }
 

@@ -166,6 +166,7 @@ static uint32_t egl_get_screen_framebuffer(void) { egl_make_fbo(); return (uint3
 
 extern "C" struct GfxWindowManagerAPI gfx_egl_wm = {
     egl_init, egl_nothing, egl_get_dimensions, egl_start_frame, egl_nothing, egl_get_screen_framebuffer,
+    nullptr,                                // get_aspect: the EGL picture's own aspect is the picture's
 };
 
 /* --------------------------------------------------------------- capture */

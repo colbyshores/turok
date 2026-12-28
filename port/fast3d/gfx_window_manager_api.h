@@ -13,6 +13,10 @@ struct GfxWindowManagerAPI {
     // The GL framebuffer object that is the screen: 0 for a window, EGL's own object without one. NULL on the
     // 3DS, which never scales an internal resolution onto the screen.
     uint32_t (*get_screen_framebuffer)(void);
+    // The aspect ratio the PICTURE is displayed at, which get_dimensions' buffer size need not equal: the 3DS
+    // 800px mode renders 800x240 that the panel shows as the same physical 400x240 (issue #8). NULL: the
+    // buffer's own w/h, which is what every PC window is.
+    float (*get_aspect)(void);
 };
 
 #endif

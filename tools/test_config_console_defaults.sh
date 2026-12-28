@@ -18,6 +18,7 @@ int plat3dsIsNew(void) { return 1; }
 #else
 int plat3dsIsNew(void) { return 0; }
 #endif
+int plat3dsWideSupported(void) { return 1; }   /* the fixtures run on a console that can drive 800px mode */
 H
 cat > "$W/drv.c" <<'C'
 #include <stdio.h>

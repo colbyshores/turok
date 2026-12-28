@@ -219,6 +219,27 @@ int plat3dsIsNew(void)
     if (s_new < 0) { bool n = false; APT_CheckNew3DS(&n); s_new = n ? 1 : 0; }
     return s_new;
 }
+
+/* The 800px (double-height) top mode (issue #8). libctru's own header warns it away from exactly one model:
+ * the Old 2DS cannot drive the panel that way; the New 2DS XL can. So the answer is "not CFG_MODEL_2DS", and a
+ * failed CFGU query answers the safe half of that: unsupported, which hides the option instead of offering a
+ * mode that may not come up. cfguInit is refcounted in libctru, so pairing it here is safe whatever else has
+ * the service open; the result is cached because the model cannot change while the process lives. */
+int plat3dsWideSupported(void)
+{
+    static int s_wide = -1;
+    if (s_wide < 0) {
+        u8 model = CFG_MODEL_2DS;                       /* the pessimistic answer if the query fails */
+        if (R_SUCCEEDED(cfguInit())) {
+            if (R_FAILED(CFGU_GetSystemModel(&model))) model = CFG_MODEL_2DS;
+            cfguExit();
+        }
+        s_wide = (model != CFG_MODEL_2DS) ? 1 : 0;
+        turokLog("[3ds] system model %u: 800px mode %s", (unsigned)model,
+                 s_wide ? "supported" : "unsupported");
+    }
+    return s_wide;
+}
 _Static_assert(ARM11_HZ == SYSCLOCK_ARM11, "plat_3ds.h: the system tick's rate");
 
 /* R1 (CLAUDE.md 9c): FPSCR is per thread. The first statement of a thread that computes with floats: flush-to-zero (bit 24)

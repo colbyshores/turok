@@ -9,7 +9,8 @@ fails when one link of that chain is broken:
   3. the 3DS read-back address: c3d_top_ndc_pixel and c3d_top_fb_word (compiled from the real
      tgfx_pica_tile.h) agree, for every pixel of the 400x240 panel, with an independent model of the
      PICA render target (the backend's own panel rotation read from gfx_citro3d.cpp, the memory row order
-     and Morton bit interleave of the PICA framebuffer);
+     and Morton bit interleave of the PICA framebuffer) — and again for the 800x240 panel of the wide
+     top mode (issue #8), whose target is 240x800;
   4. GL and PICA test the same far threshold, and the PICA stamp is read from the stencil byte;
   5. the probe sits between the world and the weapon's depth reset, in play and in cinemas."""
 import re, subprocess, sys, tempfile
@@ -184,6 +185,60 @@ check("screen (x, y) is memory column 239-y, row x (the layout another port meas
       memory_xy(0, 0) == (239, 0) and memory_xy(399, 239) == (0, 399) and memory_xy(17, 5) == (234, 17))
 check("points off the panel clamp to its nearest edge pixel (the N64 clamped the sun's pixel)",
       offline == "off 0,120 399,120 200,0 200,239 0,0 399,239")
+
+# ---- 3w: the same read-back on the 800x240 panel of the wide top mode (issue #8) ----
+TILEW = r'''
+#include <stdio.h>
+#include <stdint.h>
+''' + tile + r'''
+int main(void)
+{
+    uint32_t sx, sy, px, py;
+    for (sy = 0; sy < 240; sy++)
+        for (sx = 0; sx < 800; sx++) {
+            float nx = ((float) sx + 0.5f) / 400.0f - 1.0f, ny = 1.0f - ((float) sy + 0.5f) / 120.0f;
+            c3d_top_ndc_pixel_w(nx, ny, 800u, &px, &py);
+            printf("%u %u %u %u\n", px, py, c3d_top_fb_word(sx, sy, 1), c3d_top_fb_word(sx, sy, 2));
+        }
+    printf("off");
+    { static const float e[2][2] = { {-1.01f, 0.0f}, {1.0f, 0.0f} };
+      int k; for (k = 0; k < 2; k++) { c3d_top_ndc_pixel_w(e[k][0], e[k][1], 800u, &px, &py); printf(" %u,%u", px, py); } }
+    printf("\n");
+    return 0;
+}
+'''
+rows = build_run(TILEW, "tilew").strip().splitlines()
+offline = rows.pop()
+
+def memory_xy_w(sx, sy):
+    nx, ny = (sx + 0.5) / 400 - 1, 1 - (sy + 0.5) / 120
+    fx, fy = ny, -nx                                   # the same panel rotation
+    wx, wy = int((fx + 1) * 120), int((fy + 1) * 400)  # the 240x800 target's window, y up
+    return wx, 799 - wy
+
+def model_w(sx, sy, aa=1):
+    mx, my = memory_xy_w(sx, sy)
+    mx *= aa
+    m = 0
+    for b in range(3):                                 # Morton: x0 y0 x1 y1 x2 y2 from bit 0
+        m |= ((mx >> b) & 1) << (2 * b) | ((my >> b) & 1) << (2 * b + 1)
+    return (my // 8) * 30 * aa * 64 + (mx // 8) * 64 + m
+
+bad_px = bad_w = bad_w2 = 0
+seen = set()
+i = 0
+for sy in range(240):
+    for sx in range(800):
+        px, py, w, w2 = map(int, rows[i].split()); i += 1
+        bad_px += (px, py) != (sx, sy)
+        bad_w += w != model_w(sx, sy)
+        bad_w2 += w2 != model_w(sx, sy, 2)
+        seen.add(w)
+check("wide: c3d_top_ndc_pixel_w maps every pixel centre of the 800-wide panel to its own pixel", bad_px == 0)
+check("wide: c3d_top_fb_word agrees with the model of the 240x800 target for all 192000 pixels", bad_w == 0)
+check("wide: ... and on the twice as wide target of 2x antialiasing", bad_w2 == 0)
+check("wide: c3d_top_fb_word is a bijection onto the 240x800 target", len(seen) == 192000 and max(seen) == 191999)
+check("wide: off-panel points clamp to the 800-wide panel's edges", offline == "off 0,120 799,120")
 
 # ---- 4: one threshold, both backends ----
 check("GL: a point is clear when its depth >= 1 - TGFX_SUN_PROBE_FAR_EPS",

@@ -95,6 +95,7 @@ prog = r'''
 #include "turok_gfx.h"
 #define TOP_W 240
 #define TOP_H 400
+static int sTopH = 400;   /* the runtime landscape height (gfx_citro3d.cpp); the fixture runs the 400 mode */
 typedef uint32_t u32;
 enum { GPU_SCISSOR_DISABLE = 0, GPU_SCISSOR_NORMAL = 3 };
 typedef struct { int16_t vpX, vpY, vpW, vpH, scX, scY, scW, scH; bool scissorOn; } DrawCmd;

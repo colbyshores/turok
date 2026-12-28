@@ -37,6 +37,8 @@ static const Entry s_text[] = {
     { "3d style deep", { "style 3d profond", "estilo 3d profundo", "stile 3d profondo", "3d stil tief" } },
     { "4 rockets", { "4 roquettes", "4 cohetes", "4 razzi", "4 rakaten" } },
     { "5 tek arrows", { "5 flèches tek", "5 flechas tek", "5 frecce tek", "5 tek pfeile" } },
+    { "800px mode off", { "mode 800px non", "modo 800px no", "modalità 800px no", "800px modus aus" } },
+    { "800px mode on", { "mode 800px oui", "modo 800px sí", "modalità 800px sì", "800px modus ein" } },
     { "a turok game", { "une partie turok", "una partida de turok", "una partita di turok", "muss ersetzt werden" } },
     { "access to level 2", { "accès au niveau 2", "acceso al nivel 2", "accesso al livello 2", "zugang zu level 2" } },
     { "access to level 3", { "accès au niveau 3", "acceso al nivel 3", "accesso al livello 3", "zugang zu level 3" } },

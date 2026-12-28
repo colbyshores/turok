@@ -46,6 +46,13 @@ void gfx_start_frame(void)
     gfx_current_window_dimensions.aspect_ratio =
         (float) gfx_current_window_dimensions.width / (float) gfx_current_window_dimensions.height;
     gfx_current_dimensions = gfx_current_window_dimensions;
+    if (s_wapi->get_aspect) {
+        /* The picture's aspect can differ from the render buffer's: the 3DS 800px mode (issue #8) renders
+         * 800x240 that the panel displays as the physical 400x240, and the projection and the HUD must stay
+         * at the physical 5:3. */
+        const float a = s_wapi->get_aspect();
+        if (a > 0.1f) gfx_current_dimensions.aspect_ratio = a;
+    }
     if (gfx_current_dimensions.aspect_ratio > 0.1f) g_turok_aspect = gfx_current_dimensions.aspect_ratio;
     s_using_internal_res = (g_turok_internal_w > 0 && g_turok_internal_h > 0 &&
         ((uint32_t) g_turok_internal_w  != gfx_current_window_dimensions.width ||

@@ -153,10 +153,13 @@ extern "C" int gfx_citro3d_eye_shear(float *dz, float *dw, int gun) {
     return 1;
 }
 
-// Top screen target is the portrait framebuffer: 240 wide x 400 tall.
+// Top screen target is the portrait framebuffer: 240 wide x 400 tall — or x 800 in the 800px wide mode
+// (issue #8), where the panel shows the 800 landscape columns as two scanlines each. The landscape height
+// is the logical viewport width, so every viewport/scissor clamp and the sun probe read it from sTopH,
+// latched per frame from the window manager (gfx3dsTopHeight).
 #define TOP_W 240
-#define TOP_H 400
 static int sAa = 1;                 // the eyes' targets are this many times as wide (gfx3dsTopScale, latched per frame)
+static int sTopH = 400;             // the logical landscape height: 400, or 800 in wide mode (gfx3dsTopHeight)
 // Bottom screen target is the portrait framebuffer: 240 wide x 320 tall (the 320x240 landscape touch screen).
 #define BOTTOM_W 240
 #define BOTTOM_H 320
@@ -375,13 +378,13 @@ static unsigned sDbgRepSubmit = 0, sDbgRepVerts = 0; static int sDbgRepLastF = -
 static void applyViewport(const DrawCmd *cmd) {
     const int aa = sAa;
     int vpX = cmd->vpX, vpY = cmd->vpY, vpW = cmd->vpW, vpH = cmd->vpH;
-    if (vpW <= 0) vpW = TOP_H; // landscape width default = 400
+    if (vpW <= 0) vpW = sTopH; // landscape width default = the whole panel (400, or 800 in wide mode)
     if (vpH <= 0) vpH = TOP_W; // landscape height default = 240
-    if (vpX + vpW > TOP_H) vpW = TOP_H - vpX;
+    if (vpX + vpW > sTopH) vpW = sTopH - vpX;
     if (vpY + vpH > TOP_W) vpH = TOP_W - vpY;
 
     int x = vpY;                      // portrait-X  ← landscape-Y
-    int y = TOP_H - (vpX + vpW);      // portrait-Y  ← landscape-X, flipped
+    int y = sTopH - (vpX + vpW);      // portrait-Y  ← landscape-X, flipped
     int w = vpH;                      // portrait-W  ← landscape-H
     int h = vpW;                      // portrait-H  ← landscape-W
     if (y < 0) y = 0;
@@ -390,12 +393,12 @@ static void applyViewport(const DrawCmd *cmd) {
     if (cmd->scissorOn) {
         int rscX = cmd->scX, rscW = cmd->scW;
         int rscY = cmd->scY, rscH = cmd->scH;
-        if (rscX + rscW > TOP_H) rscW = TOP_H - rscX;
+        if (rscX + rscW > sTopH) rscW = sTopH - rscX;
         if (rscY + rscH > TOP_W) rscH = TOP_W - rscY;
         int left   = rscY;                       // ← landscape-Y
         int right  = rscY + rscH;
-        int top    = TOP_H - (rscX + rscW);      // ← landscape-X, flipped
-        int bottom = TOP_H - rscX;
+        int top    = sTopH - (rscX + rscW);      // ← landscape-X, flipped
+        int bottom = sTopH - rscX;
         if (left < 0) left = 0;
         if (top < 0) top = 0;
         if (right < left) right = left;
@@ -556,7 +559,8 @@ static unsigned sCopyTaken, sCopySkipped;
 
 static bool copyTexReady(void) {
     if (sCopyState) return sCopyState > 0;
-    C3D_TexInitParams p = { (u16)(256 * sAa), 512, 0, GPU_RGBA8, GPU_TEX_PROJECTION, true };
+    const int texH = sTopH > 400 ? 1024 : 512;   // the POT above the target's 400 (or wide 800) rows
+    C3D_TexInitParams p = { (u16)(256 * sAa), (u16)texH, 0, GPU_RGBA8, GPU_TEX_PROJECTION, true };
     if (!C3D_TexInitWithParams(&sCopyTex, NULL, p)) {
         p.onVram = false;   // VRAM is short: the linear heap samples slower but works
         if (!C3D_TexInitWithParams(&sCopyTex, NULL, p)) { sCopyState = -1; turokLog("[fxheat] scene copy: texture allocation FAILED, heat warp off"); return false; }
@@ -564,7 +568,7 @@ static bool copyTexReady(void) {
     C3D_TexSetFilter(&sCopyTex, GPU_LINEAR, GPU_LINEAR);
     C3D_TexSetWrap(&sCopyTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     sCopyState = 1;
-    turokLog("[fxheat] scene copy texture %dx512 RGBA8 in %s", 256 * sAa, p.onVram ? "VRAM" : "linear");
+    turokLog("[fxheat] scene copy texture %dx%d RGBA8 in %s", 256 * sAa, texH, p.onVram ? "VRAM" : "linear");
     return true;
 }
 
@@ -584,7 +588,7 @@ static __attribute__((noinline)) void copyRows(C3D_RenderTarget *t, int r0, int 
     GX_TextureCopy((u32 *)(top - edgeB), dim, (u32 *)top, dim, size, GX_TRANSFER_RAW_COPY(1));
     if (sCopyCols[0] >= COPY_EDGE)
         GX_TextureCopy((u32 *)bottom, dim, (u32 *)(bottom - edgeB), dim, size, GX_TRANSFER_RAW_COPY(1));
-    if (r1 == TOP_H / 8) {
+    if (r1 == sTopH / 8) {      // the picture's last tile row: 50, or 100 in wide mode
         u8 *end = (u8 *)sCopyTex.data + (u32)r1 * texRowB;
         const u32 n = COPY_EDGE / 8 * texRowB;
         GX_TextureCopy((u32 *)(end - n), GX_BUFFER_DIM(texRowB >> 4, 0), (u32 *)end, GX_BUFFER_DIM(texRowB >> 4, 0), n,
@@ -944,7 +948,7 @@ static __attribute__((noinline)) void raysExec(const DrawCmd *cmd) {
     const bool mask = cmd->fxOp == FXOP_RAYS_MASK;
     if (!mask && !sRayImageOk) return;
     raysState(mask ? NULL : &sRayTex[1], false);
-    C3D_SetViewport(0, 0, TOP_W * sAa, TOP_H);
+    C3D_SetViewport(0, 0, TOP_W * sAa, sTopH);
     C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, &sMonoTf);
     if (mask) {
         raysBlend(false);
@@ -1018,7 +1022,7 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
              * as for the depth clear. */
             if (curNat) { bindCompatProgram(); curNat = false; }
             C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, &sMonoTf);
-            C3D_SetViewport(0, 0, TOP_W * sAa, TOP_H);
+            C3D_SetViewport(0, 0, TOP_W * sAa, sTopH);
             C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
             vpCmd = NULL;
             C3D_AlphaTest(false, GPU_ALWAYS, 0);
@@ -1050,7 +1054,7 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
             // PD's mid-frame depth reset (before the viewmodel): write window
             // depth = far over the whole target so the gun always draws on top.
             // GPU_WRITE_DEPTH masks colour; GPU_ALWAYS makes every pixel write.
-            C3D_SetViewport(0, 0, TOP_W * sAa, TOP_H);
+            C3D_SetViewport(0, 0, TOP_W * sAa, sTopH);
             C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
             vpCmd = NULL;
             /* Deterministic clear state: the quad must not inherit the previous
@@ -1313,13 +1317,13 @@ extern "C" void gfx_citro3d_native_sun_probe(const float (*ndc)[2], int n) {
     float *dst = (float *)vboReserve(VF_STRIDE_COMPAT, sVboFirst, 6u * (uint32_t)n, &first);
     if (!dst) return;
     static const int idx[6] = { 0, 1, 2, 0, 2, 3 };
-    const float hx = 2.0f / (float)TOP_H, hy = 2.0f / (float)TOP_W;   // one pixel, in NDC (the panel is 400x240)
+    const float hx = 2.0f / (float)sTopH, hy = 2.0f / (float)TOP_W;   // one pixel, in NDC (the panel is sTopH x 240)
     for (int i = 0; i < n; i++) {
         uint32_t sx, sy;
         /* @vfp-exempt R2,R3 — the probe's pixel is the reference's truncated, clamped panel pixel, and
          * tools/test_sun_probe.py checks that exact pixel against the depth/stencil layout; at most 9 points once
          * a frame, not a hot loop. measured n/a. Verified 2026-12-18. */
-        c3d_top_ndc_pixel(ndc[i][0], ndc[i][1], &sx, &sy);
+        c3d_top_ndc_pixel_w(ndc[i][0], ndc[i][1], (uint32_t)sTopH, &sx, &sy);
         sSunProbe.word[i] = c3d_top_fb_word(sx, sy, (uint32_t)sAa);
         const float cx = ((float)sx + 0.5f) * hx - 1.0f, cy = 1.0f - ((float)sy + 0.5f) * hy;
         const float q[4][2] = { { cx - hx, cy - hy }, { cx + hx, cy - hy }, { cx + hx, cy + hy }, { cx - hx, cy + hy } };
@@ -1382,6 +1386,7 @@ extern "C" int gfx_citro3d_sun_probe_take(uint32_t *mask) {
 
 static void gfx_citro3d_start_frame(void) {
     sAa = gfx3dsTopScale();   // the targets are remade before this, never during a frame
+    sTopH = gfx3dsTopHeight();   // 400, or 800 in the 800px mode — same remade-before-this rule (issue #8)
     sBottomRecording = 0;   // the bottom queue starts empty and closed every frame
     sBottomCount = 0;
     sMirFrom = sMirTo = 0;

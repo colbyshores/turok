@@ -17,6 +17,7 @@ void *linearAlloc(size_t size);          /* libctru: memory the GPU and the DSP 
 void  linearFree(void *p);
 
 int   plat3dsIsNew(void);                /* 1 on a New 3DS, 0 on an Old one */
+int   plat3dsWideSupported(void);        /* 1 when the top panel can drive the 800px mode: every model but the Old 2DS */
 void  plat3dsFloatMode(void);            /* flush-to-zero and default NaN: first in every thread that computes with floats */
 void  plat3dsEnsureDataDir(void);
 void *plat3dsRealStderr(void);

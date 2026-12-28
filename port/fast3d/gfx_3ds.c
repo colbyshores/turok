@@ -18,6 +18,7 @@
 
 #include "gfx_window_manager_api.h"
 #include "gfx_3ds.h"
+#include "plat_3ds.h"
 #include "turok_log.h"
 #include "turok_config.h"
 #include "turok_hdtex.h"
@@ -35,11 +36,15 @@
 static C3D_RenderTarget *sTopLeft  = NULL;
 static C3D_RenderTarget *sTopRight = NULL;
 static int sTopScale = 1;
+static int sTopH = 400;               // the top targets' logical landscape height: 400, or 800 in wide mode
 static C3D_RenderTarget *sBottom   = NULL;
 
 static bool  sStereoActive = false;
 static float sStereoLevel  = 0.0f;
 static bool  sStereoEnabled = true;   // master toggle (config/arg)
+
+// 800px wide mode (issue #8). The 3D slider doubles as its switch when the option is on; see topTargetsFollow.
+static bool  sWideActive = false;     // the targets and the LCD are in wide mode
 
 // ── Bottom-screen backlight (battery) ──────────────────────────────────────
 // The bottom screen shows the map, the HUD if the player moved it there, or the pad-rebind buttons, and is lit only while
@@ -83,6 +88,12 @@ float gfx3dsStereoLevel(void) {
 int gfx3dsStereoActive(void) {
     return sStereoActive ? 1 : 0;
 }
+int gfx3dsWideActive(void) {
+    return sWideActive ? 1 : 0;
+}
+int gfx3dsTopHeight(void) {
+    return sTopH;
+}
 
 // ---------------------------------------------------------------------------
 
@@ -90,32 +101,107 @@ int gfx3dsStereoActive(void) {
 // ../mdk-sdl: they are twice as wide, and the display transfer that brings a finished eye to the screen averages each
 // pair of samples into one pixel (SCALE_X). That axis is the panel's 240 lines. The CPU does nothing for it; the GPU
 // fills twice the samples. VRAM: 768 KB per eye for colour and as much for depth. Not inside a citro3d frame.
-static bool topTargetsMake(int scale) {
+//
+// The 800px wide mode (issue #8) is the same portrait trick at double height: ONE 240 x 800 target, no right eye,
+// no parallax barrier. The panel's wide mode shows the 800 landscape columns as two scanlines each, so the
+// portrait target is twice as tall and the same SCALE_X transfer still averages each AA pair. Wide and stereo
+// are mutually exclusive (libctru's gfxSetWide enforces that on the LCD side; topTargetsSet does on ours).
+static bool topTargetsMake(bool wide, int scale) {
     const u32 flags = DISPLAY_TRANSFER_FLAGS(scale > 1 ? GX_TRANSFER_SCALE_X : GX_TRANSFER_SCALE_NO);
-    sTopLeft  = C3D_RenderTargetCreate(240 * scale, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
-    sTopRight = C3D_RenderTargetCreate(240 * scale, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
-    if (scale > 1 && (!sTopLeft || !sTopRight)) {
+    const int h = wide ? 800 : 400;
+    sTopLeft  = C3D_RenderTargetCreate(240 * scale, h, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+    sTopRight = wide ? NULL : C3D_RenderTargetCreate(240 * scale, h, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+    if (!sTopLeft || (!wide && !sTopRight)) {
         if (sTopLeft)  C3D_RenderTargetDelete(sTopLeft);
         if (sTopRight) C3D_RenderTargetDelete(sTopRight);
         sTopLeft = sTopRight = NULL;
         return false;
     }
-    sTopScale = scale;
+    sTopScale = scale; sTopH = h; sWideActive = wide;
     if (sTopLeft)  C3D_RenderTargetSetOutput(sTopLeft,  GFX_TOP, GFX_LEFT,  flags);
     if (sTopRight) C3D_RenderTargetSetOutput(sTopRight, GFX_TOP, GFX_RIGHT, flags);
-    turokLog("[tgfx3ds] top targets %dx400, VRAM free %u KB", 240 * scale, (unsigned)(vramSpaceFree() >> 10));
+    turokLog("[tgfx3ds] top targets %dx%d%s, VRAM free %u KB", 240 * scale, h,
+             wide ? " WIDE" : "", (unsigned)(vramSpaceFree() >> 10));
     return true;
 }
 static bool sTopWants2x;             // the setting the targets were last made for
-static void topTargetsFollowSetting(void) {
-    const bool want = g_cfg_antialias != 0;
-    if (want == sTopWants2x || gfx_citro3d_in_frame()) return;
-    sTopWants2x = want;
-    if (sTopLeft)  C3D_RenderTargetDelete(sTopLeft);     // waits for the GPU
+static bool sWideCfgPrev;            // the wide setting the wish was last computed against
+static int  sWidePending;            // consecutive frames the wish has disagreed with the mode
+static bool sWideGiveUp;             // wide mode failed once (VRAM, or the LCD mode refused): no more attempts this run
+
+// Remake the top targets for the wanted mode. Only ever called between frames (the caller checks
+// gfx_citro3d_in_frame). Deleting a target that is bound to a screen output drains the GPU command queue
+// first: C3D_RenderTargetDelete -> C3D_RenderTargetDetachOutput -> C3D_RenderTargetSetOutput(NULL, ...) calls
+// C3Di_WaitAndClearQueue(-1) outside a frame (vendored renderqueue.c), and the queue's own finish callback has
+// presented the frame by then — so the last frame of the old mode is on the panel before its VRAM goes, and
+// neither C3D_FrameSync nor a VBlank wait is needed here. The renderer drops everything derived from the old
+// targets (gfx_citro3d_top_targets_lost) — the wide 480x800 colour buffer needs a whole VRAM bank, so the old
+// scene-copy texture must be gone before the wide target asks for its memory. The LCD mode moves AFTER the
+// new targets exist (see below): the mode is read when a finished frame swaps in, and nothing swaps between
+// frames, so no present ever sees a mode without its targets.
+static void topTargetsSet(bool wide, bool aa) {
+    const int scale = aa ? 2 : 1;
+    sTopWants2x = aa;
+    if (sTopLeft)  C3D_RenderTargetDelete(sTopLeft);     // drains the GPU queue (the target is bound to an output)
     if (sTopRight) C3D_RenderTargetDelete(sTopRight);
     sTopLeft = sTopRight = NULL;
     gfx_citro3d_top_targets_lost();
-    if (!topTargetsMake(want ? 2 : 1)) topTargetsMake(1);
+    // The target FIRST, then the LCD mode, then confirm it (vault 10-projects/turok/findings/
+    // 800-column-top-screen-mode-and-mandarine.md): a wide screen whose target allocation failed shows
+    // nothing, so a mode that cannot be fed is never set. libctru keeps 2D / 3D / wide in ONE exclusive mode
+    // byte (gfxSet3D and gfxSetWide each set it whole), so gfxSetWide alone moves the panel both ways; the
+    // gfxSet3D(false) is belt-and-braces for a libctru where wide and 3D were separate flags. gfxIsWide
+    // confirms the byte took: the setter cannot fail in the linked libctru (a state store), and if it ever
+    // does the run gives up on wide instead of showing garbage.
+    if (wide) {
+        if (topTargetsMake(true, scale)) {
+            gfxSet3D(false);
+            gfxSetWide(true);
+            if (gfxIsWide()) return;
+            turokLog("[tgfx3ds] gfxSetWide(true) did not take: wide mode off for this run");
+            sWideGiveUp = true;
+            C3D_RenderTargetDelete(sTopLeft);            // the wide target the panel will not drive
+            sTopLeft = NULL;
+        } else {
+            turokLog("[tgfx3ds] 800px targets %dx800 did not fit in VRAM: wide mode off for this run", 240 * scale);
+            sWideGiveUp = true;
+        }
+        if (!topTargetsMake(false, scale)) topTargetsMake(false, 1);
+        return;                                          // the mode never moved: still the old non-wide one
+    }
+    if (!topTargetsMake(false, scale)) { topTargetsMake(false, 1); return; }   // the old 2x-then-1x fallback
+    gfxSetWide(false);   // out of wide: the per-frame gfxSet3D re-enables stereo if the slider is up
+}
+
+// ── 800px wide mode (issue #8) ──────────────────────────────────────────────────────────────
+// With the option on and hardware that can drive the panel that way, the 3D slider doubles as the wide-mode
+// switch: slider DOWN selects wide, slider UP returns to stereo. The two thresholds leave a dead band so a
+// slider resting on the edge does not flip the mode every frame, and a wish commits only after it has HELD for
+// WIDE_DEBOUNCE frames: remaking the targets is VRAM churn and a visible blank, and a slider crossing the
+// threshold as a hand passes should not pay it. A config change or unsupported hardware commits at once —
+// those are decisions, not slider noise. Antialiasing changes ride the same rebuild.
+#define WIDE_ON_S     0.02f   // stereo -> wide at or below this slider value
+#define WIDE_OFF_S    0.05f   // wide -> stereo above this one; between them the mode holds
+#define WIDE_DEBOUNCE 2       // frames the wish must hold before it commits
+static void topTargetsFollow(float slider) {
+    if (gfx_citro3d_in_frame()) return;                 // never between FrameBegin and FrameEnd
+    const bool want2x = g_cfg_antialias != 0;
+    const bool supported = plat3dsWideSupported() && !sWideGiveUp;
+    const bool cfgOn = g_cfg_wide != 0;
+    const bool cfgChanged = cfgOn != sWideCfgPrev;
+    bool want;
+    sWideCfgPrev = cfgOn;
+    if (!supported || !cfgOn) want = false;
+    else if (sWideActive)     want = slider <= WIDE_OFF_S;    // hold wide through the dead band
+    else                      want = slider <= WIDE_ON_S;     // enter wide only clearly below it
+    if (want == sWideActive) {
+        sWidePending = 0;
+        if (want2x != sTopWants2x) topTargetsSet(want, want2x);   // the antialiasing row changed
+        return;
+    }
+    if (!cfgChanged && supported && ++sWidePending < WIDE_DEBOUNCE) return;
+    sWidePending = 0;
+    topTargetsSet(want, want2x);
 }
 
 static void gfx_3ds_init(uint32_t width, uint32_t height) {
@@ -155,7 +241,8 @@ static void gfx_3ds_init(uint32_t width, uint32_t height) {
     sBottom   = C3D_RenderTargetCreate(240, 320, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
     C3D_RenderTargetSetOutput(sBottom,   GFX_BOTTOM, GFX_LEFT,  DISPLAY_TRANSFER_FLAGS(GX_TRANSFER_SCALE_NO));
     sTopWants2x = g_cfg_antialias != 0;
-    if (!topTargetsMake(sTopWants2x ? 2 : 1)) topTargetsMake(1);
+    sWideCfgPrev = g_cfg_wide != 0;   // the first frame sees no config change; the slider decides from there
+    if (!topTargetsMake(false, sTopWants2x ? 2 : 1)) topTargetsMake(false, 1);
 
     // Nothing on the bottom screen yet: its backlight is off (battery).
     lcd_set_bottom(0);
@@ -173,7 +260,11 @@ static void gfx_3ds_close(void) {
     gfxExit();
 }
 
-static void gfx_3ds_get_dimensions(uint32_t *w, uint32_t *h) { *w = 400; *h = 240; }
+static void gfx_3ds_get_dimensions(uint32_t *w, uint32_t *h) { *w = sWideActive ? 800u : 400u; *h = 240; }
+// The panel is the same physical 400x240 in both modes — wide mode doubles the columns into scanlines, it does
+// not widen the picture — so the projection and the HUD stay at the physical 5:3 even while the render buffer
+// is 800x240 (issue #8; gfx_start_frame publishes this as g_turok_aspect).
+static float gfx_3ds_get_aspect(void) { return 400.0f / 240.0f; }
 
 static void gfx_3ds_handle_events(void) {
     // The HOME menu's close, the power button, the pause menu's "quit game": back to the HOME menu.
@@ -209,17 +300,23 @@ static void gfx_3ds_handle_events(void) {
     float s = osGet3DSliderState();
     if (s < 0.0f || s > 1.0f || s != s /* NaN */) s = 0.0f;
     sStereoLevel = s;
-    sStereoActive = sStereoEnabled && (s > 0.0f) && (sTopRight != NULL);
     turok3dsLatchStereoCfg();
-    topTargetsFollowSetting();
+    topTargetsFollow(s);   // 800px mode + antialiasing: remakes the targets between frames when either changed
 
-    // Toggle the parallax barrier each frame: off when mono so we only draw the
-    // left target once (the single-pass fast path), on when the slider is up.
-    gfxSet3D(sStereoActive);
+    // Stereo is the slider AND a right target to draw into: in wide mode there is none, so the single-pass
+    // mono path takes the frame. The parallax barrier follows each frame: off when mono so we only draw the
+    // left target once, on when the slider is up.
+    sStereoActive = sStereoEnabled && (s > 0.0f) && (sTopRight != NULL);
+    // The libctru mode byte is exclusive (see topTargetsSet): in wide mode gfxSet3D(false) would drop the panel
+    // back to plain 2D, so the wide frame re-asserts wide instead. Both calls are pure state stores — the
+    // present reads the byte when the frame's queue finishes.
+    if (sWideActive) gfxSetWide(true);
+    else gfxSet3D(sStereoActive);
 }
 
 static void gfx_3ds_nothing(void) {}   // the frame opens and is presented in the renderer (C3D_FrameBegin / C3D_FrameEnd)
 
 struct GfxWindowManagerAPI gfx_3ds = {
     gfx_3ds_init, gfx_3ds_handle_events, gfx_3ds_get_dimensions, gfx_3ds_nothing, gfx_3ds_nothing, NULL,
+    gfx_3ds_get_aspect,
 };

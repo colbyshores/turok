@@ -11,6 +11,7 @@ extern "C" {
 /* the picture */
 extern int   g_cfg_win_w, g_cfg_win_h, g_cfg_fullscreen;
 extern int   g_cfg_widescreen, g_cfg_antialias, g_cfg_framecap30;
+extern int   g_cfg_wide;                  /* 3DS: the 800px wide top-screen mode, switched by the 3D slider (issue #8) */
 extern float g_cfg_drawdist, g_cfg_nearclip;
 extern int   g_cfg_fog, g_cfg_hdtex, g_cfg_perf_readout;
 extern int   g_cfg_actor_skin, g_cfg_new_models;

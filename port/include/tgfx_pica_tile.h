@@ -111,10 +111,12 @@ static inline void c3d_untile_rgba8(const uint32_t *src, uint32_t *dst,
 }
 
 /* The word index of top-screen pixel (sx, sy) -- (0,0) = top-left of the 400x240 panel as the player
- * sees it -- inside a top render target, colour or depth alike (32 bits per pixel). The target is
- * 240x400 because the panel is rotated: screen x walks memory rows, screen y walks memory columns from
- * the far end, and the rows are tiled 8x8 in the same Morton order as a texture. Used to read the sun
- * probe's stencil marks; tools/test_sun_probe.py checks it against an independent model of the layout.
+ * sees it (up to 799 in the 800px wide mode) -- inside a top render target, colour or depth alike
+ * (32 bits per pixel). The target is 240x400 because the panel is rotated -- 240x800 in wide mode:
+ * screen x walks memory rows, screen y walks memory columns from the far end, and the rows are tiled
+ * 8x8 in the same Morton order as a texture. The row stride is the target's width, so the formula is
+ * the same at either height; only the row count changes. Used to read the sun probe's stencil marks;
+ * tools/test_sun_probe.py checks it against an independent model of the layout.
  * `aa`: the target is that many times as wide (2x antialiasing); the word is the pixel's first sample. */
 static inline uint32_t c3d_top_fb_word(uint32_t sx, uint32_t sy, uint32_t aa)
 {
@@ -124,12 +126,21 @@ static inline uint32_t c3d_top_fb_word(uint32_t sx, uint32_t sy, uint32_t aa)
 }
 
 /* The top-screen pixel holding device-NDC point (nx, ny) (x right, y up, the space 2-D quads are drawn
- * in), clamped onto the 400x240 panel. */
+ * in), clamped onto a panel of `panel_w` x 240: 400, or 800 in the wide top mode (issue #8). */
+static inline void c3d_top_ndc_pixel_w(float nx, float ny, uint32_t panel_w, uint32_t *sx, uint32_t *sy)
+{
+    const uint32_t last = panel_w - 1u;   /* the clamp compares in float and converts only the two
+                                           * measured pixels: the same float->int count the 400-wide
+                                           * original had (gates_vfp R2 counts conversions, not sites) */
+    const float fx = (nx + 1.0f) * (float)panel_w * 0.5f, fy = (1.0f - ny) * 120.0f;
+    *sx = (fx > 0.0f) ? ((fx < (float)last) ? (uint32_t) fx : last) : 0u;
+    *sy = (fy > 0.0f) ? ((fy < 239.0f) ? (uint32_t) fy : 239u) : 0u;
+}
+
+/* The 400x240 panel: the same mapping at its own width. */
 static inline void c3d_top_ndc_pixel(float nx, float ny, uint32_t *sx, uint32_t *sy)
 {
-    const float fx = (nx + 1.0f) * 200.0f, fy = (1.0f - ny) * 120.0f;
-    *sx = (fx > 0.0f) ? ((fx < 399.0f) ? (uint32_t) fx : 399u) : 0u;
-    *sy = (fy > 0.0f) ? ((fy < 239.0f) ? (uint32_t) fy : 239u) : 0u;
+    c3d_top_ndc_pixel_w(nx, ny, 400u, sx, sy);
 }
 
 /* The uncompressed formats of the baked N64 pack (tools/hd/build_n64_pack.py, tools/hd/pica_native.py), as the

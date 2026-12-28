@@ -98,6 +98,7 @@ typedef unsigned int u32; typedef unsigned char u8;
 typedef struct { struct { void *colorBuf; } frameBuf; } C3D_RenderTarget;
 static struct { void *data; } sCopyTex; static int sAa;
 #define TOP_H 400
+static int sTopH = 400;   /* the runtime landscape height (gfx_citro3d.cpp); the fixture runs the 400 mode */
 #define __noinline__
 #define GX_BUFFER_DIM(w, h) (((h) << 16) | ((w) & 0xFFFF))
 #define GX_TRANSFER_RAW_COPY(x) 0

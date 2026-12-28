@@ -102,19 +102,30 @@ static void c3d_fx_list_begin(void)
 }
 
 /* ============================ the screen's rows ============================
- * The scene copy is the 240x400 portrait target copied raw into a 256x512 texture. Its rows are the panel's columns (c3d_top_fb_word): memory row
- * r = landscape x, and a texture's memory row r is t = 1 - r/512 (the native program's 1 - v), so viewport y (= 400 - landscape x) maps to
- * t = (y + 112) / 512; viewport x is the memory column, s = x / 256. The portrait viewport is applyViewport's, from the same logical rect. */
+ * The scene copy is the portrait target copied raw into a texture: 240x400 into 256x512, or (800px wide mode,
+ * issue #8) 240x800 into 256x1024. Its rows are the panel's columns (c3d_top_fb_word): memory row
+ * r = landscape x, and a texture's memory row r is t = 1 - r/H (the native program's 1 - v), so viewport y
+ * (= topH - landscape x) maps to t = (y + H - topH) / H; viewport x is the memory column, s = x / 256. The
+ * portrait viewport is applyViewport's, from the same logical rect.
+ * The OUTPUTS stay in PHYSICAL 400x240 units (lines <= 240, columns <= 400): in wide mode the logical
+ * landscape x is twice the physical column, so py and lw halve on the way in — and with H = 1024 = 2x512 and
+ * topH = 800 = 2x400 the normalized t of the wide texture is the same number as the physical formula, so
+ * the /256 and /512 below stand for both modes. */
 void c3d_fx_screen_rows(float s[4], float t[4], float *lines, float *columns)
 {
+    const int topH = gfx3dsTopHeight();   /* the logical landscape width: 400, or 800 in wide mode */
+    const int wide1 = (topH == 800);      /* 1 in wide: logical landscape x = twice the physical column */
     float vx = 0.0f, vy = 0.0f, vw = 240.0f, vh = 400.0f;
     if (s_vp[2] > 0 && s_vp[3] > 0) {
         int lx = s_vp[0], ly = s_vp[1], lw = s_vp[2], lh = s_vp[3], py;
-        if (lx + lw > 400) lw = 400 - lx;
+        if (lx + lw > topH) lw = topH - lx;
         if (ly + lh > 240) lh = 240 - ly;
-        py = 400 - (lx + lw);
+        if (lw < 0) lw = 0;               /* a viewport past the panel's edge holds nothing */
+        py = topH - (lx + lw);
         if (py < 0) py = 0;
-        vx = (float) ly; vy = (float) py; vw = (float) lh; vh = (float) lw;
+        /* /2 by a shift, not by a runtime divisor: this is a per-frame function and the ARM11 has no
+         * divide instruction (R11 family — check_fx_arm_ops flags idiv here). wide1 is 0 or 1. */
+        vx = (float) ly; vy = (float) (py >> wide1); vw = (float) lh; vh = (float) (lw >> wide1);
     }
     s[0] = 0.5f * vw * (1.0f / 256.0f); s[3] = (vx + 0.5f * vw) * (1.0f / 256.0f);
     t[1] = 0.5f * vh * (1.0f / 512.0f); t[3] = (vy + 0.5f * vh + 112.0f) * (1.0f / 512.0f);

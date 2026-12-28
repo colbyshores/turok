@@ -8,6 +8,7 @@
 #include "turok_models.h"
 #include "turok_german.h"
 #include "turok_language.h"
+#include "plat_3ds.h"                   /* plat3dsWideSupported (self-guarded: the 3DS block is inside) */
 
 static const char *const	text_crosshair[] = {"crosshair off", "crosshair on", "crosshair dot"} ;
 static const char *const	text_fpscap[] = {"30 fps cap off", "30 fps cap on"} ;
@@ -50,6 +51,12 @@ static const char *const	text_strength[] = {"3d depth low", "3d depth med", "3d 
 /* health, lives and ammo */
 static const char *const	text_hud[] = {"hud on top screen", "hud on bottom screen"} ;
 static const char *const	text_aa[] = {"2x antialiasing off", "2x antialiasing on"} ;
+/* the 800px top-screen mode, switched by the 3D slider (issue #8). Hidden where the panel cannot drive it. */
+static const char *const	text_wide[] = {"800px mode off", "800px mode on"} ;
+static BOOL wide_shown(void)
+{
+	return plat3dsWideSupported() ? TRUE : FALSE ;
+}
 
 /* The 3D depth is any number in turok.cfg; the row goes through four of them, from the nearest. */
 static const float	StrengthLevels[4] = {1.0f, 1.5f, 2.0f, 3.0f} ;
@@ -88,6 +95,7 @@ static const MenuRow	s_Rows[] =
 	{MENU_SETTING(g_cfg_framecap30, text_fpscap)},
 #ifdef PLATFORM_3DS
 	{MENU_SETTING(g_cfg_antialias, text_aa)},
+	{MENU_SETTING(g_cfg_wide, text_wide), .shown = wide_shown},
 #endif
 	{.label = hdtex_label, .step = hdtex_step},
 	{.label = models_label, .step = models_step},

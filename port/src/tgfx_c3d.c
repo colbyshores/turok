@@ -48,6 +48,7 @@
 #include "turok_config.h"
 #include "turok_host.h"
 #include "gfx_citro3d.h"    /* the queue its draws go into */
+#include "gfx_3ds.h"        /* gfx3dsTopHeight: the logical panel height, 400 or 800 in wide mode (issue #8) */
 #include "tgfx_c3d.h"
 #include "effects/c3d/fx_c3d.h"   /* the effects' draw parts */
 

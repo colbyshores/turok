@@ -139,6 +139,10 @@ float g_turok_aspect     = 1.3333f;  /* 4:3 until the first frame publishes it. 
 int   g_cfg_widescreen   = 1;        /* 1 = Hor+ widescreen (project at the output aspect); 0 = stock 4:3. */
 int   g_cfg_antialias    = 0;        /* 3DS: 2x antialiasing (gfx_3ds.c topTargetsMake); 5 to 7 ms of GPU
                                       * time a frame, which neither console has to spare at its default look. */
+int   g_cfg_wide         = 0;        /* 3DS: the 800px wide top-screen mode (issue #8). With the option on, the 3D
+                                      * slider DOWN selects the wide single-eye target and the slider UP returns to
+                                      * stereo/mono; the state machine is gfx_3ds.c. Default off; hidden and forced
+                                      * off on hardware that cannot drive the panel that way (the Old 2DS). */
 int   g_cfg_perf_readout = 0;        /* frame stats (OPTIONS > DISPLAY): 0 off, 1 the corner readout, 2 the readout
                                       * and a line every 5 s to perf.log (turok_gfx.c, turok_perfstats.h). */
 int   g_cfg_hdtex        = 0;        /* 1 = HD texture pack (hd_textures.pak) when installed; 0 = N64 textures. */
@@ -473,6 +477,7 @@ static const CfgKey s_keys[] = {
     { "nearclip",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_nearclip },
     { "framecap30",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_framecap30 },
     { "antialias",         CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_antialias },
+    { "wide",              CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_wide },
     { "perf_readout",      CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_perf_readout, 0, 2 },
     /* graphics effects (port/include/turok_fx.h, the EFFECTS submenu): 0 = off; the 3DS defaults are in cfg_console_defaults */
     { "fx_water",          CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_water,   0, 3 },   /* TURFX_WATER_*: 0 off, 1 sky, 2 mirror, 3 baked */
@@ -722,6 +727,13 @@ void turokConfigLoad(void)
 
     /* Snap the draw distance to its 0.5 steps and clamp it to this console's ceiling (turok_drawdist_sanitize). */
     g_cfg_drawdist = turok_drawdist_sanitize(g_cfg_drawdist);
+
+#ifdef PLATFORM_3DS
+    /* A `wide 1` saved on a New 3DS or an emulator card lands on an Old 2DS, which cannot drive the top panel in
+     * the 800px mode: the setting is not the player's to keep there. The menu row is already hidden
+     * (plat3dsWideSupported); this keeps the value, the save and the renderer honest about it. */
+    if (g_cfg_wide && !plat3dsWideSupported()) g_cfg_wide = 0;
+#endif
 
     /* Clamp the near clip to a sane range (0.5..16). 16 = stock; below ~0.5 risks close-up z precision. */
     if (!(g_cfg_nearclip >= 0.5f)) g_cfg_nearclip = 0.5f;   /* also catches NaN */

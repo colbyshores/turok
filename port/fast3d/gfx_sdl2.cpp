@@ -665,4 +665,5 @@ int gfx_sdl_save_png(const char *path, int w, int h) {
 struct GfxWindowManagerAPI gfx_sdl = {
     gfx_sdl_init, gfx_sdl_handle_events, gfx_sdl_get_dimensions, gfx_sdl_start_frame, gfx_sdl_swap_buffers,
     gfx_sdl_get_screen_framebuffer,
+    nullptr,                                // get_aspect: the window's own aspect is the picture's
 };
