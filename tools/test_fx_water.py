@@ -31,7 +31,8 @@ wr = fxdir / "fx_water.c"
 
 prog = r'''
 #define PLATFORM_3DS 1
-void tgfx_target_size(int *w, int *h) { *w = 400; *h = 240; }   /* the 3DS panel: the render width the water warp threshold reads (issue #8) */
+static int s_tts_w = 400;   /* the render width tgfx_target_size reports; the driver flips 400 <-> 800 (issue #8) */
+void tgfx_target_size(int *w, int *h) { *w = s_tts_w; *h = 240; }
 #include <stdint.h>
 #include <stdbool.h>
 typedef int LightSemaphore; typedef int32_t s32;
@@ -237,6 +238,21 @@ int main(int argc, char **argv) {
       ok(s_water.over[0].of.cube.map == TGFX_NULL && s_water.over[1].of.cube.map == 7 && s_water.over[2].of.cube.map == 9 && !s_water.over[1].wobble && !s_water.over[2].wobble,
          "and over it both cells' reflections, as without the warp"); }
   turok_fx_end_frame();
+  /* ---- the radius follows the render width (issue #8): 2*A*400 = 480 at the panel, 2*A*800 = 960 wide.
+     The eye at x 550 puts cell 1's water box 950 units away: past rout (480+384 = 864) at the 400 panel,
+     inside rin (960+128 = 1088) at 800. Reverting fxw_warp_radius to the hardcoded 400 makes this FAIL. */
+  {   const float xa[2] = { 100, 1500 }, za[2] = { 100, 100 };
+      int i;
+      s_eye[0] = 550.0f;
+      for (i = 0; i < 4; i++) { reset(); frame(2, xa, za, 2); turok_fx_stage_overlays(); if (i < 3) turok_fx_end_frame(); }
+      ok(!s_water.group[0].near_ && s_warp_draws == 1,
+         "950 away: out of the 480 radius at the 400 panel (only the near cell wobbles)");
+      turok_fx_end_frame();
+      s_tts_w = 800;
+      for (i = 0; i < 4; i++) { reset(); frame(2, xa, za, 2); turok_fx_stage_overlays(); if (i < 3) turok_fx_end_frame(); }
+      ok(s_water.group[0].near_ && s_warp_draws >= 2 && s_copies == 1,
+         "the wide panel's radius 960: the 950-away cell wobbles too (480 at the 400 panel left it out)");
+      turok_fx_end_frame(); s_tts_w = 400; s_eye[0] = 100.0f; }
   printf("test_fx_water(c): %s\n", fail ? "FAIL" : "PASS");
   return fail;
 }

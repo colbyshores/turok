@@ -115,6 +115,19 @@ int main(void)
     chk("lines 400: vertical physical half-thickness == horizontal (0.75 px)", feq(fabsf(nx400)*200.0f, 0.75f) && feq(fabsf(ny400)*120.0f, 0.75f));
     chk("lines 800: vertical physical half-thickness == horizontal (0.75 px)", feq(fabsf(nx800)*200.0f, 0.75f) && feq(fabsf(ny800)*120.0f, 0.75f));
     chk("lines: wide NDC offsets == normal (physical thickness unchanged by wide)", feq(nx800, nx400) && feq(ny800, ny400));
+    /* the FED sub-viewport path: the same logical rect 200,40,400,160 at both widths. half_px =
+     * 1.5*0.5*160/240 = 0.5; the viewport's PHYSICAL half-width is 200 at 400 and 400*0.5*0.5 = 100 at
+     * 800, so the NDC x offset doubles in wide while the physical thickness must not move. */
+    s_vp[0]=200; s_vp[1]=40; s_vp[2]=400; s_vp[3]=160;
+    sTopH = 400;
+    c3d_expand_lines(hl, 2, mp, 0.0f); float nySub400 = s_lnv[0].y;
+    c3d_expand_lines(vl, 2, mp, 0.0f); float nxSub400 = s_lnv[0].x;
+    sTopH = 800;
+    c3d_expand_lines(hl, 2, mp, 0.0f); float nySub800 = s_lnv[0].y;
+    c3d_expand_lines(vl, 2, mp, 0.0f); float nxSub800 = s_lnv[0].x;
+    chk("lines subrect 400: physical half-thickness 0.5 on both axes", feq(fabsf(nxSub400)*200.0f, 0.5f) && feq(fabsf(nySub400)*80.0f, 0.5f));
+    chk("lines subrect wide: physical half-thickness 0.5 on both axes", feq(fabsf(nxSub800)*100.0f, 0.5f) && feq(fabsf(nySub800)*80.0f, 0.5f));
+    chk("lines subrect: wide NDC x offset doubles (half the physical width), y unchanged", feq(nxSub800, nxSub400*2.0f) && feq(nySub800, nySub400));
     printf("%d FAIL\n", fails);
     return fails != 0;
 }

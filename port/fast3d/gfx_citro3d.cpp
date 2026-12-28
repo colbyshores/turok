@@ -153,13 +153,13 @@ extern "C" int gfx_citro3d_eye_shear(float *dz, float *dw, int gun) {
     return 1;
 }
 
-// Top screen target is the portrait framebuffer: 240 wide x 400 tall — or x 800 in the 800px wide mode
-// (issue #8), where the panel shows the 800 landscape columns as two scanlines each. The landscape height
-// is the logical viewport width, so every viewport/scissor clamp and the sun probe read it from sTopH,
-// latched per frame from the window manager (gfx3dsTopHeight).
+// Top screen target is the portrait framebuffer: 240 wide x 400 tall — or 240 x 800 in the 800px wide mode
+// (issue #8), where the panel shows the 800 landscape columns as two scanlines each. The portrait target's
+// HEIGHT is the logical landscape WIDTH, so every viewport/scissor clamp and the sun probe read it from
+// sTopH, latched per frame from the window manager (gfx3dsTopHeight).
 #define TOP_W 240
 static int sAa = 1;                 // the eyes' targets are this many times as wide (gfx3dsTopScale, latched per frame)
-static int sTopH = 400;             // the logical landscape height: 400, or 800 in wide mode (gfx3dsTopHeight)
+static int sTopH = 400;             // the logical landscape WIDTH (portrait target height): 400, or 800 in wide mode (gfx3dsTopHeight)
 // Bottom screen target is the portrait framebuffer: 240 wide x 320 tall (the 320x240 landscape touch screen).
 #define BOTTOM_W 240
 #define BOTTOM_H 320
@@ -293,6 +293,7 @@ static DVLB_s *sShaderDVLB = NULL;
 static shaderProgram_s sShaderProg;
 static int sUniTransform = -1;   // the per-eye `transform` mat4 uniform (vshader bones→transform)
 static bool sInFrame = false;
+static bool sNoTarget;   // start_frame found no top target: frames are skipped until gfx_3ds's retry makes one
 /* ★ P5 STEP 5 (iter 308) — the S4 frame-COLOUR clear, stored by the HAL executor the reference arm's
  * frame-open invokes (tgfx_c3d.c `tgfx_frame_clear_apply` → `gfx_citro3d_native_frame_clear_color`) and
  * CONSUMED by `gfx_citro3d_end_frame`'s own `C3D_RenderTargetClear`. Declared here (not next to the door
@@ -1429,7 +1430,16 @@ static void gfx_citro3d_start_frame(void) {
 #endif
     sFrameCounter++;
 
-    if (!sInFrame) {
+    if (!sInFrame && !gfx3dsTopTarget(0)) {
+        // No top target: the last target remake failed and gfx_3ds's between-frame retry (topTargetsFollow)
+        // has not succeeded yet. There is nothing to draw into and nothing to present, so the C3D frame is NOT
+        // opened: end_frame replays nothing without one (it returns on !sInFrame) and finish_render presents
+        // nothing. The panel keeps the last picture; this frame's recorded draws are dropped by the resets
+        // below and by the next start_frame. The retry runs every frame, so the skip ends as soon as VRAM
+        // allows a target again. Logged once, not per frame (every log line is an SD write).
+        if (!sNoTarget) { sNoTarget = true; turokLog("[tgfx3ds] no top target: frames skipped until the remake succeeds"); }
+    } else if (!sInFrame) {
+        if (sNoTarget) { sNoTarget = false; turokLog("[tgfx3ds] top target restored: frames resume"); }
         // 30 fps cap: SYNCDRAW waits for the next VBlank; if none has passed since the last frame began, wait
         // one first, so a frame begins no sooner than the 2nd VBlank after the last. A frame that already took
         // two or more VBlanks waits only SYNCDRAW's one, as uncapped. Refresh-counted, so it cannot judder.
@@ -1489,6 +1499,15 @@ static u32 eyeListClose(void) {
 #endif
 
 static void gfx_citro3d_end_frame(void) {
+    if (!sInFrame) {
+        // start_frame skipped the frame (no top target, see above): no C3D frame was opened, so there is
+        // nothing to replay into and nothing to present — drawing here would dereference a NULL target or
+        // draw outside a frame. The bottom keep is a one-frame request from the game's build phase, and that
+        // build is discarded with the frame, so drop it too. The bottom target itself is untouched: the panel
+        // keeps whatever it last showed, exactly like the top.
+        sBottomKeep = false;
+        return;
+    }
     /* ★ ARM11 D-cache is NOT coherent with the PICA's reads: every CPU write to the streaming VBO
      * this frame — native_queue_impl's vertex memcpys, the sun probe's quads, the depth-reset quad
      * (the only sVbo writers, all during the game's build phase) — sits in the data cache until it

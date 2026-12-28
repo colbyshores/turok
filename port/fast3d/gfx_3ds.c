@@ -36,7 +36,7 @@
 static C3D_RenderTarget *sTopLeft  = NULL;
 static C3D_RenderTarget *sTopRight = NULL;
 static int sTopScale = 1;
-static int sTopH = 400;               // the top targets' logical landscape height: 400, or 800 in wide mode
+static int sTopH = 400;               // the top targets' logical landscape WIDTH (their portrait height): 400, or 800 in wide mode
 static C3D_RenderTarget *sBottom   = NULL;
 
 static bool  sStereoActive = false;
@@ -156,6 +156,10 @@ static void topTargetsSet(bool wide, bool aa) {
     if (sTopRight) C3D_RenderTargetDelete(sTopRight);
     sTopLeft = sTopRight = NULL;
     gfx_citro3d_top_targets_lost();
+    // No targets now: the state must not claim wide (or anything) until a make succeeds. topTargetsMake sets
+    // both on success, so EVERY failure path below leaves the state non-wide with no target, and the renderer
+    // skips frames until topTargetsFollow's retry makes one (gfx_citro3d_start_frame).
+    sWideActive = false; sTopH = 400;
     // The target FIRST, then the LCD mode, then confirm it (vault 10-projects/turok/findings/
     // 800-column-top-screen-mode-and-mandarine.md): a wide screen whose target allocation failed shows
     // nothing, so a mode that cannot be fed is never set. libctru keeps 2D / 3D / wide in ONE exclusive mode
@@ -186,8 +190,7 @@ static void topTargetsSet(bool wide, bool aa) {
         sTopBroken = false;
         return;
     }
-    sWideActive = false; sTopH = 400;                    // no targets at all: nothing here claims wide
-    topTargetsFail();
+    topTargetsFail();                                    // no targets at all; the entry reset already cleared wide
 }
 
 // ── 800px wide mode (issue #8) ──────────────────────────────────────────────────────────────
@@ -220,6 +223,15 @@ static void topTargetsFollow(float slider) {
     if (!cfgChanged && supported && ++sWidePending < WIDE_DEBOUNCE) return;
     sWidePending = 0;
     topTargetsSet(want, want2x);
+}
+
+// The per-frame LCD mode write — the tail of gfx_3ds_handle_events, split out so the state machine is
+// testable (tools/test_wide_mode.py). The libctru mode byte is exclusive (see topTargetsSet): a wide frame
+// re-asserts wide (gfxSet3D(false) would drop the panel to plain 2D), a non-wide frame hands stereo to
+// gfxSet3D. Both calls are pure state stores; the present reads the byte when the frame's queue finishes.
+static void topModeLcdRefresh(void) {
+    if (sWideActive) gfxSetWide(true);
+    else gfxSet3D(sStereoActive);
 }
 
 static void gfx_3ds_init(uint32_t width, uint32_t height) {
@@ -325,11 +337,7 @@ static void gfx_3ds_handle_events(void) {
     // mono path takes the frame. The parallax barrier follows each frame: off when mono so we only draw the
     // left target once, on when the slider is up.
     sStereoActive = sStereoEnabled && (s > 0.0f) && (sTopRight != NULL);
-    // The libctru mode byte is exclusive (see topTargetsSet): in wide mode gfxSet3D(false) would drop the panel
-    // back to plain 2D, so the wide frame re-asserts wide instead. Both calls are pure state stores — the
-    // present reads the byte when the frame's queue finishes.
-    if (sWideActive) gfxSetWide(true);
-    else gfxSet3D(sStereoActive);
+    topModeLcdRefresh();
 }
 
 static void gfx_3ds_nothing(void) {}   // the frame opens and is presented in the renderer (C3D_FrameBegin / C3D_FrameEnd)

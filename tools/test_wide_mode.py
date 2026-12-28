@@ -12,10 +12,28 @@ exclusive byte (MODE_2D / MODE_3D / MODE_WIDE), exactly as the linked libctru st
   * the LCD refuses the mode: the wide target is deleted, the state says non-wide (never claims wide
     without its target);
   * nothing allocates: log once, retry the remake every frame, recover when memory returns;
-  * never between FrameBegin and FrameEnd."""
-import subprocess, sys, tempfile
+  * never between FrameBegin and FrameEnd;
+  * a failed remake FROM wide drops the wide claim with the targets, and the per-frame mode write
+    (topModeLcdRefresh, the tail of handle_events) re-asserts wide / restores stereo."""
+import re, subprocess, sys, tempfile
 from pathlib import Path
 repo = Path(__file__).resolve().parent.parent
+
+# Source guard (re-review #2): the renderer must not OPEN a C3D frame without a top target (the retry in
+# gfx_3ds runs between frames, so the same frame that lost the target must be skipped, not drawn into),
+# and end_frame must replay nothing when no frame was opened.
+cpp = (repo / "port/fast3d/gfx_citro3d.cpp").read_text()
+sf = cpp[cpp.index("static void gfx_citro3d_start_frame"):cpp.index("// Close the left-eye list")]
+ef = cpp[cpp.index("static void gfx_citro3d_end_frame"):cpp.index("// The top-left framebuffer")]
+pyfail = []
+if "gfx3dsTopTarget(0)" not in sf.split("C3D_FrameBegin")[0]:
+    pyfail.append("start_frame does not check gfx3dsTopTarget(0) before C3D_FrameBegin")
+if not re.search(r"if \(!sInFrame\) \{", ef[:ef.index("C3D_RenderTargetClear(left")]):
+    pyfail.append("end_frame does not return on !sInFrame before dereferencing the left target")
+for msg in pyfail:
+    print(f"{msg:<76} FAIL")
+if pyfail:
+    sys.exit(1)
 
 s = (repo / "port/fast3d/gfx_3ds.c").read_text()
 a = s.index("static bool topTargetsMake(bool wide, int scale) {")
@@ -37,11 +55,12 @@ static C3D_RenderTarget *sTopLeft, *sTopRight;
 static int sTopScale = 1;
 static int sTopH = 400;
 static bool sWideActive = false;
+static bool sStereoActive;          // the slider+right-target stereo state handle_events hands to topModeLcdRefresh
 /* --- the mock: gfxTopMode is ONE exclusive byte, as in the linked libctru (a state store) --- */
 static int g_mode = 3;                    // 2 = 2D, 3 = 3D, 1 = wide
 static int g_refuseWide;                  // gfxSetWide(true) does not take (the byte stays non-wide)
 static int g_failWide, g_failAll;         // C3D_RenderTargetCreate returns NULL
-static int g_attempts, g_wideAttempts, g_creates400, g_wideDeletes, g_rightOuts, g_retryLogs, g_lost, g_inFrame;
+static int g_attempts, g_wideAttempts, g_creates400, g_wideDeletes, g_leftOuts, g_rightOuts, g_retryLogs, g_lost, g_inFrame;
 static char g_ev[128][16]; static int g_evN;
 static void ev(const char *t) { if (g_evN < 128) snprintf(g_ev[g_evN++], 16, "%s", t); }
 static int evpos(const char *t) { for (int i = 0; i < g_evN; i++) if (!strcmp(g_ev[i], t)) return i; return 1 << 20; }
@@ -54,7 +73,7 @@ static C3D_RenderTarget *C3D_RenderTargetCreate(int w, int h, int c, int d) {
 }
 static void C3D_RenderTargetDelete(C3D_RenderTarget *t) { if (t) { if (t->h == 800) { g_wideDeletes++; ev("D800"); } free(t); } }
 static void C3D_RenderTargetSetOutput(C3D_RenderTarget *t, int screen, int side, u32 f) {
-    (void)t; (void)screen; (void)f; if (side == GFX_RIGHT) g_rightOuts++;
+    (void)t; (void)screen; (void)f; if (side == GFX_RIGHT) g_rightOuts++; if (side == GFX_LEFT) g_leftOuts++;
 }
 static void gfxSet3D(int on) { g_mode = on ? 3 : 2; ev(on ? "3D1" : "3D0"); }
 static void gfxSetWide(int on) { g_mode = (on && !g_refuseWide) ? 1 : 2; ev(on ? "W1" : "W0"); }
@@ -74,7 +93,8 @@ static void reset(void) {
     sTopLeft = sTopRight = NULL; sTopScale = 1; sTopH = 400; sWideActive = false;
     sTopWants2x = false; sWideCfgPrev = false; sWidePending = 0; sWideGiveUp = false; sTopBroken = false;
     g_mode = 3; g_refuseWide = g_failWide = g_failAll = 0;
-    g_attempts = g_wideAttempts = g_creates400 = g_wideDeletes = g_rightOuts = g_retryLogs = g_lost = g_inFrame = 0;
+    sStereoActive = false;
+    g_attempts = g_wideAttempts = g_creates400 = g_wideDeletes = g_leftOuts = g_rightOuts = g_retryLogs = g_lost = g_inFrame = 0;
     g_evN = 0; g_supported = 1; g_cfg_wide = 0; g_cfg_antialias = 0;
 }
 int main(void)
@@ -92,6 +112,7 @@ int main(void)
     chk("on: the config change commits wide on the first frame", sWideActive && g_mode == 1 && sTopLeft && sTopLeft->h == 800 && !sTopRight);
     chk("on: the target exists BEFORE the LCD mode moves", evpos("C800") < evpos("W1") && evpos("3D0") < evpos("W1"));
     chk("on: wide has no right-eye output", g_rightOuts == 0 && g_lost == 1);
+    chk("on: the wide target is bound to GFX_LEFT", g_leftOuts == 1);
     /* 3. a slider wish must HOLD for WIDE_DEBOUNCE frames */
     reset(); g_cfg_wide = 1; topTargetsFollow(0.5f);   /* consume cfgChanged with the slider UP */
     g_wideAttempts = 0;
@@ -138,6 +159,23 @@ int main(void)
     reset(); g_inFrame = 1; g_cfg_wide = 1;
     topTargetsFollow(0.0f);
     chk("in-frame: follow does nothing", g_attempts == 0 && !sWideActive);
+    /* 10. wide active, AA change, every make fails: the state must drop wide WITH the targets (re-review #1) */
+    reset(); g_cfg_wide = 1; topTargetsFollow(0.0f);
+    chk("wide before the failed remake", sWideActive && sTopH == 800 && sTopLeft && g_mode == 1);
+    g_cfg_antialias = 1; g_failWide = 1; g_failAll = 1;
+    topTargetsFollow(0.0f);
+    chk("failed remake from wide: no target, no wide claim", !sTopLeft && !sWideActive && sTopH == 400);
+    topModeLcdRefresh();
+    chk("failed remake from wide: the LCD leaves wide (no stale mode)", g_mode == 2);
+    /* 11. the per-frame mode write (topModeLcdRefresh, the tail of handle_events) */
+    reset(); g_cfg_wide = 1; topTargetsFollow(0.0f);          // wide
+    g_mode = 2;                                                // something clobbered the byte mid-run
+    topModeLcdRefresh();
+    chk("wide re-asserts wide every frame", g_mode == 1);
+    reset(); sStereoActive = true; topModeLcdRefresh();
+    chk("leaving wide restores stereo through gfxSet3D", g_mode == 3);
+    reset(); sStereoActive = false; topModeLcdRefresh();
+    chk("mono stays plain 2D", g_mode == 2);
     printf("%d FAIL\n", fails);
     return fails != 0;
 }
