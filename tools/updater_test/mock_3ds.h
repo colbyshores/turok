@@ -17,6 +17,7 @@ struct MockState {
 	int soc_init, soc_exit, am_init, am_exit;
 	int threads_created, threads_joined;
 	int start_install, write_calls, cancel_install, finish_install;
+	int temp_write_calls;              /* FSFILE_Write on a normal (temp-file) fd: the SD writer thread */
 	int chainloader;
 	unsigned soc_buffer_size;       /* the last socInit buffer: size and alignment */
 	int      soc_buffer_aligned;

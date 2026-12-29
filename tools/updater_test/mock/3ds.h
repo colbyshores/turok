@@ -62,10 +62,12 @@ typedef struct { FS_PathType type; u32 size; const void *data; } FS_Path;
 typedef enum { ARCHIVE_SDMC = 0x9 } FS_ArchiveID;
 #define FS_OPEN_READ  (1 << 0)
 #define FS_OPEN_WRITE (1 << 1)
+#define FS_OPEN_CREATE (1 << 2)
 
 Result FSUSER_OpenFileDirectly(Handle *out, FS_ArchiveID archiveId, FS_Path archivePath, FS_Path filePath,
                                u32 openFlags, u32 attributes);
 Result FSFILE_Close(Handle handle);
+Result FSFILE_SetSize(Handle handle, u64 size);
 Result FSFILE_Write(Handle handle, u32 *bytesWritten, u64 offset, const void *buffer, u32 size, u32 flags);
 Result AM_GetTitleCount(FS_MediaType mediatype, u32 *count);
 Result AM_GetTitleList(u32 *titlesRead, FS_MediaType mediatype, u32 titleCount, u64 *titleIds);

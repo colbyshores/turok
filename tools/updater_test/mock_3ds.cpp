@@ -17,13 +17,14 @@
 #include <time.h>
 #include <unistd.h>
 
-MockState g_mock = { -1, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+MockState g_mock = { -1, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 void mock_reset_counters(void)
 {
 	g_mock.soc_init = g_mock.soc_exit = g_mock.am_init = g_mock.am_exit = 0;
 	g_mock.threads_created = g_mock.threads_joined = 0;
 	g_mock.start_install = g_mock.write_calls = g_mock.cancel_install = g_mock.finish_install = 0;
+	g_mock.temp_write_calls = 0;
 	g_mock.chainloader = 0;
 }
 
@@ -106,7 +107,7 @@ void aptSetChainloaderToSelf(void) { g_mock.chainloader++; }
 #define INSTALL_HANDLE 0x7A11u
 static int s_pending = -1;
 
-Result FSUSER_OpenFileDirectly(Handle *out, FS_ArchiveID, FS_Path, FS_Path p, u32, u32)
+Result FSUSER_OpenFileDirectly(Handle *out, FS_ArchiveID, FS_Path, FS_Path p, u32 flags, u32)
 {
 	char path[600];
 	const u16 *w = (const u16 *)p.data;
@@ -116,17 +117,31 @@ Result FSUSER_OpenFileDirectly(Handle *out, FS_ArchiveID, FS_Path, FS_Path p, u3
 	/* the library strips "sdmc:" and hands an SD-rooted path; the test's SD root is "sdmc:" in its cwd */
 	char full[700];
 	snprintf(full, sizeof full, "sdmc:%s", path);
-	int fd = open(full, O_RDONLY);
-	if (fd < 0) fd = open(path, O_RDONLY);   /* a host absolute path */
+	int oflag = (flags & FS_OPEN_WRITE) ? ((flags & FS_OPEN_READ) ? O_RDWR : O_WRONLY) : O_RDONLY;
+	if (flags & FS_OPEN_CREATE) oflag |= O_CREAT | O_TRUNC;
+	int fd = open(full, oflag, 0644);
+	if (fd < 0) fd = open(path, oflag, 0644);   /* a host absolute path */
 	if (fd < 0) return (Result)0xC8804478;
 	*out = (Handle)fd;
 	return 0;
 }
 Result FSFILE_Close(Handle h) { return close((int)h) == 0 ? 0 : -1; }
+Result FSFILE_SetSize(Handle h, u64 size)
+{
+	if (h == INSTALL_HANDLE) return (Result)0xC8804464;
+	return ftruncate((int)h, (off_t)size) == 0 ? 0 : (Result)0xC8804464;
+}
 Result FSFILE_Write(Handle h, u32 *written, u64 offset, const void *buf, u32 size, u32)
 {
 	*written = 0;
-	if (h != INSTALL_HANDLE || s_pending < 0) return (Result)0xC8804464;
+	if (h != INSTALL_HANDLE)   /* a normal file handle: the SD writer thread placing temp-file ranges */
+	{
+		if (pwrite((int)h, buf, size, (off_t)offset) != (ssize_t)size) return (Result)0xC8804464;
+		g_mock.temp_write_calls++;
+		*written = size;
+		return 0;
+	}
+	if (s_pending < 0) return (Result)0xC8804464;
 	g_mock.write_calls++;
 	if (g_mock.am_write_delay_ms) svcSleepThread((s64)g_mock.am_write_delay_ms * 1000000);
 	if (g_mock.am_already_exists) return (Result)0xC8E083FC;

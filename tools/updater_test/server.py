@@ -7,7 +7,9 @@ HTTPS on 127.0.0.1 only. What it answers is read from <state dir>/mode.json at e
 serves every scenario:
     version     the item's metadata.version
     meta_delay  seconds to stall before the metadata answer (a check the player walks away from)
-    dl          ok | slow | short | 404     how turok.cia is served
+    dl          ok | slow | short | 404 | no_range   how turok.cia is served
+                    (Range requests get 206 + Content-Range, like archive.org;
+                     no_range ignores Range and answers 200 with the whole file)
 Routes (the paths the real hosts use, so updater.cfg only changes the host):
     /metadata/turok3ds-port                 the captured turok3ds-port response with this server (the request's
                                             Host) as d1 and its own dir,
@@ -24,6 +26,28 @@ import os
 import ssl
 import sys
 import time
+
+
+def parse_range(hdr, total):
+    """Single byte range -> (start, end) inclusive, None if absent/unsupportable,
+    'invalid' if unsatisfiable. Matches what the updater library sends."""
+    if not hdr or not hdr.startswith('bytes='):
+        return None
+    spec = hdr[6:].split(',')[0].strip()
+    s, _, e = spec.partition('-')
+    try:
+        if s == '':
+            n = int(e)
+            if n == 0:
+                return 'invalid'
+            return (max(0, total - n), total - 1)
+        start = int(s)
+        end = int(e) if e else total - 1
+    except ValueError:
+        return None
+    if start >= total or end < start:
+        return 'invalid'
+    return (start, min(end, total - 1))
 
 
 def main(argv):
@@ -46,8 +70,9 @@ def main(argv):
         protocol_version = 'HTTP/1.1'
 
         def log_message(self, fmt, *args):
+            rng = self.headers.get('Range') or '-'
             with open(os.path.join(state, 'requests.log'), 'a') as f:
-                f.write(self.path + '\n')
+                f.write(self.path + ' range=' + rng + '\n')
 
         def send_body(self, code, body, ctype):
             self.send_response(code)
@@ -76,7 +101,38 @@ def main(argv):
                 if dl == '404':
                     self.send_body(404, b'not found', 'text/plain')
                     return
+                rng = parse_range(self.headers.get('Range'), len(payload))
+                if rng == 'invalid':
+                    self.send_response(416)
+                    self.send_header('Content-Range', f'bytes */{len(payload)}')
+                    self.send_header('Content-Length', '0')
+                    self.end_headers()
+                    return
+                if rng and dl != 'no_range':
+                    s0, e0 = rng
+                    self.send_response(206)
+                    self.send_header('Content-Type', 'application/octet-stream')
+                    self.send_header('Content-Range', f'bytes {s0}-{e0}/{len(payload)}')
+                    self.send_header('Accept-Ranges', 'bytes')
+                    self.send_header('Content-Length', str(e0 - s0 + 1))
+                    self.end_headers()
+                    data = payload[s0:e0 + 1]
+                    if dl == 'short':
+                        data = data[:len(data) // 2]
+                    step = 32 * 1024
+                    for i in range(0, len(data), step):
+                        try:
+                            self.wfile.write(data[i:i + step])
+                            self.wfile.flush()
+                        except (BrokenPipeError, ConnectionResetError, ssl.SSLError):
+                            return
+                        if dl == 'slow':
+                            time.sleep(0.25)
+                    if dl == 'short':
+                        self.close_connection = True
+                    return
                 self.send_response(200)
+                self.send_header('Accept-Ranges', 'bytes')
                 self.send_header('Content-Type', 'application/octet-stream')
                 self.send_header('Content-Length', str(len(payload)))
                 self.end_headers()

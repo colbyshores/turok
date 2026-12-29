@@ -25,6 +25,7 @@ static int failures = 0;
 static int g_port, g_evil;
 static const char *g_state;
 static long g_payload;
+static int g_conns = 4;   /* TUROK_TEST_CONNECTIONS=1/2/4: which download path the scenarios exercise */
 
 #define CHECK(cond, ...) \
 	do { if (cond) { printf("  ok   "); printf(__VA_ARGS__); printf("\n"); } \
@@ -74,6 +75,7 @@ static void write_cfg(int checked, int port)
 {
 	FILE *f = fopen("sdmc:/3ds/turok/updater.cfg", "w");
 	fprintf(f, "checked=%d\ntimeout_sec=10\n", checked);
+	fprintf(f, "connections=%d\n", g_conns);
 	fprintf(f, "archive_url=https://127.0.0.1:%d/metadata/turok3ds-port\n", port);
 	fprintf(f, "archive_download_url=https://127.0.0.1:%d/download/turok3ds-port/turok.cia\n", port);
 	fprintf(f, "github_url=https://127.0.0.1:%d/repos/colbyshores/turok/releases/latest\n", port);
@@ -141,6 +143,8 @@ int main(int argc, char **argv)
 	g_evil = atoi(argv[2]);
 	g_state = argv[3];
 	g_payload = file_size(argv[4]);
+	if (const char *e = getenv("TUROK_TEST_CONNECTIONS")) { int v = atoi(e); if (v >= 1 && v <= 4) g_conns = v; }
+	printf("connections=%d\n", g_conns);
 	mkdir("sdmc:", 0777);
 	mkdir("sdmc:/3ds", 0777);
 	mkdir("sdmc:/3ds/turok", 0777);
@@ -369,6 +373,7 @@ int main(int argc, char **argv)
 	set_mode("{\"version\":\"2.2.0\",\"mtime\":1797800000}");
 	CHECK(offer(), "offered");
 	g_mock.am_write_delay_ms = 60;
+	clear_requests();
 	turokUpdaterKeys(KEY_Y);
 	{
 		int last = -1, top = 0, back = 0;
@@ -387,6 +392,12 @@ int main(int argc, char **argv)
 		CHECK(top > 50 && !back, "the install counted up to %d%%", top);
 	}
 	g_mock.am_write_delay_ms = 0;
+	if (g_conns >= 2) {
+		CHECK(requests_for("range=bytes=") >= 2, "the download used %d range requests", requests_for("range=bytes="));
+		CHECK(g_mock.temp_write_calls >= 2, "the SD writer placed %d buffers", g_mock.temp_write_calls);
+	} else {
+		CHECK(requests_for("range=bytes=") == 0, "single stream sent no Range");
+	}
 	CHECK(g_mock.finish_install >= 1, "AM_FinishCiaInstall committed it");
 	CHECK(file_size(MOCK_INSTALLED) == g_payload, "the installed title is the served CIA (%ld bytes)", g_payload);
 	{
@@ -402,6 +413,23 @@ int main(int argc, char **argv)
 	      "restart: chainloader set to this title and the game asked to quit");
 	turokUpdaterShutdown();
 	released("S15");
+
+	printf("S16 a server that ignores Range: the attempt falls back to the single stream and installs byte-for-byte\n");
+	set_mode("{\"version\":\"2.4.0\",\"mtime\":1798000000,\"dl\":\"no_range\"}");
+	clear_requests();
+	CHECK(offer(), "offered");
+	turokUpdaterInstall();
+	CHECK(wait_state(TUROK_UPD_READY, 40), "installed through the fallback");
+	if (g_conns >= 2)
+		CHECK(requests_for("range=bytes=") >= 1, "the range attempt was made (%d range requests)", requests_for("range=bytes="));
+	CHECK(file_size(MOCK_INSTALLED) == g_payload, "the installed title is the served CIA (%ld bytes)", file_size(MOCK_INSTALLED));
+	{
+		char cmd[1024];
+		snprintf(cmd, sizeof cmd, "cmp -s '%s' '%s'", argv[4], MOCK_INSTALLED);
+		CHECK(system(cmd) == 0, "byte for byte");
+	}
+	turokUpdaterShutdown();
+	released("S16");
 
 	printf(failures ? "test_updater_host: FAIL (%d)\n" : "test_updater_host: PASS\n", failures);
 	return failures ? 1 : 0;
