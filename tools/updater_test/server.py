@@ -7,13 +7,23 @@ HTTPS on 127.0.0.1 only. What it answers is read from <state dir>/mode.json at e
 serves every scenario:
     version     the item's metadata.version
     meta_delay  seconds to stall before the metadata answer (a check the player walks away from)
+    size        optional override of turok.cia's reported size in the metadata (pair with dl=partial64)
     dl          ok | slow | short | 404 | no_range | wrong_range | overlong | one_range_500 | redirect
+                | cr_bad | cr_foo | cr_foo_ok | cr_trail | cr_big | partial64
                     how turok.cia is served (range-aware unless noted):
                      no_range ignores Range and answers 200 with the whole file
                      wrong_range answers 206 but the Content-Range span is shifted by one byte
                      cr_bad 206 with a truncated Content-Range (no /total); cr_foo answers 206 with a
-                     decoy header NAMED Content-Range-Foo and no real Content-Range; cr_trail appends
+                     decoy header NAMED Content-Range-Foo and no real Content-Range; cr_foo_ok answers
+                     206 with the decoy header AND a valid Content-Range (the decoy must be ignored,
+                     not treated as a malformed one); cr_trail appends
                      garbage after the total; cr_big pads the line past any sane parser buffer
+                     partial64 truncates the served file to an exact multiple of 64 KiB (pair with
+                     size), answers Range requests with a valid Content-Range but closes the
+                     connection after HALF the promised span (every part dies PARTIAL_FILE), and
+                     answers plain GETs close-delimited (no Content-Length) with the whole truncated
+                     file (the same-route fallback)
+    dl_sleep    seconds to sleep after each 32 KiB body chunk (slow progress sampling)
                      overlong answers 206 with the right Content-Range but streams the WHOLE file
                      one_range_500 answers any Range request with 500, plain GETs normally
                      redirect 30x's the primary route to the same file with ?moved=1, which is
@@ -101,7 +111,7 @@ def main(argv):
                 d['dir'] = '/32/items/turok3ds-port'
                 for e in d['files']:
                     if e['name'] == 'turok.cia':
-                        e['size'] = str(len(payload))
+                        e['size'] = str(m.get('size', len(payload)))
                         e['mtime'] = str(m.get('mtime', 1797700000))
                         e['sha1'] = sha1
                 self.send_body(200, json.dumps(d).encode(), 'application/json')
@@ -111,6 +121,10 @@ def main(argv):
                 # the '?'-suffixed path is the redirect target: served range-aware, and it must NOT
                 # re-trigger the redirect (that is the no-'?' primary path only)
                 dl = m.get('dl', 'ok')
+                ds = float(m.get('dl_sleep', 0))   # seconds to sleep after each 32 KiB body chunk
+                pl = payload
+                if dl == 'partial64':
+                    pl = payload[:len(payload) // 65536 * 65536]   # exact multiple of 64 KiB
                 if dl == 'redirect' and self.path.startswith('/32/items/') and '?' not in self.path:
                     self.send_response(int(m.get('redir_code', 302)))
                     self.send_header('Location', '/32/items/turok3ds-port/turok.cia?moved=1')
@@ -123,10 +137,10 @@ def main(argv):
                 if dl == '404':
                     self.send_body(404, b'not found', 'text/plain')
                     return
-                rng = parse_range(self.headers.get('Range'), len(payload))
+                rng = parse_range(self.headers.get('Range'), len(pl))
                 if rng == 'invalid':
                     self.send_response(416)
-                    self.send_header('Content-Range', f'bytes */{len(payload)}')
+                    self.send_header('Content-Range', f'bytes */{len(pl)}')
                     self.send_header('Content-Length', '0')
                     self.end_headers()
                     return
@@ -137,26 +151,31 @@ def main(argv):
                     # the strict client-side validation must refuse every one of these BEFORE any
                     # body byte is trusted: shifted span, missing total, decoy header name, trailing
                     # garbage, oversized line
-                    cr = f'bytes {s0}-{e0}/{len(payload)}'
+                    cr = f'bytes {s0}-{e0}/{len(pl)}'
                     if dl == 'wrong_range':
-                        cr = f'bytes {s0 + 1}-{e0 + 1}/{len(payload)}'
+                        cr = f'bytes {s0 + 1}-{e0 + 1}/{len(pl)}'
                     elif dl == 'cr_bad':
                         cr = f'bytes {s0}-{e0}'
                     elif dl == 'cr_trail':
-                        cr = f'bytes {s0}-{e0}/{len(payload)} junk'
+                        cr = f'bytes {s0}-{e0}/{len(pl)} junk'
                     elif dl == 'cr_big':
-                        cr = f'bytes {s0}-{e0}/{len(payload)}' + ' ' * 160
+                        cr = f'bytes {s0}-{e0}/{len(pl)}' + ' ' * 160
                     if dl == 'cr_foo':
-                        self.send_header('Content-Range-Foo', f'bytes {s0}-{e0}/{len(payload)}')
+                        self.send_header('Content-Range-Foo', f'bytes {s0}-{e0}/{len(pl)}')
+                    elif dl == 'cr_foo_ok':
+                        self.send_header('Content-Range-Foo', 'not-a-content-range')
+                        self.send_header('Content-Range', cr)
                     else:
                         self.send_header('Content-Range', cr)
                     self.send_header('Accept-Ranges', 'bytes')
                     self.send_header('Content-Length',
-                                     str(len(payload) if dl == 'overlong' else e0 - s0 + 1))
+                                     str(len(pl) if dl == 'overlong' else e0 - s0 + 1))
                     self.end_headers()
-                    data = payload[s0:] if dl == 'overlong' else payload[s0:e0 + 1]
+                    data = pl[s0:] if dl == 'overlong' else pl[s0:e0 + 1]
                     if dl == 'short':
                         data = data[:len(data) // 2]
+                    if dl == 'partial64':
+                        data = data[:max(1, len(data) // 2)]   # every part dies mid-body: PARTIAL_FILE
                     step = 32 * 1024
                     for i in range(0, len(data), step):
                         try:
@@ -166,28 +185,51 @@ def main(argv):
                             return
                         if dl == 'slow':
                             time.sleep(0.25)
-                    if dl == 'short':
+                        if ds:
+                            time.sleep(ds)
+                    if dl in ('short', 'partial64'):
                         self.close_connection = True
+                    return
+                if dl == 'partial64':
+                    # close-delimited (no Content-Length): curl stays in perform until the close,
+                    # which the sleep after the LAST chunk delays - the exact-multiple final
+                    # publish is then observably Downloading, not a sub-millisecond race
+                    self.send_response(200)
+                    self.send_header('Accept-Ranges', 'bytes')
+                    self.send_header('Content-Type', 'application/octet-stream')
+                    self.end_headers()
+                    step = 32 * 1024
+                    for i in range(0, len(pl), step):
+                        try:
+                            self.wfile.write(pl[i:i + step])
+                            self.wfile.flush()
+                        except (BrokenPipeError, ConnectionResetError, ssl.SSLError):
+                            return
+                        if ds:
+                            time.sleep(ds)
+                    self.close_connection = True
                     return
                 self.send_response(200)
                 self.send_header('Accept-Ranges', 'bytes')
                 self.send_header('Content-Type', 'application/octet-stream')
-                self.send_header('Content-Length', str(len(payload)))
+                self.send_header('Content-Length', str(len(pl)))
                 self.end_headers()
                 if dl == 'short':
-                    self.wfile.write(payload[:len(payload) // 2])
+                    self.wfile.write(pl[:len(pl) // 2])
                     self.wfile.flush()
                     self.close_connection = True
                     return
                 step = 32 * 1024
-                for i in range(0, len(payload), step):
+                for i in range(0, len(pl), step):
                     try:
-                        self.wfile.write(payload[i:i + step])
+                        self.wfile.write(pl[i:i + step])
                         self.wfile.flush()
                     except (BrokenPipeError, ConnectionResetError, ssl.SSLError):
                         return
                     if dl == 'slow':
                         time.sleep(0.25)
+                    if ds:
+                        time.sleep(ds)
                 return
             self.send_body(404, b'{"message":"Not Found"}', 'application/json')
 

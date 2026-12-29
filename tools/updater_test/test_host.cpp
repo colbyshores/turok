@@ -10,6 +10,7 @@
  * create/join balance) when it was done. */
 #include <3ds.h>
 #include "turok_updater.h"
+#include "3ds_updater/updater.h"   /* updater_get_result / updater_get_progress (public API, for honest final-error assertions) */
 #include "mock_3ds.h"
 
 #include <stdio.h>
@@ -646,49 +647,148 @@ int main(int argc, char **argv)
 		install_cycle("S28b Content-Range trailing garbage", "{\"version\":\"3.6.2\",\"mtime\":1799220000,\"dl\":\"cr_trail\"}", 1, 1);
 		install_cycle("S28c oversized Content-Range line", "{\"version\":\"3.6.3\",\"mtime\":1799230000,\"dl\":\"cr_big\"}", 1, 1);
 		install_cycle("S28d decoy Content-Range-Foo header", "{\"version\":\"3.6.4\",\"mtime\":1799240000,\"dl\":\"cr_foo\"}", 1, 1);
+		/* the decoy NAME alone must not be a refusal: with a valid Content-Range also present, the
+		 * strict parser ignores "Content-Range-Foo" and the multi download completes outright. */
+		install_cycle("S28e decoy + valid Content-Range: decoy ignored, multi succeeds",
+		              "{\"version\":\"3.6.6\",\"mtime\":1799260000,\"dl\":\"cr_foo_ok\"}", g_conns > 4 ? 4 : g_conns, 0);
+		CHECK(requests_for("range=bytes") == (g_conns > 4 ? 4 : g_conns),
+		      "S28e: exactly %d range requests and no retry (%d)", g_conns > 4 ? 4 : g_conns, requests_for("range=bytes"));
+		CHECK(!fallback_on_same_route(), "S28e: no same-route fallback GET - the decoy did not abort the good 206");
 		printf("S29 only the final partial buffer fails: the drain reports it, the same route's single stream installs\n");
 		/* every FULL buffer lands below the threshold; only the last part's short tail buffer (and no
 		 * other part's, they end far lower) is halved — the parts all report done+206+complete, so
 		 * only the final drain can see the loss, and it must carry WRITE_ERROR out (not rc=0). */
 		const int wlog_before = log_count("writer SD write failed");
+		const int mf_before = log_count("multi failed rc=23 http=206");
 		g_mock.fs_write_partial_at = (int)(g_payload - 65536);
 		install_cycle("S29 final partial write fails", "{\"version\":\"3.6.5\",\"mtime\":1799250000}", 1, 1);
 		g_mock.fs_write_partial_at = -1;
 		CHECK(log_count("writer SD write failed") > wlog_before,
 		      "S29: the writer logged the failed tail write");
+		CHECK(log_count("multi failed rc=23 http=206") > mf_before,
+		      "S29: the drain carried rc=23/http=206 to the fallback line (not the default rc=0)");
 	}
-	printf("S27 the temp's fclose fails (buffered tail lost): the route fails and the retry installs byte-for-byte\n");
+	printf("S27 the temp's fclose fails (buffered tail lost): who pays for it depends on the download path\n");
 	set_mode("{\"version\":\"3.7.0\",\"mtime\":1799300000}");
 	clear_requests();
+	const int s27_route = log_count("download route 0 failed rc=23");
+	const int s27_rcl = log_count("install read-close failed");
 	arm_fclose_fail(1);   /* after set_mode: its own fclose must not consume the injection */
 	CHECK(offer(), "S27: offered");
 	turokUpdaterInstall();
 	CHECK(wait_state(TUROK_UPD_READY, 40), "S27: installed");
 	CHECK(g_fclose_fail_left == 0, "S27: the injected fclose failure was consumed (%d left armed)",
 	      (int)g_fclose_fail_left);
+	/* Which close ate the injection depends on the path: at conns==1 the download's own temp close is
+	 * stdio, so the ROUTE fails (rc=23) and the retry installs. At conns>=2 the multi download wrote
+	 * through FSFILE (no stdio close to poison) and succeeded, so the injection lands on the INSTALL's
+	 * read-close - the bytes were already with AM, the install stands, and no route failure may be
+	 * claimed. Either way the read-close error path is the one under test. */
+	if (g_conns == 1) {
+		CHECK(log_count("download route 0 failed rc=23") > s27_route,
+		      "S27: the single stream's failed temp close failed the route with rc=23");
+		CHECK(log_count("install read-close failed") == s27_rcl,
+		      "S27: the injection was the download's close, not the install's");
+	} else {
+		CHECK(log_count("install read-close failed") > s27_rcl,
+		      "S27: at conns>=2 the injection lands on the install read-close (the download used FSFILE)");
+		CHECK(log_count("download route 0 failed rc=23") == s27_route,
+		      "S27: no route failure is claimed - the multi download never opened stdio");
+	}
 	CHECK(file_size(MOCK_INSTALLED) == g_payload, "S27: the installed title is the served CIA (%ld bytes)",
 	      file_size(MOCK_INSTALLED));
 	byte_for_byte("S27 fclose failure");
 	turokUpdaterShutdown();
 	released("S27");
-	if (g_conns == 1)
-	{	/* classification (single stream only — at connections>=2 the download has no stdio close to
-		 * poison): BOTH routes' download closes fail, so the install never starts and the final
-		 * failure must carry curl's real WRITE_ERROR (rc=23), not the old catch-all TLS. */
-		printf("S30 both routes' temp closes fail: the failure keeps rc=23 (WRITE_ERROR), never TLS\n");
+	{	/* classification: BOTH routes fail with WRITE_ERROR, so the install never starts and the final
+		 * failure must carry curl's real rc=23 - and the PUBLIC result must classify it NO_SPACE, never
+		 * the TLS catch-all. At conns==1 both routes' stdio temp closes are poisoned; at conns>=2 both
+		 * routes' multi drains die on the tail (rc=23 out of download_multi) AND both same-route
+		 * fallbacks lose their buffered tail (fclose), so the pair fails honestly on every path. */
+		if (g_conns == 1)
+			printf("S30 both routes' temp closes fail: the failure keeps rc=23 (WRITE_ERROR), never TLS\n");
+		else
+			printf("S30 both routes' multi drains AND fallback closes fail: rc=23 everywhere, public error NO_SPACE\n");
 		set_mode("{\"version\":\"3.7.1\",\"mtime\":1799310000}");
 		clear_requests();
 		const int r0_before = log_count("download route 0 failed rc=23");
 		const int r1_before = log_count("download route 1 failed rc=23");
+		const int mf_before = log_count("multi failed rc=23 http=206");
+		if (g_conns >= 2) g_mock.fs_write_partial_at = (int)(g_payload - 65536);   /* every multi drain dies on the tail */
 		arm_fclose_fail(2);   /* after set_mode; only the two big temp closes consume it */
 		CHECK(offer(), "S30: offered");
 		turokUpdaterInstall();
 		CHECK(wait_state(TUROK_UPD_FAILED, 40), "S30: settles failed");
-		CHECK(g_fclose_fail_left == 0, "S30: both injected fcloses were the temps (%d left armed)", (int)g_fclose_fail_left);
+		g_mock.fs_write_partial_at = -1;
+		CHECK(g_fclose_fail_left == 0, "S30: both injected fcloses were the fallback temps (%d left armed)", (int)g_fclose_fail_left);
 		CHECK(log_count("download route 0 failed rc=23") > r0_before, "S30: route 0 failed with rc=23 (WRITE_ERROR)");
 		CHECK(log_count("download route 1 failed rc=23") > r1_before, "S30: route 1 failed with rc=23 (WRITE_ERROR)");
+		if (g_conns >= 2)
+			CHECK(log_count("multi failed rc=23 http=206") >= mf_before + 2,
+			      "S30: both multi attempts carried rc=23/http=206 to the fallback line (%d new)",
+			      log_count("multi failed rc=23 http=206") - mf_before);
 		CHECK(file_size(MOCK_PENDING) < 0, "S30: no AM install was started from a failed temp");
+		{	UpdaterResult ur; updater_get_result(&ur);
+			CHECK(ur.error == UPDATER_ERR_NO_SPACE,
+			      "S30: the public result error is NO_SPACE (%d), never the TLS catch-all (%d)",
+			      (int)ur.error, (int)UPDATER_ERR_TLS);
+		}
 		released("S30");
+	}
+
+	printf("S31 progress never walks backwards across a same-route fallback, and the last 64 KiB lands before install\n");
+	{	/* partial64: the served file is an EXACT multiple of 64 KiB and every range part dies mid-body.
+		 * At conns>=2 the multi publishes partial bytes, fails, and the same-route single stream
+		 * restarts at zero - published progress must only move forward. And because the total is an
+		 * exact stage multiple, the final whole-buffer flush IS the last publish: a sink publishing
+		 * `written` (which runs ahead of the stage) instead of landed bytes would stop one callback
+		 * short of the whole file and library progress would never reach the total. */
+		const long exact = (g_payload / 65536) * 65536;
+		char modejson[160];
+		snprintf(modejson, sizeof modejson,
+		         "{\"version\":\"3.8.0\",\"mtime\":1799400000,\"dl\":\"partial64\",\"size\":%ld,\"dl_sleep\":0.05}", exact);
+		set_mode(modejson);
+		clear_requests();
+		CHECK(offer(), "S31: offered");
+		turokUpdaterInstall();
+		/* Sample only while Downloading: the seam restarts its percent at INSTALLING by design
+		 * ("its count starts over"), and the library reuses progress_done for the install writes,
+		 * so a drop AFTER the download is not a regression. The fallback GET is close-delimited
+		 * with a 50 ms delay after every chunk, so the final publish is observably Downloading
+		 * (curl sits in perform until the close) instead of a sub-millisecond race. */
+		int last_pct = -1, mono = 1, saw_full = 0, saw99 = 0, dl_samples = 0;
+		uint64_t last_done = 0;
+		double t0 = now();
+		while (now() - t0 < 60) {
+			turokUpdaterFrame(1, 1);
+			const int st = turokUpdaterState();
+			if (st == TUROK_UPD_READY || st == TUROK_UPD_FAILED) break;
+			if (st == TUROK_UPD_DOWNLOADING) {
+				uint64_t done = 0, total = 0;
+				updater_get_progress(&done, &total);
+				const int pct = turokUpdaterPercent();
+				dl_samples++;
+				if (pct < last_pct || done < last_done) mono = 0;
+				last_pct = pct;
+				last_done = done;
+				if (pct >= 99) saw99 = 1;
+				if (total && done >= total) saw_full = 1;
+			}
+			sleep_ms(5);
+		}
+		CHECK(dl_samples >= 10, "S31: the slow download gave the sampler a real window (%d samples)", dl_samples);
+		CHECK(mono, "S31: percent and byte progress never went backwards while Downloading (ended %d%%)", last_pct);
+		CHECK(saw99, "S31: the percent reached the download cap (99 - the seam reserves 100 for installed)");
+		CHECK(saw_full, "S31: byte progress reached the whole file WHILE STILL DOWNLOADING (the final exact-multiple chunk was published)");
+		CHECK(wait_state(TUROK_UPD_READY, 20), "S31: installed");
+		CHECK(file_size(MOCK_INSTALLED) == exact, "S31: the installed title is the exact-multiple body (%ld of %ld)",
+		      file_size(MOCK_INSTALLED), exact);
+		{	char cmd[1200];
+			snprintf(cmd, sizeof cmd, "cmp -s -n %ld '%s' '%s'", exact, g_cia, MOCK_INSTALLED);
+			CHECK(system(cmd) == 0, "S31: byte for byte over the served prefix");
+		}
+		turokUpdaterShutdown();
+		released("S31");
 	}
 
 	printf(failures ? "test_updater_host: FAIL (%d)\n" : "test_updater_host: PASS\n", failures);
