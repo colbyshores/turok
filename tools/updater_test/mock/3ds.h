@@ -22,6 +22,7 @@ typedef u32 Handle;
 #define KEY_START 8u
 #define KEY_Y 2048u
 extern "C" unsigned long long svcGetSystemTick(void);
+extern "C" u64 osGetTime(void);   /* libctru <3ds/os.h>: ms clock; the mock returns monotonic ms */
 
 #define R_SUCCEEDED(res) ((res) >= 0)
 #define R_FAILED(res)    ((res) < 0)

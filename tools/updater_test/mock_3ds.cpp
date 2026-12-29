@@ -70,6 +70,15 @@ void LightLock_Init(LightLock *l)
 void LightLock_Lock(LightLock *l) { pthread_mutex_lock(&s_locks[*l]); }
 void LightLock_Unlock(LightLock *l) { pthread_mutex_unlock(&s_locks[*l]); }
 
+/* libctru's osGetTime() is ms since the epoch; the updater only measures deltas
+ * (updater_3ds.cpp now_ms/ms_since), so a monotonic ms clock is faithful. */
+u64 osGetTime(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (u64)ts.tv_sec * 1000ull + (u64)(ts.tv_nsec / 1000000);
+}
+
 void svcSleepThread(s64 ns)
 {
 	struct timespec ts = { (time_t)(ns / 1000000000), (long)(ns % 1000000000) };
