@@ -21,6 +21,7 @@
 #include "plat_3ds.h"
 #include "turok_log.h"
 #include "turok_config.h"
+#include "turok_dev.h"
 #include "turok_hdtex.h"
 #include "turok_padbinds.h"
 #include "turok_updater.h"
@@ -329,6 +330,15 @@ static void gfx_3ds_handle_events(void) {
     // 3D slider: osGet3DSliderState() returns garbage in Mandarine, so clamp.
     float s = osGet3DSliderState();
     if (s < 0.0f || s > 1.0f || s != s /* NaN */) s = 0.0f;
+#if TUROK_DEV
+    // Profiling lever (turok.dev.cfg force_slider, -1..1): -1 reads the clamped hardware value above; 0 holds the
+    // slider DOWN (mono; with `wide 1` the 800px single-eye target); 1 holds it UP (stereo). The override lands
+    // here, BEFORE every consumer below — sStereoLevel, the stereo latch, topTargetsFollow's wide/stereo choice
+    // and sStereoActive at the tail — so the whole mode state machine sees the forced value and a transition can
+    // be driven without a physical slider (the wide hysteresis/debounce still apply). Compiled out when TUROK_DEV
+    // is 0: a shipped build reads the hardware and nothing else.
+    if (g_cfg_force_slider >= 0) s = (g_cfg_force_slider > 0) ? 1.0f : 0.0f;
+#endif
     sStereoLevel = s;
     turok3dsLatchStereoCfg();
     topTargetsFollow(s);   // 800px mode + antialiasing: remakes the targets between frames when either changed

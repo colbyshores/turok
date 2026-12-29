@@ -42,6 +42,8 @@ extern int   g_cfg_debug, g_cfg_memlog, g_cfg_diagperf, g_cfg_audio_prof;
 extern int   g_cfg_warp, g_cfg_fakeinput, g_cfg_capture_frame, g_cfg_gpuprobe;
 extern int   g_cfg_fps, g_cfg_tick, g_cfg_realstep;
 extern int   g_cfg_stagecull, g_cfg_sectcull;
+extern int   g_cfg_force_slider;      /* 3DS dev: -1 = read the real 3D slider; 0 = force it DOWN (mono;
+                                      * with `wide 1` the 800px single-eye target); 1 = force it UP (stereo) */
 extern int   g_cfg_qa_weapon, g_cfg_qa_pos;
 extern float g_cfg_qa_pos_x, g_cfg_qa_pos_z, g_cfg_qa_pos_yaw;
 

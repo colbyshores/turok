@@ -452,6 +452,8 @@ Actions: `forward back strafe_left strafe_right fire jump map walk weapon_next w
 **Developer settings** (`debug`, `warp`, `fps`, `tick`, profiling switches) live in a separate `turok.dev.cfg`
 beside `turok.cfg` and are read only by developer builds (`TUROK_DEV=1`, the default for `tools/build_port.sh`
 and `make -f Makefile.3ds`); a `release` build ignores them. `debug 1` on 3DS writes `sdmc:/3ds/turok/boot.log`.
+`force_slider` (3DS) holds the 3D slider without touching it for profiling and bring-up: `-1` (default) reads the
+real slider, `0` forces it DOWN (mono; with `wide 1` the 800px single-eye target), `1` forces it UP (stereo).
 
 ## Controls
 

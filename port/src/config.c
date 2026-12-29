@@ -143,6 +143,15 @@ int   g_cfg_wide         = 0;        /* 3DS: the 800px wide top-screen mode (iss
                                       * slider DOWN selects the wide single-eye target and the slider UP returns to
                                       * stereo/mono; the state machine is gfx_3ds.c. Default off; hidden and forced
                                       * off on hardware that cannot drive the panel that way (the Old 2DS). */
+int   g_cfg_force_slider = -1;       /* 3DS dev (turok.dev.cfg force_slider, clamped -1..1): the 3D slider
+                                      * override for profiling and bring-up. -1 = read the real
+                                      * osGet3DSliderState(); 0 = hold it DOWN (mono; with `wide 1` that selects
+                                      * the 800px single-eye target); 1 = hold it UP (stereo). The override lands
+                                      * in gfx_3ds_handle_events on the value EVERY consumer sees (sStereoLevel,
+                                      * the stereo latch, topTargetsFollow's wide/stereo choice), so a wide/stereo
+                                      * transition can be driven without a physical slider; the 800px hysteresis
+                                      * and debounce still apply (the first switch may take 2 frames). The key is
+                                      * DEV-only and the override compiles out of a release build. */
 int   g_cfg_perf_readout = 0;        /* frame stats (OPTIONS > DISPLAY): 0 off, 1 the corner readout, 2 the readout
                                       * and a line every 5 s to perf.log (turok_gfx.c, turok_perfstats.h). */
 int   g_cfg_hdtex        = 0;        /* 1 = HD texture pack (hd_textures.pak) when installed; 0 = N64 textures. */
@@ -510,6 +519,7 @@ static const CfgKey s_keys[] = {
     { "audio_prof",        CK_BOOL, CC_DEV, 0, &g_cfg_audio_prof },
     /* native renderer levers */
     { "sectcull",          CK_BOOL,  CC_DEV, 0, &g_cfg_sectcull },
+    { "force_slider",      CK_CLAMP, CC_DEV, 0, &g_cfg_force_slider, -1, 1 },   /* -1 real slider, 0 down, 1 up */
     { "stagecull",         CK_BOOL,  CC_DEV, 0, &g_cfg_stagecull },
     /* capture poses (tools/heat_capture_check.sh) */
     { "qa_weapon",         CK_INT,   CC_DEV, 0, &g_cfg_qa_weapon },

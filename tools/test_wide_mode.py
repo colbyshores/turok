@@ -36,6 +36,14 @@ if not re.search(r"if \(!sInFrame\) \{", ef[:ef.index("C3D_RenderTargetClear(lef
 _skip = ef[ef.index("if (!sInFrame) {"):ef.index("return;", ef.index("if (!sInFrame) {"))]
 if "sNativeFrameClearSet = false" not in _skip:
     pyfail.append("end_frame's skipped-frame path does not drop sNativeFrameClearSet with the frame")
+# Source guard (force_slider): the dev override must sit between the hardware clamp and sStereoLevel, under
+# #if TUROK_DEV, so every consumer (sStereoLevel, the latch, topTargetsFollow) sees the forced value and a
+# release build compiles it out.
+_g3 = (repo / "port/fast3d/gfx_3ds.c").read_text()
+_hb0 = _g3.index("float s = osGet3DSliderState();")
+_hb = _g3[_hb0:_g3.index("sStereoLevel = s;", _hb0)]
+if "#if TUROK_DEV" not in _hb or "g_cfg_force_slider" not in _hb:
+    pyfail.append("handle_events has no TUROK_DEV force_slider override between the clamp and sStereoLevel")
 for msg in pyfail:
     print(f"{msg:<76} FAIL")
 if pyfail:
@@ -45,6 +53,10 @@ s = (repo / "port/fast3d/gfx_3ds.c").read_text()
 a = s.index("static bool topTargetsMake(bool wide, int scale) {")
 b = s.index("static void gfx_3ds_init", a)
 targets = s[a:b]
+# the REAL slider block of gfx_3ds_handle_events: hardware read + clamp + dev force override + the three
+# consumers. Extracted verbatim and compiled against the mock below, once per TUROK_DEV mode.
+_s0 = s.index("float s = osGet3DSliderState();")
+slider = s[_s0:s.index("topTargetsFollow(s);", _s0) + len("topTargetsFollow(s);")]
 
 prog = r'''
 #include <stdio.h>
@@ -186,7 +198,68 @@ int main(void)
     return fails != 0;
 }
 '''
+mock = prog[:prog.index("@@TARGETS@@")]
 prog = prog.replace("@@TARGETS@@", targets)
+
+# The forced-slider program: the mock + the real target state machine + the real handle_events slider block.
+# topTargetsFollow is renamed so a wrapper can record the value the block passes while the real state machine runs.
+slider_prog = mock + r'''
+/* --- force_slider harness: the real slider block drives the real target state machine --- */
+static int g_cfg_force_slider;
+static float g_slider_raw = 0.5f, g_follow = -9.0f, sStereoLevel;
+static float osGet3DSliderState(void) { return g_slider_raw; }
+static void turok3dsLatchStereoCfg(void) { }
+#define topTargetsFollow topTargetsFollowReal
+''' + targets + r'''
+#undef topTargetsFollow
+static void topTargetsFollow(float v) { g_follow = v; topTargetsFollowReal(v); }
+static void slider_step(void) {
+''' + slider + r'''
+}
+static int fails;
+static void chk(const char *what, int ok) { printf("%-76s %s\n", what, ok ? "ok" : "FAIL"); if (!ok) fails++; }
+static void reset(void) {
+    free(sTopLeft); free(sTopRight);
+    sTopLeft = sTopRight = NULL; sTopScale = 1; sTopH = 400; sWideActive = false;
+    sTopWants2x = false; sWideCfgPrev = false; sWidePending = 0; sWideGiveUp = false; sTopBroken = false;
+    g_mode = 3; g_refuseWide = g_failWide = g_failAll = 0;
+    sStereoActive = false;
+    g_attempts = g_wideAttempts = g_creates400 = g_wideDeletes = g_leftOuts = g_rightOuts = g_retryLogs = g_lost = g_inFrame = 0;
+    g_evN = 0; g_supported = 1; g_cfg_wide = 0; g_cfg_antialias = 0;
+    g_cfg_force_slider = -1; g_slider_raw = 0.5f; g_follow = -9.0f; sStereoLevel = -9.0f;
+}
+int main(void)
+{
+#if TUROK_DEV
+    /* -1: the clamped hardware value passes through to every consumer */
+    reset(); g_cfg_force_slider = -1; g_slider_raw = 0.5f; slider_step();
+    chk("force -1: the hardware slider passes through", g_follow == 0.5f && sStereoLevel == 0.5f);
+    /* force 0 with wide on: the wide target wins even with the physical slider UP (2 frames: debounce) */
+    reset(); g_cfg_wide = 1; g_cfg_force_slider = 0; g_slider_raw = 1.0f;
+    slider_step(); slider_step();
+    chk("force 0 + wide: wide target though the slider is physically UP",
+        sWideActive && sTopH == 800 && g_mode == 1 && g_follow == 0.0f && sStereoLevel == 0.0f);
+    /* force 1: stereo, never claims wide, even with the physical slider DOWN */
+    reset(); g_cfg_wide = 1; g_cfg_force_slider = 1; g_slider_raw = 0.0f;
+    slider_step(); slider_step();
+    chk("force 1: stereo though the slider is physically DOWN",
+        !sWideActive && sTopH == 400 && g_follow == 1.0f && sStereoLevel == 1.0f);
+    /* a forced transition mid-run: wide -> stereo when the flag flips to 1 */
+    reset(); g_cfg_wide = 1; g_cfg_force_slider = 0; slider_step(); slider_step();
+    g_cfg_force_slider = 1; slider_step(); slider_step();
+    chk("force 0->1 mid-run: leaves wide for stereo", !sWideActive && sTopH == 400);
+#else
+    /* release build: the key cannot exist and the override is not compiled — the hardware rules */
+    reset(); g_cfg_wide = 1; g_cfg_force_slider = 0; g_slider_raw = 1.0f;
+    slider_step(); slider_step();
+    chk("release: force_slider is inert, the hardware slider rules", g_follow == 1.0f && !sWideActive);
+#endif
+    printf("%d FAIL\n", fails);
+    return fails != 0;
+}
+'''.replace("@@TARGETS@@", "")
+
+rc_all = 0
 with tempfile.TemporaryDirectory() as td:
     open(td + "/t.c", "w").write(prog)
     b = subprocess.run(["cc", "-std=gnu11", "-O1", "-Wall", "-Wno-unused", "-Wno-misleading-indentation",
@@ -196,5 +269,18 @@ with tempfile.TemporaryDirectory() as td:
     r = subprocess.run([td + "/t"], capture_output=True, text=True)
     print(r.stdout, end="")
     if r.stderr: print(r.stderr[-1000:])
-    if r.returncode == 0: print("test_wide_mode: PASS")
-    sys.exit(r.returncode)
+    rc_all |= r.returncode
+    for dev in ("1", "0"):
+        open(f"{td}/fs{dev}.c", "w").write(slider_prog)
+        b = subprocess.run(["cc", "-std=gnu11", "-O1", "-Wall", "-Wno-unused", "-Wno-misleading-indentation",
+                            f"-DTUROK_DEV={dev}", f"{td}/fs{dev}.c", "-o", f"{td}/fs{dev}"],
+                           capture_output=True, text=True)
+        if b.returncode != 0:
+            print(b.stderr[-3000:]); sys.exit(1)
+        r = subprocess.run([f"{td}/fs{dev}"], capture_output=True, text=True)
+        print(f"[force_slider TUROK_DEV={dev}]", end=" ")
+        print(r.stdout, end="")
+        if r.stderr: print(r.stderr[-1000:])
+        rc_all |= r.returncode
+if rc_all == 0: print("test_wide_mode: PASS")
+sys.exit(rc_all)
