@@ -72,9 +72,20 @@ PIDS+=($!)
 for _ in $(seq 1 100); do [ -f "$W/state/ready.$P1" ] && [ -f "$W/state/ready.$P2" ] && break; sleep 0.05; done
 [ -f "$W/state/ready.$P1" ] && [ -f "$W/state/ready.$P2" ] || { cat "$W"/server*.log; fail "servers did not start"; }
 
-# --- run (the working directory is the scratch SD card) ---
-(cd "$W/sd" && timeout 180 "$W/test_host" "$P1" "$P2" "$W/state" "$W/payload.cia") > "$W/run.log" 2>&1
-rc=$?
-cat "$W/run.log"
-[ $rc -eq 0 ] && grep -q '^test_updater_host: PASS' "$W/run.log" || { [ -f "$W/sd/sdmc:/3ds/turok/updater.log" ] && { echo "--- updater.log"; cat "$W/sd/sdmc:/3ds/turok/updater.log"; }; fail "rc $rc"; }
-echo "test_updater_host: PASS"
+# --- run (each pass gets its own scratch SD): the WHOLE suite at connections 1, 2 and 4, so the
+# single-stream path, the shipped default and the maximum parallelism all prove the same outcomes ---
+rc_all=0
+for CONNS in 1 2 4; do
+	mkdir -p "$W/sd$CONNS"
+	rm -f "$W/state/requests.log"   # the server log is shared between passes; S1 asserts it starts empty
+	(cd "$W/sd$CONNS" && TUROK_TEST_CONNECTIONS=$CONNS timeout 420 "$W/test_host" "$P1" "$P2" "$W/state" "$W/payload.cia") > "$W/run$CONNS.log" 2>&1
+	rc=$?
+	echo "--- connections=$CONNS (rc $rc)"
+	grep -E '^connections=|FAIL|^test_updater_host' "$W/run$CONNS.log" || true
+	if [ $rc -ne 0 ] || ! grep -q '^test_updater_host: PASS' "$W/run$CONNS.log"; then
+		[ -f "$W/sd$CONNS/sdmc:/3ds/turok/updater.log" ] && { echo "--- updater.log (tail)"; tail -60 "$W/sd$CONNS/sdmc:/3ds/turok/updater.log"; }
+		tail -80 "$W/run$CONNS.log"
+		rc_all=1
+	fi
+done
+[ $rc_all -eq 0 ] && echo "test_updater_host: PASS" || fail "one or more connection levels failed (see logs above)"

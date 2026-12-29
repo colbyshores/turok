@@ -9,6 +9,10 @@ struct MockState {
 	int       am_already_exists;   /* the first install write answers AM's "already installed" (0xC8E083FC) */
 	int       am_finish_fail;      /* AM_FinishCiaInstall fails */
 	int       am_write_delay_ms;   /* each install write sleeps this long (to interrupt an install) */
+	int       fs_setsize_fail;     /* FSFILE_SetSize on a normal (temp-file) handle fails */
+	int       fs_write_fail_at;    /* FSFILE_Write on a normal handle fails at/after this offset (-1: never) */
+	int       fs_write_partial_at; /* FSFILE_Write on a normal handle answers "written < len" at/after this offset (-1: never) */
+	int       fs_close_fail;       /* FSFILE_Close on a normal handle fails (the fd still closes) */
 	long long sd_free_bytes;       /* statvfs("sdmc:/") reports this much free; <0: statvfs fails (unknown) */
 	bool new3ds;
 	int       soc_init_delay_ms;   /* socInit takes this long */
@@ -17,7 +21,8 @@ struct MockState {
 	int soc_init, soc_exit, am_init, am_exit;
 	int threads_created, threads_joined;
 	int start_install, write_calls, cancel_install, finish_install;
-	int temp_write_calls;              /* FSFILE_Write on a normal (temp-file) fd: the SD writer thread */
+	volatile int temp_write_calls;       /* FSFILE_Write on a normal (temp-file) fd: the SD writer thread.
+	                                      * incremented from the writer thread — read it with __atomic_load_n. */
 	int chainloader;
 	unsigned soc_buffer_size;       /* the last socInit buffer: size and alignment */
 	int      soc_buffer_aligned;

@@ -17,7 +17,8 @@
 #include <time.h>
 #include <unistd.h>
 
-MockState g_mock = { -1, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+MockState g_mock = { -1, 0, 0, 0, 0, -1, -1, 0, -1, 0, 0, 0,
+                     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 void mock_reset_counters(void)
 {
@@ -60,16 +61,24 @@ void threadFree(Thread t) { delete t; }
 extern "C" int plat3dsIsNew(void) { return g_mock.new3ds; }      /* port/src/sys_3ds.c */
 extern "C" unsigned long long svcGetSystemTick(void) { return 0; }
 
-static pthread_mutex_t s_locks[64];
+static pthread_mutex_t *s_locks[512];
+static const LightLock *s_lock_at[512];
 static int s_nlocks;
 void LightLock_Init(LightLock *l)
 {
-	if (s_nlocks >= 64) abort();
-	pthread_mutex_init(&s_locks[s_nlocks], nullptr);
-	*l = s_nlocks++;
+	/* libctru's LightLock_Init just stores 0 — no resource is consumed, and re-initializing the same
+	 * lock is normal (Updater::init re-runs after every shutdown; the writer lock re-inits per
+	 * download). The mock must not leak a slot per init: re-initializing a known lock reuses its slot. */
+	for (int i = 0; i < s_nlocks; i++)
+		if (s_lock_at[i] == l) { pthread_mutex_init(s_locks[i], nullptr); *l = (LightLock)i; return; }
+	if (s_nlocks >= 512) abort();
+	s_locks[s_nlocks] = new pthread_mutex_t;
+	pthread_mutex_init(s_locks[s_nlocks], nullptr);
+	s_lock_at[s_nlocks] = l;
+	*l = (LightLock)s_nlocks++;
 }
-void LightLock_Lock(LightLock *l) { pthread_mutex_lock(&s_locks[*l]); }
-void LightLock_Unlock(LightLock *l) { pthread_mutex_unlock(&s_locks[*l]); }
+void LightLock_Lock(LightLock *l) { pthread_mutex_lock(s_locks[*l]); }
+void LightLock_Unlock(LightLock *l) { pthread_mutex_unlock(s_locks[*l]); }
 
 /* libctru's osGetTime() is ms since the epoch; the updater only measures deltas
  * (updater_3ds.cpp now_ms/ms_since), so a monotonic ms clock is faithful. */
@@ -118,17 +127,26 @@ Result FSUSER_OpenFileDirectly(Handle *out, FS_ArchiveID, FS_Path, FS_Path p, u3
 	char full[700];
 	snprintf(full, sizeof full, "sdmc:%s", path);
 	int oflag = (flags & FS_OPEN_WRITE) ? ((flags & FS_OPEN_READ) ? O_RDWR : O_WRONLY) : O_RDONLY;
-	if (flags & FS_OPEN_CREATE) oflag |= O_CREAT | O_TRUNC;
+	/* fidelity: FS_OPEN_CREATE creates but does NOT truncate — the library relies on FSFILE_SetSize
+	 * for the exact size, and a test can pre-create a stale temp to prove that truncation. */
+	if (flags & FS_OPEN_CREATE) oflag |= O_CREAT;
 	int fd = open(full, oflag, 0644);
 	if (fd < 0) fd = open(path, oflag, 0644);   /* a host absolute path */
 	if (fd < 0) return (Result)0xC8804478;
 	*out = (Handle)fd;
 	return 0;
 }
-Result FSFILE_Close(Handle h) { return close((int)h) == 0 ? 0 : -1; }
+Result FSFILE_Close(Handle h)
+{
+	const int r = close((int)h);
+	if (r != 0) return -1;
+	if (h != INSTALL_HANDLE && g_mock.fs_close_fail) return (Result)0xC8804464;   /* close fails AFTER the fd is gone */
+	return 0;
+}
 Result FSFILE_SetSize(Handle h, u64 size)
 {
 	if (h == INSTALL_HANDLE) return (Result)0xC8804464;
+	if (g_mock.fs_setsize_fail) return (Result)0xC8804464;
 	return ftruncate((int)h, (off_t)size) == 0 ? 0 : (Result)0xC8804464;
 }
 Result FSFILE_Write(Handle h, u32 *written, u64 offset, const void *buf, u32 size, u32)
@@ -136,8 +154,18 @@ Result FSFILE_Write(Handle h, u32 *written, u64 offset, const void *buf, u32 siz
 	*written = 0;
 	if (h != INSTALL_HANDLE)   /* a normal file handle: the SD writer thread placing temp-file ranges */
 	{
+		if (g_mock.fs_write_fail_at >= 0 && (long long)(offset + size) > g_mock.fs_write_fail_at)
+			return (Result)0xC8804464;
+		if (g_mock.fs_write_partial_at >= 0 && (long long)offset >= g_mock.fs_write_partial_at && size > 1)
+		{   /* a short success: R_SUCCEEDED with written < len — the file would get a hole */
+			const u32 half = size / 2;
+			if (pwrite((int)h, buf, half, (off_t)offset) != (ssize_t)half) return (Result)0xC8804464;
+			__atomic_fetch_add(&g_mock.temp_write_calls, 1, __ATOMIC_RELAXED);
+			*written = half;
+			return 0;
+		}
 		if (pwrite((int)h, buf, size, (off_t)offset) != (ssize_t)size) return (Result)0xC8804464;
-		g_mock.temp_write_calls++;
+		__atomic_fetch_add(&g_mock.temp_write_calls, 1, __ATOMIC_RELAXED);
 		*written = size;
 		return 0;
 	}

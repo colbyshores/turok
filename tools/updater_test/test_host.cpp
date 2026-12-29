@@ -25,6 +25,7 @@ static int failures = 0;
 static int g_port, g_evil;
 static const char *g_state;
 static long g_payload;
+static const char *g_cia;   /* argv[4]: the served CIA, for byte-for-byte compares */
 static int g_conns = 4;   /* TUROK_TEST_CONNECTIONS=1/2/4: which download path the scenarios exercise */
 
 #define CHECK(cond, ...) \
@@ -71,11 +72,23 @@ static void clear_requests(void)
 }
 
 /* updater.cfg pointing the endpoints at a local server (the library's runtime override) */
-static void write_cfg(int checked, int port)
+static void write_cfg_c(int checked, int port, int conns)
 {
 	FILE *f = fopen("sdmc:/3ds/turok/updater.cfg", "w");
 	fprintf(f, "checked=%d\ntimeout_sec=10\n", checked);
-	fprintf(f, "connections=%d\n", g_conns);
+	fprintf(f, "connections=%d\n", conns);
+	fprintf(f, "archive_url=https://127.0.0.1:%d/metadata/turok3ds-port\n", port);
+	fprintf(f, "archive_download_url=https://127.0.0.1:%d/download/turok3ds-port/turok.cia\n", port);
+	fprintf(f, "github_url=https://127.0.0.1:%d/repos/colbyshores/turok/releases/latest\n", port);
+	fprintf(f, "installed_size=0\ninstalled_mtime=0\n");
+	fclose(f);
+}
+static void write_cfg(int checked, int port) { write_cfg_c(checked, port, g_conns); }
+static void write_cfg_cs(int checked, int port, const char *conns)   /* raw connections string, for garbage input */
+{
+	FILE *f = fopen("sdmc:/3ds/turok/updater.cfg", "w");
+	fprintf(f, "checked=%d\ntimeout_sec=10\n", checked);
+	fprintf(f, "connections=%s\n", conns);
 	fprintf(f, "archive_url=https://127.0.0.1:%d/metadata/turok3ds-port\n", port);
 	fprintf(f, "archive_download_url=https://127.0.0.1:%d/download/turok3ds-port/turok.cia\n", port);
 	fprintf(f, "github_url=https://127.0.0.1:%d/repos/colbyshores/turok/releases/latest\n", port);
@@ -136,6 +149,53 @@ static int offer(void)
 	return wait_state(TUROK_UPD_AVAILABLE, 15);
 }
 
+/* requests.log shows a non-range GET on the SAME /32/items/ route AFTER a range request there: the
+ * fallback stayed on the route whose multi attempt failed instead of abandoning it. */
+static int fallback_on_same_route(void)
+{
+	char p[512], line[512];
+	snprintf(p, sizeof p, "%s/requests.log", g_state);
+	FILE *f = fopen(p, "r");
+	if (!f) return 0;
+	int saw_range = 0, ok = 0;
+	while (fgets(line, sizeof line, f)) {
+		if (!strstr(line, "/32/items/")) continue;
+		if (strstr(line, "range=bytes")) saw_range = 1;
+		else if (saw_range && strstr(line, "range=-")) { ok = 1; break; }
+	}
+	fclose(f);
+	return ok;
+}
+static void byte_for_byte(const char *label)
+{
+	char cmd[1200];
+	snprintf(cmd, sizeof cmd, "cmp -s '%s' '%s'", g_cia, MOCK_INSTALLED);
+	CHECK(system(cmd) == 0, "%s: byte for byte", label);
+}
+/* One offer->install->verify cycle for a mode.json. want_ranges (multi only): at least this many range
+ * requests were made; want_same_route (multi only): a plain GET followed the range requests on the same
+ * route. Every cycle must end installed byte-for-byte, temp gone, worker joined. */
+static void install_cycle(const char *label, const char *modejson, int want_ranges, int want_same_route)
+{
+	set_mode(modejson);
+	clear_requests();
+	CHECK(offer(), "%s: offered", label);
+	turokUpdaterInstall();
+	CHECK(wait_state(TUROK_UPD_READY, 40), "%s: installed", label);
+	if (g_conns >= 2) {
+		if (want_ranges)
+			CHECK(requests_for("range=bytes") >= want_ranges, "%s: %d+ range attempts (%d made)",
+			      label, want_ranges, requests_for("range=bytes"));
+		if (want_same_route)
+			CHECK(fallback_on_same_route(), "%s: the fallback GET stayed on the same /32/items/ route", label);
+	}
+	CHECK(file_size(MOCK_INSTALLED) == g_payload, "%s: the installed title is the served CIA (%ld bytes)",
+	      label, file_size(MOCK_INSTALLED));
+	byte_for_byte(label);
+	turokUpdaterShutdown();
+	released(label);
+}
+
 int main(int argc, char **argv)
 {
 	if (argc != 5) { fprintf(stderr, "usage: test_host <port> <untrusted port> <state dir> <payload>\n"); return 2; }
@@ -143,6 +203,7 @@ int main(int argc, char **argv)
 	g_evil = atoi(argv[2]);
 	g_state = argv[3];
 	g_payload = file_size(argv[4]);
+	g_cia = argv[4];
 	if (const char *e = getenv("TUROK_TEST_CONNECTIONS")) { int v = atoi(e); if (v >= 1 && v <= 4) g_conns = v; }
 	printf("connections=%d\n", g_conns);
 	mkdir("sdmc:", 0777);
@@ -420,8 +481,10 @@ int main(int argc, char **argv)
 	CHECK(offer(), "offered");
 	turokUpdaterInstall();
 	CHECK(wait_state(TUROK_UPD_READY, 40), "installed through the fallback");
-	if (g_conns >= 2)
+	if (g_conns >= 2) {
 		CHECK(requests_for("range=bytes=") >= 1, "the range attempt was made (%d range requests)", requests_for("range=bytes="));
+		CHECK(fallback_on_same_route(), "the fallback GET stayed on the same /32/items/ route");
+	}
 	CHECK(file_size(MOCK_INSTALLED) == g_payload, "the installed title is the served CIA (%ld bytes)", file_size(MOCK_INSTALLED));
 	{
 		char cmd[1024];
@@ -430,6 +493,75 @@ int main(int argc, char **argv)
 	}
 	turokUpdaterShutdown();
 	released("S16");
+
+	/* ---- review round 2: strict validation, same-route fallback, SD failure injections ---- */
+	printf("S20 a redirect that keeps Range: the download follows it and installs\n");
+	install_cycle("S20", "{\"version\":\"2.5.0\",\"mtime\":1798400000,\"dl\":\"redirect\"}", 1, 0);
+	if (g_conns >= 2) {
+		CHECK(requests_for("moved=1") >= 1, "S20: the redirect target was fetched (%d times)", requests_for("moved=1"));
+		printf("S17 a 206 whose Content-Range span is wrong: refused, same-route single stream installs\n");
+		install_cycle("S17", "{\"version\":\"2.6.0\",\"mtime\":1798100000,\"dl\":\"wrong_range\"}", 1, 1);
+		printf("S18 a 206 that streams more than its range: refused, same-route single stream installs\n");
+		install_cycle("S18", "{\"version\":\"2.7.0\",\"mtime\":1798200000,\"dl\":\"overlong\"}", 1, 1);
+		printf("S19 a route that 500s Range requests: same-route single stream installs\n");
+		install_cycle("S19", "{\"version\":\"2.8.0\",\"mtime\":1798300000,\"dl\":\"one_range_500\"}", 1, 1);
+		printf("S21 SD failures under the writer: each falls back to the single stream and installs\n");
+		g_mock.fs_setsize_fail = 1;
+		install_cycle("S21a FSFILE_SetSize fails", "{\"version\":\"2.9.1\",\"mtime\":1798510000}", 0, 0);
+		g_mock.fs_setsize_fail = 0;
+		g_mock.fs_write_fail_at = 0;
+		install_cycle("S21b every SD write fails", "{\"version\":\"2.9.2\",\"mtime\":1798520000}", 0, 0);
+		g_mock.fs_write_fail_at = -1;
+		g_mock.fs_write_partial_at = 0;
+		install_cycle("S21c short SD writes (written < len)", "{\"version\":\"2.9.3\",\"mtime\":1798530000}", 0, 0);
+		g_mock.fs_write_partial_at = -1;
+		g_mock.fs_close_fail = 1;
+		install_cycle("S21d FSFILE_Close fails", "{\"version\":\"2.9.4\",\"mtime\":1798540000}", 0, 0);
+		g_mock.fs_close_fail = 0;
+		{	/* the writer's FS contract (why CREATE must not truncate and SetSize must size exactly):
+			 * a stale oversized temp is truncated to the artifact size, not left longer with a hole. */
+			const char *tmp = "sdmc:/3ds/turok/update_tmp.cia";
+			FILE *t = fopen(tmp, "wb");
+			char junk[4096];
+			memset(junk, 'J', sizeof junk);
+			for (int i = 0; i < 768; i++) fwrite(junk, 1, sizeof junk, t);   /* 3 MiB of stale bytes */
+			fclose(t);
+			static u16 wpath[64];
+			const char *ps = "/3ds/turok/update_tmp.cia";
+			int wi = 0;
+			for (; ps[wi]; wi++) wpath[wi] = (u16) ps[wi];
+			wpath[wi] = 0;
+			FS_Path ap = { PATH_EMPTY, 1, nullptr }, fp = { PATH_UTF16, (u32)((wi + 1) * 2), wpath };
+			Handle h = 0;
+			CHECK(FSUSER_OpenFileDirectly(&h, ARCHIVE_SDMC, ap, fp, FS_OPEN_WRITE | FS_OPEN_CREATE, 0) == 0,
+			      "S21e: the stale temp opened with CREATE");
+			CHECK(file_size(tmp) == (long) (3u << 20), "S21e: CREATE does not truncate (still 3 MiB)");
+			CHECK(FSFILE_SetSize(h, 1u << 20) == 0, "S21e: FSFILE_SetSize succeeds");
+			FSFILE_Close(h);
+			CHECK(file_size(tmp) == (long) (1u << 20), "S21e: SetSize sized the file exactly (truncated)");
+			remove(tmp);
+		}
+		printf("S22 connections is clamped to 1..4 (5 -> 4 parts); 0/-1/garbage are a single stream\n");
+		write_cfg_c(1, g_port, 5);
+		install_cycle("S22a connections=5 clamps to 4", "{\"version\":\"3.0.0\",\"mtime\":1798600000}", 0, 0);
+		CHECK(requests_for("range=bytes") == 4, "S22a: exactly 4 range requests (%d)", requests_for("range=bytes"));
+		write_cfg_c(1, g_port, 0);
+		install_cycle("S22b connections=0 is single stream", "{\"version\":\"3.1.0\",\"mtime\":1798700000}", 0, 0);
+		CHECK(requests_for("range=bytes") == 0, "S22b: no range requests (%d)", requests_for("range=bytes"));
+		write_cfg_c(1, g_port, -1);
+		install_cycle("S22c connections=-1 is single stream", "{\"version\":\"3.2.0\",\"mtime\":1798800000}", 0, 0);
+		CHECK(requests_for("range=bytes") == 0, "S22c: no range requests (%d)", requests_for("range=bytes"));
+		write_cfg_cs(1, g_port, "abc");
+		install_cycle("S22d connections=abc (garbage) is single stream", "{\"version\":\"3.3.0\",\"mtime\":1798900000}", 0, 0);
+		CHECK(requests_for("range=bytes") == 0, "S22d: no range requests (%d)", requests_for("range=bytes"));
+		write_cfg(1, g_port);   /* S22c/d left a clamped/garbage config; S23/S24 need the run's conns */
+		printf("S23/S24 redirects with other 30x codes are followed with Range intact\n");
+		install_cycle("S23 301 redirect", "{\"version\":\"3.4.0\",\"mtime\":1799000000,\"dl\":\"redirect\",\"redir_code\":301}", 1, 0);
+		CHECK(requests_for("moved=1") >= 1, "S23: the redirect target was fetched (%d times)", requests_for("moved=1"));
+		install_cycle("S24 307 redirect", "{\"version\":\"3.5.0\",\"mtime\":1799100000,\"dl\":\"redirect\",\"redir_code\":307}", 1, 0);
+		CHECK(requests_for("moved=1") >= 1, "S24: the redirect target was fetched (%d times)", requests_for("moved=1"));
+		write_cfg(1, g_port);   /* restore the run's config for anything that follows */
+	}
 
 	printf(failures ? "test_updater_host: FAIL (%d)\n" : "test_updater_host: PASS\n", failures);
 	return failures ? 1 : 0;

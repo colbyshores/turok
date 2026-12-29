@@ -77,10 +77,18 @@ void updater_host_thread_init(void)
 #ifndef TUROK_UPDATER_HOSTTEST
 	u32 fpscr;
 	__asm__ volatile("vmrs %0, fpscr" : "=r"(fpscr));
-	s_workerFpscrIn = fpscr;
-	fpscr |= (1u << 24) | (1u << 25);
-	__asm__ volatile("vmsr fpscr, %0" : : "r"(fpscr));
-	s_workerFpscr = fpscr;
+	const u32 set = fpscr | (1u << 24) | (1u << 25);
+	__asm__ volatile("vmsr fpscr, %0" : : "r"(set));
+	/* The vmsr above is thread-local and race-free by construction, and svcSetThreadPriority below acts on
+	 * the CALLING thread for the same reason. The two diagnostic globals are NOT: since the range downloader
+	 * added an SD writer thread, this hook runs on the updater worker, its writer, and the menu's job
+	 * thread, so publish them exactly once with a lock-free test-and-set — the first thread to arrive owns
+	 * the record (in practice the worker, which creates the writer after it runs this). */
+	static volatile int s_fpscr_recorded = 0;
+	if (!__atomic_test_and_set(&s_fpscr_recorded, __ATOMIC_ACQ_REL)) {
+		s_workerFpscrIn = fpscr;
+		s_workerFpscr = set;
+	}
 	/* The library starts its worker above the main thread (0x28), on the same core, and a TLS handshake is all arithmetic:
 	 * the game stood still for it. Below the game and its readers it gets the time they leave. */
 	svcSetThreadPriority(CUR_THREAD_HANDLE, 0x38);
@@ -160,6 +168,8 @@ static int seed_config(void)
 		"# checked=1 lets the game look for a newer build on the title screen; 0 = never use the network.\n"
 		"checked=1\n"
 		"timeout_sec=30\n"
+		"# connections= parallel range connections for the CIA download (1..4; 1 = single stream).\n"
+		"connections=2\n"
 		"# archive.org is primary; GitHub only when it cannot answer.\n"
 		"archive_url=" TUROK_UPD_ARCHIVE_META "\n"
 		"archive_download_url=" TUROK_UPD_ARCHIVE_DL "\n"

@@ -7,7 +7,14 @@ HTTPS on 127.0.0.1 only. What it answers is read from <state dir>/mode.json at e
 serves every scenario:
     version     the item's metadata.version
     meta_delay  seconds to stall before the metadata answer (a check the player walks away from)
-    dl          ok | slow | short | 404 | no_range   how turok.cia is served
+    dl          ok | slow | short | 404 | no_range | wrong_range | overlong | one_range_500 | redirect
+                    how turok.cia is served (range-aware unless noted):
+                     no_range ignores Range and answers 200 with the whole file
+                     wrong_range answers 206 but the Content-Range span is shifted by one byte
+                     overlong answers 206 with the right Content-Range but streams the WHOLE file
+                     one_range_500 answers any Range request with 500, plain GETs normally
+                     redirect 30x's the primary route to the same file with ?moved=1, which is
+                     range-aware; redir_code (default 302) picks 301/302/307
                     (Range requests get 206 + Content-Range, like archive.org;
                      no_range ignores Range and answers 200 with the whole file)
 Routes (the paths the real hosts use, so updater.cfg only changes the host):
@@ -96,8 +103,20 @@ def main(argv):
                         e['sha1'] = sha1
                 self.send_body(200, json.dumps(d).encode(), 'application/json')
                 return
-            if self.path in ('/32/items/turok3ds-port/turok.cia', '/download/turok3ds-port/turok.cia'):
+            if self.path in ('/32/items/turok3ds-port/turok.cia', '/download/turok3ds-port/turok.cia') \
+                    or self.path.startswith('/32/items/turok3ds-port/turok.cia?'):
+                # the '?'-suffixed path is the redirect target: served range-aware, and it must NOT
+                # re-trigger the redirect (that is the no-'?' primary path only)
                 dl = m.get('dl', 'ok')
+                if dl == 'redirect' and self.path.startswith('/32/items/') and '?' not in self.path:
+                    self.send_response(int(m.get('redir_code', 302)))
+                    self.send_header('Location', '/32/items/turok3ds-port/turok.cia?moved=1')
+                    self.send_header('Content-Length', '0')
+                    self.end_headers()
+                    return
+                if dl == 'one_range_500' and self.headers.get('Range'):
+                    self.send_body(500, b'range not available today', 'text/plain')
+                    return
                 if dl == '404':
                     self.send_body(404, b'not found', 'text/plain')
                     return
@@ -112,11 +131,17 @@ def main(argv):
                     s0, e0 = rng
                     self.send_response(206)
                     self.send_header('Content-Type', 'application/octet-stream')
-                    self.send_header('Content-Range', f'bytes {s0}-{e0}/{len(payload)}')
+                    if dl == 'wrong_range':
+                        # same total, same Content-Length, but the SPAN is a byte off: the strict
+                        # client-side validation must refuse it before any body byte is trusted
+                        self.send_header('Content-Range', f'bytes {s0 + 1}-{e0 + 1}/{len(payload)}')
+                    else:
+                        self.send_header('Content-Range', f'bytes {s0}-{e0}/{len(payload)}')
                     self.send_header('Accept-Ranges', 'bytes')
-                    self.send_header('Content-Length', str(e0 - s0 + 1))
+                    self.send_header('Content-Length',
+                                     str(len(payload) if dl == 'overlong' else e0 - s0 + 1))
                     self.end_headers()
-                    data = payload[s0:e0 + 1]
+                    data = payload[s0:] if dl == 'overlong' else payload[s0:e0 + 1]
                     if dl == 'short':
                         data = data[:len(data) // 2]
                     step = 32 * 1024
