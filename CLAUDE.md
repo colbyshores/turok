@@ -43,6 +43,10 @@ be re-earned on the next. Reach it through the `port-docs` MCP server
 > and pass them the documented harness gotchas (§11: `pkill -x turok` never `-f`, `|| true` under `set -e`,
 > software-GL for headless when the desktop GPU is wedged, build via `tools/build_port.sh`).
 
+> ## ⚠️ RESPONSE STYLE DIRECTIVE (from the user, standing, 2026-12-29):
+> User-facing summaries and final reports must be written in plain English: no bullet points and no jargon.
+> Use short paragraphs and explain technical terms in everyday language.
+
 > Engineering rosetta stone for porting *Turok: Dinosaur Hunter* to PC (ground-truth)
 > and the Nintendo 3DS, following the proven pattern established by the sibling
 > **Banjo-Kazooie**, **Perfect Dark**, and **Forsaken** ports in `/mnt/nas/Development/`.
