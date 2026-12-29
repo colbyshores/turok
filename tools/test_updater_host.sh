@@ -57,7 +57,7 @@ CXXF="-std=gnu++20 -O1 -g -Wall -Wno-unused-function -fno-exceptions -fno-rtti -
 INC="-I$W/inc -I$T/mock -I$T -I$ROOT/port/include -I$LIB/include -I$LIB/src -I$CURL_INC"
 VER="-DTUROK_RELEASE_MAJOR=2 -DTUROK_RELEASE_MINOR=1 -DTUROK_RELEASE_MICRO=0 -DTUROK_RELEASE_VERSION=\"2.1.0\""
 g++ $CXXF $INC $VER -o "$W/test_host" "$T/test_host.cpp" "$T/mock_3ds.cpp" "$LIB/src/updater_3ds.cpp" \
-	"$ROOT/port/src/updater_3ds_host.cpp" "$CURL_SO" -Wl,--wrap=statvfs > "$W/build.log" 2>&1 \
+	"$ROOT/port/src/updater_3ds_host.cpp" "$CURL_SO" -Wl,--wrap=statvfs -Wl,--wrap=malloc -Wl,--wrap=fclose > "$W/build.log" 2>&1 \
 	|| { cat "$W/build.log"; fail "build"; }
 
 # --- payload (a stand-in CIA) and the two servers ---
@@ -78,7 +78,7 @@ rc_all=0
 for CONNS in 1 2 4; do
 	mkdir -p "$W/sd$CONNS"
 	rm -f "$W/state/requests.log"   # the server log is shared between passes; S1 asserts it starts empty
-	(cd "$W/sd$CONNS" && TUROK_TEST_CONNECTIONS=$CONNS timeout 420 "$W/test_host" "$P1" "$P2" "$W/state" "$W/payload.cia") > "$W/run$CONNS.log" 2>&1
+	(cd "$W/sd$CONNS" && TUROK_TEST_CONNECTIONS=$CONNS timeout 180 "$W/test_host" "$P1" "$P2" "$W/state" "$W/payload.cia") > "$W/run$CONNS.log" 2>&1
 	rc=$?
 	echo "--- connections=$CONNS (rc $rc)"
 	grep -E '^connections=|FAIL|^test_updater_host' "$W/run$CONNS.log" || true

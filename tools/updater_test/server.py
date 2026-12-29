@@ -11,6 +11,9 @@ serves every scenario:
                     how turok.cia is served (range-aware unless noted):
                      no_range ignores Range and answers 200 with the whole file
                      wrong_range answers 206 but the Content-Range span is shifted by one byte
+                     cr_bad 206 with a truncated Content-Range (no /total); cr_foo answers 206 with a
+                     decoy header NAMED Content-Range-Foo and no real Content-Range; cr_trail appends
+                     garbage after the total; cr_big pads the line past any sane parser buffer
                      overlong answers 206 with the right Content-Range but streams the WHOLE file
                      one_range_500 answers any Range request with 500, plain GETs normally
                      redirect 30x's the primary route to the same file with ?moved=1, which is
@@ -131,12 +134,22 @@ def main(argv):
                     s0, e0 = rng
                     self.send_response(206)
                     self.send_header('Content-Type', 'application/octet-stream')
+                    # the strict client-side validation must refuse every one of these BEFORE any
+                    # body byte is trusted: shifted span, missing total, decoy header name, trailing
+                    # garbage, oversized line
+                    cr = f'bytes {s0}-{e0}/{len(payload)}'
                     if dl == 'wrong_range':
-                        # same total, same Content-Length, but the SPAN is a byte off: the strict
-                        # client-side validation must refuse it before any body byte is trusted
-                        self.send_header('Content-Range', f'bytes {s0 + 1}-{e0 + 1}/{len(payload)}')
+                        cr = f'bytes {s0 + 1}-{e0 + 1}/{len(payload)}'
+                    elif dl == 'cr_bad':
+                        cr = f'bytes {s0}-{e0}'
+                    elif dl == 'cr_trail':
+                        cr = f'bytes {s0}-{e0}/{len(payload)} junk'
+                    elif dl == 'cr_big':
+                        cr = f'bytes {s0}-{e0}/{len(payload)}' + ' ' * 160
+                    if dl == 'cr_foo':
+                        self.send_header('Content-Range-Foo', f'bytes {s0}-{e0}/{len(payload)}')
                     else:
-                        self.send_header('Content-Range', f'bytes {s0}-{e0}/{len(payload)}')
+                        self.send_header('Content-Range', cr)
                     self.send_header('Accept-Ranges', 'bytes')
                     self.send_header('Content-Length',
                                      str(len(payload) if dl == 'overlong' else e0 - s0 + 1))

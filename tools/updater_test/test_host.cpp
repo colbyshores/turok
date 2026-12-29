@@ -28,6 +28,40 @@ static long g_payload;
 static const char *g_cia;   /* argv[4]: the served CIA, for byte-for-byte compares */
 static int g_conns = 4;   /* TUROK_TEST_CONNECTIONS=1/2/4: which download path the scenarios exercise */
 
+/* Fault injection for the review round (the link uses -Wl,--wrap=malloc -Wl,--wrap=fclose, see
+ * test_updater_host.sh). Armed narrowly and only around one install, so only the download's own
+ * calls are hit: malloc fails ONLY for the pool buffer size (curl's buffers are 64 KiB), and a
+ * failed fclose also drops the last 64 KiB so a library that ignored the close result could never
+ * install byte-for-byte data. */
+extern "C" void *__real_malloc(size_t);
+extern "C" int __real_fclose(FILE *);
+extern "C" int updater_ht_dl_buf_size(void);   /* the library's pool buffer size (host-test hook) */
+static volatile int g_malloc_fail_size = 0, g_malloc_fail_left = 0;
+static volatile int g_fclose_fail_left = 0;
+extern "C" void *__wrap_malloc(size_t sz)
+{
+	if (g_malloc_fail_left > 0 && (int)sz == g_malloc_fail_size) { __atomic_fetch_sub(&g_malloc_fail_left, 1, __ATOMIC_RELAXED); return nullptr; }
+	return __real_malloc(sz);
+}
+extern "C" int __wrap_fclose(FILE *f)
+{
+	/* only the DOWNLOAD TEMP (multi-megabyte) may consume an arm: updater_host_log opens and closes
+	 * updater.log once per line, and a small-file close must never eat the injection by accident */
+	struct stat sb;
+	const int fd = fileno(f);
+	const bool big = fd >= 0 && fstat(fd, &sb) == 0 && sb.st_size > 1024 * 1024;
+	if (g_fclose_fail_left > 0 && big) {
+		__atomic_fetch_sub(&g_fclose_fail_left, 1, __ATOMIC_RELAXED);
+		if (sb.st_size > 65536)
+			(void)!ftruncate(fd, sb.st_size - 65536);   /* the buffered tail never reached the card */
+		__real_fclose(f);
+		return EOF;
+	}
+	return __real_fclose(f);
+}
+static void arm_malloc_fail(int size, int times) { g_malloc_fail_size = size; g_malloc_fail_left = times; }
+static void arm_fclose_fail(int times) { g_fclose_fail_left = times; }
+
 #define CHECK(cond, ...) \
 	do { if (cond) { printf("  ok   "); printf(__VA_ARGS__); printf("\n"); } \
 	     else { printf("  FAIL "); printf(__VA_ARGS__); printf(" (%s:%d)\n", __FILE__, __LINE__); failures++; } } while (0)
@@ -165,6 +199,34 @@ static int fallback_on_same_route(void)
 	}
 	fclose(f);
 	return ok;
+}
+/* the redirect target must have carried the download: at connections>=2 exactly the part count of
+ * range requests and NO plain GET (no silent single-stream fallback hiding behind the redirect);
+ * at connections=1 one plain GET. */
+static void redirect_target_checks(const char *label)
+{
+	if (g_conns >= 2) {
+		const int want = g_conns > 4 ? 4 : g_conns;
+		CHECK(requests_for("moved=1 range=bytes") == want,
+		      "%s: the target got %d range requests (%d)", label, want, requests_for("moved=1 range=bytes"));
+		CHECK(requests_for("moved=1 range=-") == 0,
+		      "%s: no plain GET on the target (%d)", label, requests_for("moved=1 range=-"));
+	} else {
+		CHECK(requests_for("moved=1 range=-") == 1,
+		      "%s: the single stream fetched the target once (%d)", label, requests_for("moved=1 range=-"));
+	}
+}
+/* how many updater.log lines contain needle (the seam appends a line per event); scenarios take a
+ * before/after delta so earlier scenarios' identical lines cannot mask a missing one */
+static int log_count(const char *needle)
+{
+	char line[600];
+	int n = 0;
+	FILE *f = fopen("sdmc:/3ds/turok/updater.log", "r");
+	if (!f) return 0;
+	while (fgets(line, sizeof line, f)) if (strstr(line, needle)) n++;
+	fclose(f);
+	return n;
 }
 static void byte_for_byte(const char *label)
 {
@@ -497,8 +559,13 @@ int main(int argc, char **argv)
 	/* ---- review round 2: strict validation, same-route fallback, SD failure injections ---- */
 	printf("S20 a redirect that keeps Range: the download follows it and installs\n");
 	install_cycle("S20", "{\"version\":\"2.5.0\",\"mtime\":1798400000,\"dl\":\"redirect\"}", 1, 0);
+	redirect_target_checks("S20");
+	printf("S23/S24 redirects with other 30x codes are followed with Range intact\n");
+	install_cycle("S23 301 redirect", "{\"version\":\"3.4.0\",\"mtime\":1799000000,\"dl\":\"redirect\",\"redir_code\":301}", 1, 0);
+	redirect_target_checks("S23 301 redirect");
+	install_cycle("S24 307 redirect", "{\"version\":\"3.5.0\",\"mtime\":1799100000,\"dl\":\"redirect\",\"redir_code\":307}", 1, 0);
+	redirect_target_checks("S24 307 redirect");
 	if (g_conns >= 2) {
-		CHECK(requests_for("moved=1") >= 1, "S20: the redirect target was fetched (%d times)", requests_for("moved=1"));
 		printf("S17 a 206 whose Content-Range span is wrong: refused, same-route single stream installs\n");
 		install_cycle("S17", "{\"version\":\"2.6.0\",\"mtime\":1798100000,\"dl\":\"wrong_range\"}", 1, 1);
 		printf("S18 a 206 that streams more than its range: refused, same-route single stream installs\n");
@@ -508,15 +575,25 @@ int main(int argc, char **argv)
 		printf("S21 SD failures under the writer: each falls back to the single stream and installs\n");
 		g_mock.fs_setsize_fail = 1;
 		install_cycle("S21a FSFILE_SetSize fails", "{\"version\":\"2.9.1\",\"mtime\":1798510000}", 0, 0);
+		/* the writer fails before any part starts: no range request was ever made, the route fell
+		 * through to its single stream and installed byte-for-byte (checked by install_cycle) */
+		CHECK(requests_for("range=bytes") == 0, "S21a: no range request was made (%d)", requests_for("range=bytes"));
 		g_mock.fs_setsize_fail = 0;
 		g_mock.fs_write_fail_at = 0;
-		install_cycle("S21b every SD write fails", "{\"version\":\"2.9.2\",\"mtime\":1798520000}", 0, 0);
+		install_cycle("S21b every SD write fails", "{\"version\":\"2.9.2\",\"mtime\":1798520000}", 1, 1);
 		g_mock.fs_write_fail_at = -1;
 		g_mock.fs_write_partial_at = 0;
-		install_cycle("S21c short SD writes (written < len)", "{\"version\":\"2.9.3\",\"mtime\":1798530000}", 0, 0);
+		install_cycle("S21c short SD writes (written < len)", "{\"version\":\"2.9.3\",\"mtime\":1798530000}", 1, 1);
 		g_mock.fs_write_partial_at = -1;
+		/* S21b/c/d: the range requests were made and the SAME route's plain GET followed —
+		 * install_cycle's want_same_route proves the fallback fired; the byte-for-byte compare
+		 * proves the corrupt/short temp never reached install (the mock's close failure also
+		 * drops the last 64 KiB, so an ignored close result could not install clean bytes). */
 		g_mock.fs_close_fail = 1;
-		install_cycle("S21d FSFILE_Close fails", "{\"version\":\"2.9.4\",\"mtime\":1798540000}", 0, 0);
+		__atomic_store_n(&g_mock.temp_write_calls, 0, __ATOMIC_RELAXED);
+		install_cycle("S21d FSFILE_Close fails", "{\"version\":\"2.9.4\",\"mtime\":1798540000}", 1, 1);
+		CHECK(__atomic_load_n(&g_mock.temp_write_calls, __ATOMIC_RELAXED) > 0,
+		      "S21d: the writer had placed data before the close failed");
 		g_mock.fs_close_fail = 0;
 		{	/* the writer's FS contract (why CREATE must not truncate and SetSize must size exactly):
 			 * a stale oversized temp is truncated to the artifact size, not left longer with a hole. */
@@ -554,13 +631,64 @@ int main(int argc, char **argv)
 		write_cfg_cs(1, g_port, "abc");
 		install_cycle("S22d connections=abc (garbage) is single stream", "{\"version\":\"3.3.0\",\"mtime\":1798900000}", 0, 0);
 		CHECK(requests_for("range=bytes") == 0, "S22d: no range requests (%d)", requests_for("range=bytes"));
-		write_cfg(1, g_port);   /* S22c/d left a clamped/garbage config; S23/S24 need the run's conns */
-		printf("S23/S24 redirects with other 30x codes are followed with Range intact\n");
-		install_cycle("S23 301 redirect", "{\"version\":\"3.4.0\",\"mtime\":1799000000,\"dl\":\"redirect\",\"redir_code\":301}", 1, 0);
-		CHECK(requests_for("moved=1") >= 1, "S23: the redirect target was fetched (%d times)", requests_for("moved=1"));
-		install_cycle("S24 307 redirect", "{\"version\":\"3.5.0\",\"mtime\":1799100000,\"dl\":\"redirect\",\"redir_code\":307}", 1, 0);
-		CHECK(requests_for("moved=1") >= 1, "S24: the redirect target was fetched (%d times)", requests_for("moved=1"));
-		write_cfg(1, g_port);   /* restore the run's config for anything that follows */
+		write_cfg(1, g_port);   /* S22c/d left a clamped/garbage config; the rest need the run's conns */
+		printf("S26 pool malloc fails: multi sheds to the single stream, no double free, byte-for-byte install\n");
+		/* one failure per shed step: the attempts run at nparts = conns, conns-1 ... 2, each losing
+		 * its first buffer, until multi gives up — then the single stream installs. */
+		arm_malloc_fail(updater_ht_dl_buf_size(), (g_conns > 4 ? 4 : g_conns) - 1);
+		install_cycle("S26 malloc failure", "{\"version\":\"3.6.0\",\"mtime\":1799200000}", 0, 0);
+		const int left_after = (int)g_malloc_fail_left;
+		g_malloc_fail_left = 0;   /* never let a stray injection leak into the next scenario */
+		CHECK(requests_for("range=bytes") == 0, "S26: multi never started (%d range requests)", requests_for("range=bytes"));
+		CHECK(left_after == 0, "S26: every injected failure was a pool allocation (%d left armed)", left_after);
+		printf("S28 Content-Range refusals: bad/trailing-garbage/oversized/decoy-name all fall back cleanly\n");
+		install_cycle("S28a Content-Range without total", "{\"version\":\"3.6.1\",\"mtime\":1799210000,\"dl\":\"cr_bad\"}", 1, 1);
+		install_cycle("S28b Content-Range trailing garbage", "{\"version\":\"3.6.2\",\"mtime\":1799220000,\"dl\":\"cr_trail\"}", 1, 1);
+		install_cycle("S28c oversized Content-Range line", "{\"version\":\"3.6.3\",\"mtime\":1799230000,\"dl\":\"cr_big\"}", 1, 1);
+		install_cycle("S28d decoy Content-Range-Foo header", "{\"version\":\"3.6.4\",\"mtime\":1799240000,\"dl\":\"cr_foo\"}", 1, 1);
+		printf("S29 only the final partial buffer fails: the drain reports it, the same route's single stream installs\n");
+		/* every FULL buffer lands below the threshold; only the last part's short tail buffer (and no
+		 * other part's, they end far lower) is halved — the parts all report done+206+complete, so
+		 * only the final drain can see the loss, and it must carry WRITE_ERROR out (not rc=0). */
+		const int wlog_before = log_count("writer SD write failed");
+		g_mock.fs_write_partial_at = (int)(g_payload - 65536);
+		install_cycle("S29 final partial write fails", "{\"version\":\"3.6.5\",\"mtime\":1799250000}", 1, 1);
+		g_mock.fs_write_partial_at = -1;
+		CHECK(log_count("writer SD write failed") > wlog_before,
+		      "S29: the writer logged the failed tail write");
+	}
+	printf("S27 the temp's fclose fails (buffered tail lost): the route fails and the retry installs byte-for-byte\n");
+	set_mode("{\"version\":\"3.7.0\",\"mtime\":1799300000}");
+	clear_requests();
+	arm_fclose_fail(1);   /* after set_mode: its own fclose must not consume the injection */
+	CHECK(offer(), "S27: offered");
+	turokUpdaterInstall();
+	CHECK(wait_state(TUROK_UPD_READY, 40), "S27: installed");
+	CHECK(g_fclose_fail_left == 0, "S27: the injected fclose failure was consumed (%d left armed)",
+	      (int)g_fclose_fail_left);
+	CHECK(file_size(MOCK_INSTALLED) == g_payload, "S27: the installed title is the served CIA (%ld bytes)",
+	      file_size(MOCK_INSTALLED));
+	byte_for_byte("S27 fclose failure");
+	turokUpdaterShutdown();
+	released("S27");
+	if (g_conns == 1)
+	{	/* classification (single stream only — at connections>=2 the download has no stdio close to
+		 * poison): BOTH routes' download closes fail, so the install never starts and the final
+		 * failure must carry curl's real WRITE_ERROR (rc=23), not the old catch-all TLS. */
+		printf("S30 both routes' temp closes fail: the failure keeps rc=23 (WRITE_ERROR), never TLS\n");
+		set_mode("{\"version\":\"3.7.1\",\"mtime\":1799310000}");
+		clear_requests();
+		const int r0_before = log_count("download route 0 failed rc=23");
+		const int r1_before = log_count("download route 1 failed rc=23");
+		arm_fclose_fail(2);   /* after set_mode; only the two big temp closes consume it */
+		CHECK(offer(), "S30: offered");
+		turokUpdaterInstall();
+		CHECK(wait_state(TUROK_UPD_FAILED, 40), "S30: settles failed");
+		CHECK(g_fclose_fail_left == 0, "S30: both injected fcloses were the temps (%d left armed)", (int)g_fclose_fail_left);
+		CHECK(log_count("download route 0 failed rc=23") > r0_before, "S30: route 0 failed with rc=23 (WRITE_ERROR)");
+		CHECK(log_count("download route 1 failed rc=23") > r1_before, "S30: route 1 failed with rc=23 (WRITE_ERROR)");
+		CHECK(file_size(MOCK_PENDING) < 0, "S30: no AM install was started from a failed temp");
+		released("S30");
 	}
 
 	printf(failures ? "test_updater_host: FAIL (%d)\n" : "test_updater_host: PASS\n", failures);

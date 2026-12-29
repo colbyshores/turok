@@ -115,6 +115,18 @@ void aptSetChainloaderToSelf(void) { g_mock.chainloader++; }
 /* ---- FS ---- */
 #define INSTALL_HANDLE 0x7A11u
 static int s_pending = -1;
+/* write-mode fds, so a failed FSFILE_Close can also lose the unflushed tail (see FSFILE_Close) */
+static pthread_mutex_t s_wfd_mtx = PTHREAD_MUTEX_INITIALIZER;
+static int s_wfd[64]; static int s_nwfd;
+static void wfd_add(int fd) { pthread_mutex_lock(&s_wfd_mtx); if (s_nwfd < 64) s_wfd[s_nwfd++] = fd; pthread_mutex_unlock(&s_wfd_mtx); }
+static int  wfd_take(int fd)
+{
+	int found = 0;
+	pthread_mutex_lock(&s_wfd_mtx);
+	for (int i = 0; i < s_nwfd; i++) if (s_wfd[i] == fd) { s_wfd[i] = s_wfd[--s_nwfd]; found = 1; break; }
+	pthread_mutex_unlock(&s_wfd_mtx);
+	return found;
+}
 
 Result FSUSER_OpenFileDirectly(Handle *out, FS_ArchiveID, FS_Path, FS_Path p, u32 flags, u32)
 {
@@ -133,14 +145,25 @@ Result FSUSER_OpenFileDirectly(Handle *out, FS_ArchiveID, FS_Path, FS_Path p, u3
 	int fd = open(full, oflag, 0644);
 	if (fd < 0) fd = open(path, oflag, 0644);   /* a host absolute path */
 	if (fd < 0) return (Result)0xC8804478;
+	if (flags & FS_OPEN_WRITE) wfd_add(fd);
 	*out = (Handle)fd;
 	return 0;
 }
 Result FSFILE_Close(Handle h)
 {
+	if (h != INSTALL_HANDLE && g_mock.fs_close_fail)
+	{
+		/* a real close failure can lose the unflushed tail: drop the last 64 KiB too, so a library
+		 * that ignored the close result could never install byte-for-byte data. */
+		wfd_take((int)h);
+		struct stat sb;
+		if (fstat((int)h, &sb) == 0 && sb.st_size > 65536) (void)!ftruncate((int)h, sb.st_size - 65536);
+		close((int)h);
+		return (Result)0xC8804464;
+	}
 	const int r = close((int)h);
+	if (h != INSTALL_HANDLE) wfd_take((int)h);
 	if (r != 0) return -1;
-	if (h != INSTALL_HANDLE && g_mock.fs_close_fail) return (Result)0xC8804464;   /* close fails AFTER the fd is gone */
 	return 0;
 }
 Result FSFILE_SetSize(Handle h, u64 size)
