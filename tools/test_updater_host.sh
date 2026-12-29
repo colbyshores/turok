@@ -54,10 +54,13 @@ mkcert evil || fail "openssl could not make the untrusted CA"
 
 # --- build: the shadow CA header and the libctru mock come before the library's include/ ---
 CXXF="-std=gnu++20 -O1 -g -Wall -Wno-unused-function -fno-exceptions -fno-rtti -pthread -DTHREEDS_UPDATER -DTUROK_UPDATER_HOSTTEST -DPLATFORM_3DS=1 -DTUROK_DEV=0"
+# EXTRA_CXXF/EXTRA_LDF: set e.g. EXTRA_CXXF=-fsanitize=address for the ASan pass (the --wrap=malloc
+# injector still works: __real_malloc resolves to ASan's malloc).
+CXXF="$CXXF ${EXTRA_CXXF:-}"
 INC="-I$W/inc -I$T/mock -I$T -I$ROOT/port/include -I$LIB/include -I$LIB/src -I$CURL_INC"
 VER="-DTUROK_RELEASE_MAJOR=2 -DTUROK_RELEASE_MINOR=1 -DTUROK_RELEASE_MICRO=0 -DTUROK_RELEASE_VERSION=\"2.1.0\""
 g++ $CXXF $INC $VER -o "$W/test_host" "$T/test_host.cpp" "$T/mock_3ds.cpp" "$LIB/src/updater_3ds.cpp" \
-	"$ROOT/port/src/updater_3ds_host.cpp" "$CURL_SO" -Wl,--wrap=statvfs -Wl,--wrap=malloc -Wl,--wrap=fclose > "$W/build.log" 2>&1 \
+	"$ROOT/port/src/updater_3ds_host.cpp" "$CURL_SO" -Wl,--wrap=statvfs -Wl,--wrap=malloc -Wl,--wrap=fclose ${EXTRA_LDF:-} > "$W/build.log" 2>&1 \
 	|| { cat "$W/build.log"; fail "build"; }
 
 # --- payload (a stand-in CIA) and the two servers ---

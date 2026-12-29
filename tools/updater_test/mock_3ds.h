@@ -23,6 +23,8 @@ struct MockState {
 	int start_install, write_calls, cancel_install, finish_install;
 	volatile int temp_write_calls;       /* FSFILE_Write on a normal (temp-file) fd: the SD writer thread.
 	                                      * incremented from the writer thread — read it with __atomic_load_n. */
+	volatile int temp_write_max;         /* largest single FSFILE_Write size seen on a temp handle:
+	                                      * proves which pool buffer size the adaptive ladder chose */
 	int chainloader;
 	unsigned soc_buffer_size;       /* the last socInit buffer: size and alignment */
 	int      soc_buffer_aligned;

@@ -36,12 +36,28 @@ static int g_conns = 4;   /* TUROK_TEST_CONNECTIONS=1/2/4: which download path t
  * install byte-for-byte data. */
 extern "C" void *__real_malloc(size_t);
 extern "C" int __real_fclose(FILE *);
-extern "C" int updater_ht_dl_buf_size(void);   /* the library's pool buffer size (host-test hook) */
-static volatile int g_malloc_fail_size = 0, g_malloc_fail_left = 0;
+extern "C" int updater_ht_dl_buf_size(void);   /* the library's largest pool buffer size (host-test hook) */
+extern "C" int updater_ht_buf_size_at(int i);  /* the adaptive pool ladder, entry i (-1 past the end) */
+extern "C" int updater_ht_is_buf_size(int sz); /* 1 when sz is one of the ladder's pool sizes */
+extern "C" int updater_ht_chosen_buf_kb(void); /* what the last download's pool actually chose (KiB) */
+extern "C" int updater_ht_chosen_parts(void);  /* the part count it ran with */
+/* Up to eight independently armed sizes; size -1 means ANY ladder pool size (the wrap asks the
+ * library's hook). Exact-size matching is deliberate: curl's own buffers are 64 KiB+1 and
+ * <= 32 KiB+1, so the pool allocations are the only ones a ladder size can hit. */
+#define FAIL_SLOTS 8
+static volatile long g_fail_sz[FAIL_SLOTS];
+static volatile int  g_fail_left[FAIL_SLOTS];
 static volatile int g_fclose_fail_left = 0;
 extern "C" void *__wrap_malloc(size_t sz)
 {
-	if (g_malloc_fail_left > 0 && (int)sz == g_malloc_fail_size) { __atomic_fetch_sub(&g_malloc_fail_left, 1, __ATOMIC_RELAXED); return nullptr; }
+	for (int i = 0; i < FAIL_SLOTS; i++) {
+		if (g_fail_left[i] <= 0) continue;
+		const long want = g_fail_sz[i];
+		if ((want >= 0 && (long)sz == want) || (want < 0 && updater_ht_is_buf_size((int)sz))) {
+			__atomic_fetch_sub(&g_fail_left[i], 1, __ATOMIC_RELAXED);
+			return nullptr;
+		}
+	}
 	return __real_malloc(sz);
 }
 extern "C" int __wrap_fclose(FILE *f)
@@ -60,7 +76,20 @@ extern "C" int __wrap_fclose(FILE *f)
 	}
 	return __real_fclose(f);
 }
-static void arm_malloc_fail(int size, int times) { g_malloc_fail_size = size; g_malloc_fail_left = times; }
+static void arm_malloc_fail(int size, int times)
+{
+	for (int i = 0; i < FAIL_SLOTS; i++)
+		if (g_fail_left[i] <= 0 || g_fail_sz[i] == size) { g_fail_sz[i] = size; g_fail_left[i] = times; return; }
+	abort();   /* test misuse: more armed sizes than slots */
+}
+static void arm_malloc_fail_pool_all(int times) { arm_malloc_fail(-1, times); }   /* any ladder size */
+static int malloc_fail_left_total(void)
+{
+	int n = 0;
+	for (int i = 0; i < FAIL_SLOTS; i++) if (g_fail_left[i] > 0) n += g_fail_left[i];
+	return n;
+}
+static void malloc_fail_disarm(void) { for (int i = 0; i < FAIL_SLOTS; i++) g_fail_left[i] = 0; }
 static void arm_fclose_fail(int times) { g_fclose_fail_left = times; }
 
 #define CHECK(cond, ...) \
@@ -633,15 +662,55 @@ int main(int argc, char **argv)
 		install_cycle("S22d connections=abc (garbage) is single stream", "{\"version\":\"3.3.0\",\"mtime\":1798900000}", 0, 0);
 		CHECK(requests_for("range=bytes") == 0, "S22d: no range requests (%d)", requests_for("range=bytes"));
 		write_cfg(1, g_port);   /* S22c/d left a clamped/garbage config; the rest need the run's conns */
-		printf("S26 pool malloc fails: multi sheds to the single stream, no double free, byte-for-byte install\n");
-		/* one failure per shed step: the attempts run at nparts = conns, conns-1 ... 2, each losing
-		 * its first buffer, until multi gives up — then the single stream installs. */
-		arm_malloc_fail(updater_ht_dl_buf_size(), (g_conns > 4 ? 4 : g_conns) - 1);
-		install_cycle("S26 malloc failure", "{\"version\":\"3.6.0\",\"mtime\":1799200000}", 0, 0);
-		const int left_after = (int)g_malloc_fail_left;
-		g_malloc_fail_left = 0;   /* never let a stray injection leak into the next scenario */
-		CHECK(requests_for("range=bytes") == 0, "S26: multi never started (%d range requests)", requests_for("range=bytes"));
-		CHECK(left_after == 0, "S26: every injected failure was a pool allocation (%d left armed)", left_after);
+		printf("S26 every pool size fails: multi gives up to the single stream, no double free, byte-for-byte install\n");
+		/* The adaptive ladder tries every size at every part level (conns down to 2) and each step
+		 * loses its FIRST buffer, so the ladder consumes (ladder sizes) x (part levels) failures
+		 * before it gives up — then the single stream installs (curl's own buffers are NOT ladder
+		 * sizes and keep working). */
+		{
+			int sizes = 0;
+			for (int i = 0; updater_ht_buf_size_at(i) > 0; i++) sizes++;
+			const int levels = (g_conns > 4 ? 4 : g_conns) - 1;   /* part levels tried: conns..2 */
+			arm_malloc_fail_pool_all(sizes * (levels > 0 ? levels : 1));
+			install_cycle("S26 malloc failure", "{\"version\":\"3.6.0\",\"mtime\":1799200000}", 0, 0);
+			const int left_after = malloc_fail_left_total();
+			malloc_fail_disarm();   /* never let a stray injection leak into the next scenario */
+			CHECK(requests_for("range=bytes") == 0, "S26: multi never started (%d range requests)", requests_for("range=bytes"));
+			CHECK(left_after == 0, "S26: every injected failure was a pool allocation (%d left armed)", left_after);
+			CHECK(log_count("multi buffers unavailable") > 0, "S26: the give-up was logged");
+		}
+		printf("S32 heap cannot give 256K/128K: multi adapts to 64 KiB buffers at the SAME part count\n");
+		{
+			const int want_parts = g_conns > 4 ? 4 : g_conns;
+			/* one failure per size step: the ladder sheds 256K at its first malloc, 128K at its
+			 * first malloc, and the 64K x (parts+1) pool succeeds — connections survive, buffers
+			 * shrink (the Old 3DS appliance behavior, proven on the host). */
+			arm_malloc_fail(256 * 1024, 1);
+			arm_malloc_fail(128 * 1024, 1);
+			char needle[64];
+			snprintf(needle, sizeof needle, "multi buffers %d x 64 KiB (parts=%d)", want_parts + 1, want_parts);
+			const int buflog_before = log_count(needle);
+			const int route_buf_before = log_count(" buf=64");
+			__atomic_store_n(&g_mock.temp_write_max, 0, __ATOMIC_RELAXED);
+			install_cycle("S32 adaptive buffers", "{\"version\":\"3.6.7\",\"mtime\":1799270000}", want_parts, 0);
+			const int left_after = malloc_fail_left_total();
+			malloc_fail_disarm();
+			CHECK(left_after == 0, "S32: both oversized pool attempts happened (%d left armed)", left_after);
+			CHECK(updater_ht_chosen_buf_kb() == 64, "S32: the pool chose 64 KiB (chose %d)", updater_ht_chosen_buf_kb());
+			CHECK(updater_ht_chosen_parts() == want_parts, "S32: the connection count survived (parts %d, want %d)",
+			      updater_ht_chosen_parts(), want_parts);
+			CHECK(log_count(needle) > buflog_before, "S32: the chosen shape was logged (\"%s\")", needle);
+			CHECK(log_count(" buf=64") > route_buf_before, "S32: the route/stats lines carried buf=64");
+			CHECK(__atomic_load_n(&g_mock.temp_write_max, __ATOMIC_RELAXED) == 64 * 1024,
+			      "S32: the writer's full-buffer writes were 64 KiB (max %d)",
+			      __atomic_load_n(&g_mock.temp_write_max, __ATOMIC_RELAXED));
+			/* free_pool reset proof: the NEXT download re-derives the pool from scratch — a stale
+			 * buf_size or nbufs left over from the adaptive attempt would show up here. */
+			install_cycle("S32b pool state reset", "{\"version\":\"3.6.8\",\"mtime\":1799280000}", want_parts, 0);
+			CHECK(updater_ht_chosen_buf_kb() == 256, "S32b: the next download re-derived a 256 KiB pool (chose %d)",
+			      updater_ht_chosen_buf_kb());
+			CHECK(updater_ht_chosen_parts() == want_parts, "S32b: parts unchanged (%d)", updater_ht_chosen_parts());
+		}
 		printf("S28 Content-Range refusals: bad/trailing-garbage/oversized/decoy-name all fall back cleanly\n");
 		install_cycle("S28a Content-Range without total", "{\"version\":\"3.6.1\",\"mtime\":1799210000,\"dl\":\"cr_bad\"}", 1, 1);
 		install_cycle("S28b Content-Range trailing garbage", "{\"version\":\"3.6.2\",\"mtime\":1799220000,\"dl\":\"cr_trail\"}", 1, 1);

@@ -26,6 +26,7 @@ void mock_reset_counters(void)
 	g_mock.threads_created = g_mock.threads_joined = 0;
 	g_mock.start_install = g_mock.write_calls = g_mock.cancel_install = g_mock.finish_install = 0;
 	g_mock.temp_write_calls = 0;
+	g_mock.temp_write_max = 0;
 	g_mock.chainloader = 0;
 }
 
@@ -189,6 +190,8 @@ Result FSFILE_Write(Handle h, u32 *written, u64 offset, const void *buf, u32 siz
 		}
 		if (pwrite((int)h, buf, size, (off_t)offset) != (ssize_t)size) return (Result)0xC8804464;
 		__atomic_fetch_add(&g_mock.temp_write_calls, 1, __ATOMIC_RELAXED);
+		if (size > __atomic_load_n(&g_mock.temp_write_max, __ATOMIC_RELAXED))
+			__atomic_store_n(&g_mock.temp_write_max, size, __ATOMIC_RELAXED);
 		*written = size;
 		return 0;
 	}
