@@ -30,6 +30,12 @@ if "gfx3dsTopTarget(0)" not in sf.split("C3D_FrameBegin")[0]:
     pyfail.append("start_frame does not check gfx3dsTopTarget(0) before C3D_FrameBegin")
 if not re.search(r"if \(!sInFrame\) \{", ef[:ef.index("C3D_RenderTargetClear(left")]):
     pyfail.append("end_frame does not return on !sInFrame before dereferencing the left target")
+# Source guard (#8 residual): the skipped-frame path must drop the frame-clear intent with the discarded
+# frame — the frame-open door already ran, and a surviving intent clears the NEXT presented frame with the
+# discarded frame's colour (one frame of wrong clear/letterbox on recovery).
+_skip = ef[ef.index("if (!sInFrame) {"):ef.index("return;", ef.index("if (!sInFrame) {"))]
+if "sNativeFrameClearSet = false" not in _skip:
+    pyfail.append("end_frame's skipped-frame path does not drop sNativeFrameClearSet with the frame")
 for msg in pyfail:
     print(f"{msg:<76} FAIL")
 if pyfail:

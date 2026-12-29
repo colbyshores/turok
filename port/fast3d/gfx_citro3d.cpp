@@ -1506,6 +1506,12 @@ static void gfx_citro3d_end_frame(void) {
         // build is discarded with the frame, so drop it too. The bottom target itself is untouched: the panel
         // keeps whatever it last showed, exactly like the top.
         sBottomKeep = false;
+        // The frame-open door (tgfx_frame_clear_apply -> gfx_citro3d_native_frame_clear_color) ran during
+        // this discarded frame's build phase, so the clear intent belongs to a frame that will never be
+        // presented: drop it with the frame, or the next presented frame clears with the DISCARDED frame's
+        // colour (one frame of wrong clear/letterbox on recovery). end_frame's consume at the clear below
+        // is unreachable on this path. (re-review #8 residual)
+        sNativeFrameClearSet = false;
         return;
     }
     /* ★ ARM11 D-cache is NOT coherent with the PICA's reads: every CPU write to the streaming VBO
