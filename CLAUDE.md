@@ -245,6 +245,11 @@ devkitPro is at `/opt/devkitpro` (devkitARM, libctru, citro3d, picasso).
 
 ### ★ Build hygiene: reuse cached asset packs; compile at low priority (owner, 2026-12-30)
 
+Asset work is the most expensive use of wall-clock on this repo, and the machine is shared: a needless
+pack rebuild, or a routine re-hash of bytes that are already cached, takes minutes-to-hours away from
+the other agents waiting on this box. Treat a finished pack as finished and reuse it directly. Rebuild
+or re-verify an asset only when it is genuinely missing or its own inputs changed.
+
 1. **Reuse already-built / cached asset packs and caches — do NOT rebuild assets unless missing or
    invalidated.** The pack steps are content-cached by design: stage the existing artifacts where the
    Makefile looks and let them report "up to date". `voicepack/voices.pak` (`tools/release_voicepack.sh`
@@ -256,7 +261,20 @@ devkitPro is at `/opt/devkitpro` (devkitARM, libctru, citro3d, picasso).
    cache `~/.cache/turok_hd` with `TUROK_HD_SRC=<iddqd.zip>` (a warm rebuild is ~30 s, not a re-encode).
    Rebuild a pack only when it is missing or its cache key no longer matches (engine geometry changes need
    `FORCE=1` for the ground bake). Never delete a warm cache to "clean" a build.
-2. **Compiles run at low priority with `-j4`:** `nice -n 19 make -j4 -f Makefile.3ds ...` (and the same
+2. **The finished packs are already on disk — copy them, do not regenerate them.**
+   `run-data/release-packs/` holds the shipped `hd_textures.pak`, `grass_masks.pak` (with its
+   `.stamp`, plus `.stamp.after-cleanup` for the post-cleanup key), `water_cubes.pak`, `voices.pak`,
+   `new_models.pak` and `german.pak`, and `run-data/release-packs/README.txt` gives the
+   stage-then-build recipe. The HD source archive is already staged as
+   `~/.cache/turok_hd/iddqd.zip`, beside its per-texture `.raw` encode cache — point `TUROK_HD_SRC` at
+   that path rather than re-copying the archive or re-encoding art.
+3. **Do not re-validate cached asset hashes as a routine pre-flight.** The cache keys and stamps *are*
+   the invalidation check (`build_3ds/grass_masks.pak.stamp`, the HD encode cache's content hashes, the
+   pack-vs-ROM freshness test in `Makefile.3ds`). Re-hashing the ROM or a source archive, re-running a
+   cache check that already passed, or `cmp`-ing packs "to be sure" before every build buys nothing and
+   is exactly what burns the time; check bytes only for a pack you just built, or where a release asks
+   for the RomFS `cmp`.
+4. **Compiles run at low priority with `-j4`:** `nice -n 19 make -j4 -f Makefile.3ds ...` (and the same
    `nice -n 19` prefix around `tools/build_port.sh` and other long compiles) so builds never starve the
    interactive machine or the emulator.
 
