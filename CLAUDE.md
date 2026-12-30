@@ -243,6 +243,23 @@ tools/check.sh --3ds-build build_3ds --full --base-bin B  # + golden, dettick, s
 
 devkitPro is at `/opt/devkitpro` (devkitARM, libctru, citro3d, picasso).
 
+### ★ Build hygiene: reuse cached asset packs; compile at low priority (owner, 2026-12-30)
+
+1. **Reuse already-built / cached asset packs and caches — do NOT rebuild assets unless missing or
+   invalidated.** The pack steps are content-cached by design: stage the existing artifacts where the
+   Makefile looks and let them report "up to date". `voicepack/voices.pak` (`tools/release_voicepack.sh`
+   is a no-op when it exists), `build_packs/new_models_3ds.pak` (`MODEL_PACK`), `build_packs/german.pak`
+   (`GERMAN_PACK`), `build_packs/water_cubes_3ds.pak` (newer than the ROM → copied, then
+   `tools/water_pack_cap.py` no-ops on an already-64-capped pack), `build_3ds/grass_masks.pak` +
+   `build_3ds/grass_masks.pak.stamp` (the stamp key is the ROM + bake-dependency hash computed in
+   `tools/ground/make_ground_pack.sh`; a matching stamp skips the ~2-minute bake), and the HD encode
+   cache `~/.cache/turok_hd` with `TUROK_HD_SRC=<iddqd.zip>` (a warm rebuild is ~30 s, not a re-encode).
+   Rebuild a pack only when it is missing or its cache key no longer matches (engine geometry changes need
+   `FORCE=1` for the ground bake). Never delete a warm cache to "clean" a build.
+2. **Compiles run at low priority with `-j4`:** `nice -n 19 make -j4 -f Makefile.3ds ...` (and the same
+   `nice -n 19` prefix around `tools/build_port.sh` and other long compiles) so builds never starve the
+   interactive machine or the emulator.
+
 ### ★ "PUSH TO PRODUCTION" = build + upload the 3DS CIA to archive.org (STANDING DIRECTIVE)
 
 When the user says **"push to production"** (or "ship it" / "release" / "push the CIA to archive.org"), run
