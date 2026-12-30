@@ -41,9 +41,6 @@ extern "C" int updater_ht_buf_size_at(int i);  /* the adaptive pool ladder, entr
 extern "C" int updater_ht_is_buf_size(int sz); /* 1 when sz is one of the ladder's pool sizes */
 extern "C" int updater_ht_chosen_buf_kb(void); /* what the last download's pool actually chose (KiB) */
 extern "C" int updater_ht_chosen_parts(void);  /* the part count it ran with */
-extern "C" void updater_ht_set_free_heap(long long bytes);  /* drive the library's heap estimate
-                                                             * (S33); 0 falls through to the real
-                                                             * mallinfo() estimate */
 /* Up to eight independently armed sizes; size -1 means ANY ladder pool size (the wrap asks the
  * library's hook). Exact-size matching is deliberate: curl's own buffers are 64 KiB+1 (single)
  * and 8 KiB+1 (multi), so the pool allocations are the only ones a ladder size can hit. */
@@ -248,6 +245,20 @@ static void redirect_target_checks(const char *label)
 		CHECK(requests_for("moved=1 range=-") == 1,
 		      "%s: the single stream fetched the target once (%d)", label, requests_for("moved=1 range=-"));
 	}
+}
+/* the pool buffer size the library's fixed DL_POOL_BUDGET (96 KiB) plan picks for a part
+ * count: the largest size in {256,128,64,32,16} KiB with parts*(B + min(8 KiB,B)) inside the
+ * budget. Tests that inject a write failure at "the last whole buffer's offset" must use this,
+ * not a hardcoded 64 KiB - the budget gives 32 KiB at parts=2 and 16 KiB at parts=4. */
+static int expected_pool_buf_kb(int parts)
+{
+	const int sizes[5] = { 256, 128, 64, 32, 16 };
+	for (int i = 0; i < 5; i++) {
+		const int b = sizes[i] * 1024;
+		const int curl = b < 8192 ? b : 8192;
+		if ((long long)parts * (b + curl) <= 96LL * 1024) return sizes[i];
+	}
+	return 0;
 }
 /* how many updater.log lines contain needle (the seam appends a line per event); scenarios take a
  * before/after delta so earlier scenarios' identical lines cannot mask a missing one */
@@ -665,16 +676,23 @@ int main(int argc, char **argv)
 		install_cycle("S22d connections=abc (garbage) is single stream", "{\"version\":\"3.3.0\",\"mtime\":1798900000}", 0, 0);
 		CHECK(requests_for("range=bytes") == 0, "S22d: no range requests (%d)", requests_for("range=bytes"));
 		write_cfg(1, g_port);   /* S22c/d left a clamped/garbage config; the rest need the run's conns */
-		printf("S26 every pool size fails: multi gives up to the single stream, no double free, byte-for-byte install\n");
-		/* The adaptive ladder tries every size at every part level (conns down to 2) and each step
-		 * loses its FIRST buffer, so the ladder consumes (ladder sizes) x (part levels) failures
-		 * before it gives up — then the single stream installs (curl's own buffers are NOT ladder
-		 * sizes and keep working). */
+		printf("S26 every ladder allocation fails: multi gives up to the single stream, no double free, byte-for-byte install\n");
+		/* The fixed DL_POOL_BUDGET ladder tries only the sizes that fit the budget at each part
+		 * level (parts from the run's connections down to 2), and each step loses its FIRST
+		 * buffer, so the ladder consumes (budget-fitting sizes) x (part levels) failures before
+		 * it gives up — then the single stream installs (curl's own buffers are NOT ladder
+		 * sizes and keep working). The fitting sizes are counted through the library's own
+		 * ladder + budget hooks, so this stays honest if the budget is retuned. */
 		{
-			int sizes = 0;
-			for (int i = 0; updater_ht_buf_size_at(i) > 0; i++) sizes++;
-			const int levels = (g_conns > 4 ? 4 : g_conns) - 1;   /* part levels tried: conns..2 */
-			arm_malloc_fail_pool_all(sizes * (levels > 0 ? levels : 1));
+			const int parts_hi = g_conns > 4 ? 4 : g_conns;
+			int steps = 0;
+			for (int p = parts_hi; p >= 2; p--)
+				for (int i = 0; ; i++) {
+					const int b = updater_ht_buf_size_at(i);
+					if (b <= 0) break;
+					if ((long long)p * (b + (b < 8192 ? b : 8192)) <= 96LL * 1024) steps++;   /* DL_POOL_BUDGET */
+				}
+			arm_malloc_fail_pool_all(steps > 0 ? steps : 1);
 			install_cycle("S26 malloc failure", "{\"version\":\"3.6.0\",\"mtime\":1799200000}", 0, 0);
 			const int left_after = malloc_fail_left_total();
 			malloc_fail_disarm();   /* never let a stray injection leak into the next scenario */
@@ -682,130 +700,147 @@ int main(int argc, char **argv)
 			CHECK(left_after == 0, "S26: every injected failure was a pool allocation (%d left armed)", left_after);
 			CHECK(log_count("multi buffers unavailable") > 0, "S26: the give-up was logged");
 		}
-		printf("S32 heap cannot give 256K/128K: multi adapts to 64 KiB buffers at the SAME part count\n");
+		printf("S32 the budget size fails to allocate: the ladder shrinks buffers / sheds parts, never dies\n");
 		{
 			const int want_parts = g_conns > 4 ? 4 : g_conns;
-			/* one failure per size step: the ladder sheds 256K at its first malloc, 128K at its
-			 * first malloc, and the 64K x parts pool succeeds — connections survive, buffers
-			 * shrink (the Old 3DS appliance behavior, proven on the host). The suite's heap hook
-			 * is generous (8 MiB default), so the malloc failures, not the heap budget, drive
-			 * the step-down here; S33 proves the budget itself. */
-			arm_malloc_fail(256 * 1024, 1);
-			arm_malloc_fail(128 * 1024, 1);
+			/* The plan is fixed by the budget: parts=2 picks 32 KiB (2x32K + 2x8K = 80 KiB),
+			 * parts=4 picks 16 KiB (4x16K + 4x8K = 96 KiB). Arm one failure on the budget's
+			 * choice at the REQUESTED part count: at parts=2 the 32K step fails at its first
+			 * malloc and the 16K step succeeds - connections survive, buffers shrink. At
+			 * parts=4 the budget's only size IS 16 KiB, so the failure sheds a part instead:
+			 * 3x16K + 3x8K = 72 KiB fits and the download runs at 3 parts. Either way the
+			 * connection count is preserved as far as the budget allows (the Old 3DS
+			 * allocation-failure behavior, proven on the host). */
+			const int budget_kb = want_parts == 2 ? 32 : 16;
 			char needle[64];
-			snprintf(needle, sizeof needle, "multi buffers %d x 64 KiB (parts=%d)", want_parts, want_parts);
-			const int buflog_before = log_count(needle);
-			const int route_buf_before = log_count(" buf=64");
+			arm_malloc_fail(budget_kb * 1024, 1);
 			__atomic_store_n(&g_mock.temp_write_max, 0, __ATOMIC_RELAXED);
-			install_cycle("S32 adaptive buffers", "{\"version\":\"3.6.7\",\"mtime\":1799270000}", want_parts, 0);
+			const int expect_parts = want_parts == 2 ? 2 : want_parts - 1;   /* shrink at 2, shed a part at 4 */
+			install_cycle("S32 ladder on malloc failure", "{\"version\":\"3.6.7\",\"mtime\":1799270000}", expect_parts, 0);
 			const int left_after = malloc_fail_left_total();
 			malloc_fail_disarm();
-			CHECK(left_after == 0, "S32: both oversized pool attempts happened (%d left armed)", left_after);
-			CHECK(updater_ht_chosen_buf_kb() == 64, "S32: the pool chose 64 KiB (chose %d)", updater_ht_chosen_buf_kb());
-			CHECK(updater_ht_chosen_parts() == want_parts, "S32: the connection count survived (parts %d, want %d)",
-			      updater_ht_chosen_parts(), want_parts);
-			CHECK(log_count(needle) > buflog_before, "S32: the chosen shape was logged (\"%s\")", needle);
-			CHECK(log_count(" buf=64") > route_buf_before, "S32: the route/stats lines carried buf=64");
-			CHECK(__atomic_load_n(&g_mock.temp_write_max, __ATOMIC_RELAXED) == 64 * 1024,
-			      "S32: the writer's full-buffer writes were 64 KiB (max %d)",
-			      __atomic_load_n(&g_mock.temp_write_max, __ATOMIC_RELAXED));
-			/* free_pool reset proof: the NEXT download re-derives the pool from scratch — a stale
-			 * buf_size or nbufs left over from the adaptive attempt would show up here. */
+			CHECK(left_after == 0, "S32: the budget-size attempt happened (%d left armed)", left_after);
+			if (want_parts == 2) {
+				CHECK(updater_ht_chosen_buf_kb() == 16, "S32: the pool fell to 16 KiB (chose %d)", updater_ht_chosen_buf_kb());
+				CHECK(updater_ht_chosen_parts() == want_parts, "S32: the connection count survived (parts %d, want %d)",
+				      updater_ht_chosen_parts(), want_parts);
+				CHECK(log_count(" buf=16") > 0, "S32: the route/stats lines carried buf=16");
+				CHECK(__atomic_load_n(&g_mock.temp_write_max, __ATOMIC_RELAXED) == 16 * 1024,
+				      "S32: the writer's full-buffer writes were 16 KiB (max %d)",
+				      __atomic_load_n(&g_mock.temp_write_max, __ATOMIC_RELAXED));
+			} else {
+				snprintf(needle, sizeof needle, "multi buffers %d x 16 KiB (parts=%d)", want_parts - 1, want_parts - 1);
+				CHECK(updater_ht_chosen_parts() == want_parts - 1, "S32: shed %d -> %d parts when the budget size would not allocate (%d)",
+				      want_parts, want_parts - 1, updater_ht_chosen_parts());
+				CHECK(updater_ht_chosen_buf_kb() == 16, "S32: the shed level ran 16 KiB buffers (chose %d)",
+				      updater_ht_chosen_buf_kb());
+				CHECK(log_count(needle) > 0, "S32: the shed shape was logged (\"%s\")", needle);
+			}
+			/* free_pool reset proof: the NEXT download (injections disarmed) re-derives the pool
+			 * from scratch - a stale buf_size or nbufs left over from the failed step would show
+			 * up as the wrong shape here. */
 			install_cycle("S32b pool state reset", "{\"version\":\"3.6.8\",\"mtime\":1799280000}", want_parts, 0);
-			CHECK(updater_ht_chosen_buf_kb() == 256, "S32b: the next download re-derived a 256 KiB pool (chose %d)",
-			      updater_ht_chosen_buf_kb());
+			CHECK(updater_ht_chosen_buf_kb() == budget_kb, "S32b: the next download re-derived the budget shape (chose %d, want %d)",
+			      updater_ht_chosen_buf_kb(), budget_kb);
 			CHECK(updater_ht_chosen_parts() == want_parts, "S32b: parts unchanged (%d)", updater_ht_chosen_parts());
+			/* the ladder also sheds PARTS to the floor: fail EVERY budget-fitting allocation at
+			 * every part level (16K fits at parts 4/3/2, 32K only at 2) - the ladder gives up and
+			 * the route installs as a single stream, byte-for-byte, with no double free. */
+			if (want_parts >= 3) {
+				arm_malloc_fail(16 * 1024, want_parts);      /* one per part level: 4, 3, 2 */
+				arm_malloc_fail(32 * 1024, 2);               /* the parts=2 step's two buffers */
+				const int unavail_before = log_count("multi buffers unavailable");
+				install_cycle("S32b2 ladder gives up entirely", "{\"version\":\"3.6.9\",\"mtime\":1799290000}", 0, 0);
+				malloc_fail_disarm();
+				CHECK(requests_for("range=bytes") == 0, "S32b2: no range request when every level fails (%d)",
+				      requests_for("range=bytes"));
+				CHECK(log_count("multi buffers unavailable") > unavail_before, "S32b2: the give-up was logged");
+				CHECK(updater_ht_chosen_parts() == 0, "S32b2: no multi ran (parts %d)", updater_ht_chosen_parts());
+			}
 		}
-		printf("S33 heap-budget pool selection: the TLS reserve is respected at low heap, generous heap keeps big buffers\n");
+		printf("S33 fixed pool budget selection: the plan is a function of the part count, not of the heap\n");
 		{
-			/* The library's dl_heap_free() is driven by updater_ht_set_free_heap (host-test hook;
-			 * 0 = the real mallinfo() estimate). The reserve is DL_RESERVE_BASE 96 KiB + 128 KiB
-			 * per part, and the budget counts the pool plus min(8 KiB, buf) curl receive buffer
-			 * per part - the numbers below are that arithmetic, not magic. */
+			/* DL_POOL_BUDGET = 96 KiB covers the pool AND every connection's curl receive
+			 * buffer min(8 KiB, B). The arithmetic below is that budget, not magic:
+			 *   parts=2: 2x(64K+8K)=144K over budget, 2x(32K+8K)=80K fits  -> 32 KiB
+			 *   parts=4: 4x(32K+8K)=160K over, 4x(16K+8K)=96K fits         -> 16 KiB
+			 * There is deliberately NO heap hook any more: mallinfo() rejected working plans on
+			 * the appliance (reserve 360448 > fordblks ~352 KiB), so selection must not depend
+			 * on it, and S33c proves the plan cannot move with the heap. */
 			char needle[128];
-			printf("S33a ~500 KiB free heap, connections=2: parts survive at <= 64 KiB buffers, TLS reserve kept\n");
+			printf("S33a connections=2: 2 x 32 KiB (pool_bytes=81920), whole-buffer writes match\n");
 			{
-				/* reserve(2) = 96K + 2x128K = 360448; budget = 512000-360448 = 151552;
-				 * 2x128 KiB pool + 2x8 KiB curl = 278528 > budget (the c2 TLS-OOM shape),
-				 * 2x64 KiB + 2x8 KiB = 147456 <= budget -> 64 KiB. */
-				updater_ht_set_free_heap(500 * 1024);
 				write_cfg_c(1, g_port, 2);
-				snprintf(needle, sizeof needle, "multi buffers 2 x 64 KiB (parts=2) heap_free=%d reserve=%d",
-					         500 * 1024, 96 * 1024 + 2 * 128 * 1024);
+				snprintf(needle, sizeof needle, "multi buffers 2 x 32 KiB (parts=2) pool_bytes=%d", 2 * (32 * 1024 + 8 * 1024));
 				const int shape_before = log_count(needle);
 				__atomic_store_n(&g_mock.temp_write_max, 0, __ATOMIC_RELAXED);
-				install_cycle("S33a low-heap budget", "{\"version\":\"3.9.1\",\"mtime\":1799510000}", 2, 0);
-				CHECK(updater_ht_chosen_parts() == 2, "S33a: parts=2 survived (%d)", updater_ht_chosen_parts());
-				CHECK(updater_ht_chosen_buf_kb() <= 64 && updater_ht_chosen_buf_kb() >= 16,
-					      "S33a: buffer <= 64 KiB so the TLS reserve stayed (chose %d KiB)", updater_ht_chosen_buf_kb());
-				CHECK(log_count(needle) > shape_before, "S33a: heap_free/reserve logged (\"%s\")", needle);
-				CHECK(__atomic_load_n(&g_mock.temp_write_max, __ATOMIC_RELAXED) == updater_ht_chosen_buf_kb() * 1024,
-					      "S33a: the writer placed whole pool buffers (max %d)",
-					      __atomic_load_n(&g_mock.temp_write_max, __ATOMIC_RELAXED));
+				install_cycle("S33a budget parts=2", "{\"version\":\"3.9.1\",\"mtime\":1799510000}", 2, 0);
+				CHECK(updater_ht_chosen_parts() == 2, "S33a: parts=2 ran (%d)", updater_ht_chosen_parts());
+				CHECK(updater_ht_chosen_buf_kb() == 32, "S33a: the budget's parts=2 size is 32 KiB (chose %d)",
+				      updater_ht_chosen_buf_kb());
+				CHECK(log_count(needle) > shape_before, "S33a: the chosen shape + pool_bytes logged (\"%s\")", needle);
+				CHECK(log_count(" buf=32") > 0, "S33a: the route/stats lines carried buf=32");
+				CHECK(__atomic_load_n(&g_mock.temp_write_max, __ATOMIC_RELAXED) == 32 * 1024,
+				      "S33a: the writer placed whole pool buffers (max %d)",
+				      __atomic_load_n(&g_mock.temp_write_max, __ATOMIC_RELAXED));
 			}
-			printf("S33b 300 KiB free heap, connections=4: no part count fits the reserve - single stream, safely\n");
+			printf("S33b connections=4: 4 x 16 KiB (pool_bytes=98304) - the part count survives inside the budget\n");
 			{
-				/* reserve(4)=608K, reserve(3)=480K, reserve(2)=352K all exceed 300 KiB: the ladder
-				 * gives up BEFORE allocating anything (no part count can leave the heap able to run
-				 * its TLS sessions) and the route downloads as a single stream, byte-for-byte. */
-				updater_ht_set_free_heap(300 * 1024);
 				write_cfg_c(1, g_port, 4);
+				snprintf(needle, sizeof needle, "multi buffers 4 x 16 KiB (parts=4) pool_bytes=%d", 4 * (16 * 1024 + 8 * 1024));
+				const int shape_before = log_count(needle);
+				__atomic_store_n(&g_mock.temp_write_max, 0, __ATOMIC_RELAXED);
+				install_cycle("S33b budget parts=4", "{\"version\":\"3.9.2\",\"mtime\":1799520000}", 4, 0);
+				CHECK(updater_ht_chosen_parts() == 4, "S33b: parts=4 ran (%d)", updater_ht_chosen_parts());
+				CHECK(updater_ht_chosen_buf_kb() == 16, "S33b: the budget's parts=4 size is 16 KiB (chose %d)",
+				      updater_ht_chosen_buf_kb());
+				CHECK(log_count(needle) > shape_before, "S33b: the chosen shape + pool_bytes logged (\"%s\")", needle);
+				CHECK(__atomic_load_n(&g_mock.temp_write_max, __ATOMIC_RELAXED) == 16 * 1024,
+				      "S33b: the writer placed whole pool buffers (max %d)",
+				      __atomic_load_n(&g_mock.temp_write_max, __ATOMIC_RELAXED));
+			}
+			printf("S33c the plan is heap-independent: the same shapes on a tiny host heap and a generous one\n");
+			{
+				/* No heap hook exists any more (the library's dl_heap_free/mallinfo is gone), so
+				 * whatever the host process's allocator holds, the plan cannot move. Re-running
+				 * both part counts and seeing the identical shapes IS the proof. */
+				write_cfg_c(1, g_port, 2);
+				install_cycle("S33c repeat parts=2", "{\"version\":\"3.9.3\",\"mtime\":1799530000}", 2, 0);
+				CHECK(updater_ht_chosen_buf_kb() == 32 && updater_ht_chosen_parts() == 2,
+				      "S33c: parts=2 still 2 x 32 KiB (chose %d x %d KiB)",
+				      updater_ht_chosen_parts(), updater_ht_chosen_buf_kb());
+				write_cfg_c(1, g_port, 4);
+				install_cycle("S33c repeat parts=4", "{\"version\":\"3.9.4\",\"mtime\":1799540000}", 4, 0);
+				CHECK(updater_ht_chosen_buf_kb() == 16 && updater_ht_chosen_parts() == 4,
+				      "S33c: parts=4 still 4 x 16 KiB (chose %d x %d KiB)",
+				      updater_ht_chosen_parts(), updater_ht_chosen_buf_kb());
+			}
+			printf("S33d every ladder allocation fails at both part levels: single stream, safely\n");
+			{
+				/* connections=4: the ladder tries 4x16K, then 3x32K/3x16K, then 2x32K/2x16K —
+				 * the budget-fitting shapes (counted through the library's hooks, as in S26).
+				 * Every one loses its first malloc, the ladder gives up, and the route installs
+				 * as a single stream, byte-for-byte. */
+				write_cfg_c(1, g_port, 4);
+				int steps = 0;
+				for (int p = 4; p >= 2; p--)
+					for (int i = 0; ; i++) {
+						const int b = updater_ht_buf_size_at(i);
+						if (b <= 0) break;
+						if ((long long)p * (b + (b < 8192 ? b : 8192)) <= 96LL * 1024) steps++;   /* DL_POOL_BUDGET */
+					}
 				const int unavail_before = log_count("multi buffers unavailable");
-				install_cycle("S33b hopeless heap -> single", "{\"version\":\"3.9.2\",\"mtime\":1799520000}", 0, 0);
-				CHECK(requests_for("range=bytes") == 0, "S33b: no range attempt at a hopeless heap (%d)",
-					      requests_for("range=bytes"));
-				CHECK(log_count("multi buffers unavailable") > unavail_before, "S33b: the give-up was logged");
-				CHECK(updater_ht_chosen_parts() == 0, "S33b: no multi ran (parts %d)", updater_ht_chosen_parts());
+				arm_malloc_fail_pool_all(steps);
+				install_cycle("S33d all ladder sizes fail -> single", "{\"version\":\"3.9.5\",\"mtime\":1799550000}", 0, 0);
+				CHECK(malloc_fail_left_total() == 0, "S33d: every ladder step was attempted (%d arms left)",
+				      malloc_fail_left_total());
+				malloc_fail_disarm();
+				CHECK(requests_for("range=bytes") == 0, "S33d: no range attempt when nothing allocates (%d)",
+				      requests_for("range=bytes"));
+				CHECK(log_count("multi buffers unavailable") > unavail_before, "S33d: the give-up was logged");
+				CHECK(updater_ht_chosen_parts() == 0, "S33d: no multi ran (parts %d)", updater_ht_chosen_parts());
 			}
-			printf("S33b2 500 KiB free heap, connections=4: sheds parts (4->2) instead of starving TLS\n");
-			{
-				/* reserve(4)=608K > 500K; reserve(3)=480K leaves a 20K budget no ladder size fits
-				 * (3x16K+3x8K=72K); reserve(2)=352K -> budget 151552 -> 2 x 64 KiB. The Old 3DS
-				 * answer to connections=4 is fewer parts with healthy TLS, not four dead connections. */
-				updater_ht_set_free_heap(500 * 1024);
-				write_cfg_c(1, g_port, 4);
-				install_cycle("S33b2 shed parts", "{\"version\":\"3.9.3\",\"mtime\":1799530000}", 2, 0);
-				CHECK(updater_ht_chosen_parts() == 2, "S33b2: shed 4 -> 2 per the reserve (%d)", updater_ht_chosen_parts());
-				CHECK(updater_ht_chosen_buf_kb() <= 64 && updater_ht_chosen_buf_kb() >= 16,
-					      "S33b2: buffer within the shed budget (chose %d KiB)", updater_ht_chosen_buf_kb());
-			}
-			printf("S33c 1.2 MiB free heap, connections=4: 4 parts at 128 KiB (256 KiB would eat the reserve)\n");
-			{
-				/* reserve(4)=622592; budget=600000: 4x(256K+8K)=1081344 > budget,
-				 * 4x(128K+8K)=557056 <= budget -> 128 KiB at the FULL part count. */
-				updater_ht_set_free_heap(1222592);
-				write_cfg_c(1, g_port, 4);
-				install_cycle("S33c 1.2 MiB heap", "{\"version\":\"3.9.4\",\"mtime\":1799540000}", 4, 0);
-				CHECK(updater_ht_chosen_parts() == 4, "S33c: 4 parts kept (%d)", updater_ht_chosen_parts());
-				CHECK(updater_ht_chosen_buf_kb() == 128, "S33c: 128 KiB at the budget boundary (chose %d)",
-					      updater_ht_chosen_buf_kb());
-			}
-			printf("S33c2 2 MiB free heap, connections=4: New 3DS keeps 4 x 256 KiB\n");
-			{
-				/* reserve(4)=622592; budget=1474560 >= 4x(256K+8K)=1081344 -> 256 KiB. */
-				updater_ht_set_free_heap(2 * 1024 * 1024);
-				write_cfg_c(1, g_port, 4);
-				install_cycle("S33c2 generous heap", "{\"version\":\"3.9.5\",\"mtime\":1799550000}", 4, 0);
-				CHECK(updater_ht_chosen_parts() == 4, "S33c2: 4 parts kept (%d)", updater_ht_chosen_parts());
-				CHECK(updater_ht_chosen_buf_kb() == 256, "S33c2: 256 KiB survived on a roomy heap (chose %d)",
-					      updater_ht_chosen_buf_kb());
-			}
-			printf("S33d hook off: the production mallinfo() estimate runs and the download still completes\n");
-			{
-				/* 0 = no hook: dl_heap_free() calls the real mallinfo() (the production path).
-				 * Whatever the host process's heap reads, both outcomes are safe: a logged shape
-				 * (multi runs) or a logged give-up (single stream) - the install is byte-for-byte
-				 * either way (install_cycle proves it). */
-				updater_ht_set_free_heap(0);
-				write_cfg_c(1, g_port, 4);
-				const int any_before = log_count("multi buffers");
-				install_cycle("S33d real estimate", "{\"version\":\"3.9.6\",\"mtime\":1799560000}", 0, 0);
-				CHECK(log_count("multi buffers") > any_before,
-					      "S33d: the real heap estimate ran and logged its decision");
-			}
-			/* restore the suite default (the library's host-test default: generous) and the
-			 * run's own connections for the scenarios below */
-			updater_ht_set_free_heap(8LL * 1024 * 1024);
+			/* restore the run's own connections for the scenarios below */
 			write_cfg(1, g_port);
 		}
 		printf("S28 Content-Range refusals: bad/trailing-garbage/oversized/decoy-name all fall back cleanly\n");
@@ -826,7 +861,7 @@ int main(int argc, char **argv)
 		 * only the final drain can see the loss, and it must carry WRITE_ERROR out (not rc=0). */
 		const int wlog_before = log_count("writer SD write failed");
 		const int mf_before = log_count("multi failed rc=23 http=206");
-		g_mock.fs_write_partial_at = (int)(g_payload - 65536);
+		g_mock.fs_write_partial_at = (int)(g_payload - (long long)expected_pool_buf_kb(g_conns > 4 ? 4 : g_conns) * 1024);   /* the last WHOLE pool buffer of the final part - the budget's size, not a hardcoded 64 KiB */
 		install_cycle("S29 final partial write fails", "{\"version\":\"3.6.5\",\"mtime\":1799250000}", 1, 1);
 		g_mock.fs_write_partial_at = -1;
 		CHECK(log_count("writer SD write failed") > wlog_before,
@@ -880,7 +915,7 @@ int main(int argc, char **argv)
 		const int r0_before = log_count("download route 0 failed rc=23");
 		const int r1_before = log_count("download route 1 failed rc=23");
 		const int mf_before = log_count("multi failed rc=23 http=206");
-		if (g_conns >= 2) g_mock.fs_write_partial_at = (int)(g_payload - 65536);   /* every multi drain dies on the tail */
+		if (g_conns >= 2) g_mock.fs_write_partial_at = (int)(g_payload - (long long)expected_pool_buf_kb(g_conns > 4 ? 4 : g_conns) * 1024);   /* every multi drain dies on the tail (the budget's buffer, not a hardcoded 64 KiB) */
 		arm_fclose_fail(2);   /* after set_mode; only the two big temp closes consume it */
 		CHECK(offer(), "S30: offered");
 		turokUpdaterInstall();
