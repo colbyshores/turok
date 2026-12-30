@@ -41,6 +41,7 @@ extern "C" int updater_ht_buf_size_at(int i);  /* the adaptive pool ladder, entr
 extern "C" int updater_ht_is_buf_size(int sz); /* 1 when sz is one of the ladder's pool sizes */
 extern "C" int updater_ht_chosen_buf_kb(void); /* what the last download's pool actually chose (KiB) */
 extern "C" int updater_ht_chosen_parts(void);  /* the part count it ran with */
+extern "C" void updater_ht_set_multi_oom_above_parts(int); /* simulate the c4 TLS/send OOM above n parts */
 /* Up to eight independently armed sizes; size -1 means ANY ladder pool size (the wrap asks the
  * library's hook). Exact-size matching is deliberate: curl's own buffers are 64 KiB+1 (single)
  * and 8 KiB+1 (multi), so the pool allocations are the only ones a ladder size can hit. */
@@ -842,6 +843,62 @@ int main(int argc, char **argv)
 			}
 			/* restore the run's own connections for the scenarios below */
 			write_cfg(1, g_port);
+		}
+		printf("S34 multi resource failure (TLS/send OOM): shed parts on the SAME route, never collapse to single\n");
+		{
+			/* Old 3DS hardware bench c4 (2026-12-30): the 4 x 16 KiB pool allocated, parts 2/3 died
+			 * with rc=27 "Failed sending HTTP request" got=0 - the extra TLS sessions had no heap
+			 * left - and the whole multi collapsed to a slow single stream. The library now retries
+			 * the SAME route with one fewer part. The hook reproduces the hardware failure: in an
+			 * attempt run with more parts than the threshold, every part at or above it fails with
+			 * rc=27 and zero bytes before the network, and the parts below it complete normally. */
+			printf("S34a connections=4, OOM above 2 parts: 4 fails -> 3 fails -> 2 succeeds byte-for-byte\n");
+			write_cfg_c(1, g_port, 4);
+			const int shed4_before = log_count("multi failed rc=27 on parts=4, retrying with parts=3");
+			const int shed3_before = log_count("multi failed rc=27 on parts=3, retrying with parts=2");
+			const int collapse_before = log_count("single stream on the same route");
+			const int sh4_before = log_count("multi buffers 4 x 16 KiB (parts=4)");
+			const int sh3_before = log_count("multi buffers 3 x 16 KiB (parts=3)");
+			const int sh2_before = log_count("multi buffers 2 x 32 KiB (parts=2)");
+			updater_ht_set_multi_oom_above_parts(2);
+			install_cycle("S34a shed 4->3->2", "{\"version\":\"4.0.1\",\"mtime\":1799610000}", 2, 0);
+			updater_ht_set_multi_oom_above_parts(0);
+			CHECK(log_count("multi failed rc=27 on parts=4, retrying with parts=3") > shed4_before,
+			      "S34a: the parts=4 resource failure shed to 3");
+			CHECK(log_count("multi failed rc=27 on parts=3, retrying with parts=2") > shed3_before,
+			      "S34a: the parts=3 resource failure shed to 2");
+			CHECK(log_count("multi buffers 4 x 16 KiB (parts=4)") > sh4_before,
+			      "S34a: the parts=4 attempt ran and logged its shape");
+			CHECK(log_count("multi buffers 3 x 16 KiB (parts=3)") > sh3_before,
+			      "S34a: the parts=3 attempt ran and logged its shape");
+			CHECK(log_count("multi buffers 2 x 32 KiB (parts=2)") > sh2_before,
+			      "S34a: the parts=2 attempt ran and logged its shape");
+			CHECK(log_count("single stream on the same route") == collapse_before,
+			      "S34a: the route never collapsed to the single stream (%d new)",
+			      log_count("single stream on the same route") - collapse_before);
+			CHECK(updater_ht_chosen_parts() == 2, "S34a: the attempt that won ran 2 parts (%d)",
+			      updater_ht_chosen_parts());
+			CHECK(updater_ht_chosen_buf_kb() == 32,
+			      "S34a: the winning shape is the parts=2 budget shape (chose %d KiB)",
+			      updater_ht_chosen_buf_kb());
+			printf("S34b OOM above 1 part: 4->3->2 all fail, then the same-route single stream installs\n");
+			updater_ht_set_multi_oom_above_parts(1);
+			const int shed2_before = log_count("multi failed rc=27 on parts=2");
+			const int mf_before = log_count("multi failed rc=27 http=0, single stream on the same route");
+			install_cycle("S34b shed floor at 2 parts", "{\"version\":\"4.0.2\",\"mtime\":1799620000}", 1, 1);
+			updater_ht_set_multi_oom_above_parts(0);
+			CHECK(log_count("multi failed rc=27 on parts=2") == shed2_before,
+			      "S34b: parts=2 never sheds further (%d new shed lines at the floor)",
+			      log_count("multi failed rc=27 on parts=2") - shed2_before);
+			CHECK(log_count("multi failed rc=27 http=0, single stream on the same route") > mf_before,
+			      "S34b: the exhausted shed fell back to the single stream on the same route");
+			printf("S34c hook disarmed: connections=4 runs 4 parts normally, no shed\n");
+			const int shed_any_before = log_count("retrying with parts=");
+			install_cycle("S34c no injection", "{\"version\":\"4.0.3\",\"mtime\":1799630000}", 4, 0);
+			CHECK(log_count("retrying with parts=") == shed_any_before,
+			      "S34c: no shed without the injection (%d new)", log_count("retrying with parts=") - shed_any_before);
+			CHECK(updater_ht_chosen_parts() == 4, "S34c: parts=4 ran (%d)", updater_ht_chosen_parts());
+			write_cfg(1, g_port);   /* restore the run's own connections for the scenarios below */
 		}
 		printf("S28 Content-Range refusals: bad/trailing-garbage/oversized/decoy-name all fall back cleanly\n");
 		install_cycle("S28a Content-Range without total", "{\"version\":\"3.6.1\",\"mtime\":1799210000,\"dl\":\"cr_bad\"}", 1, 1);
