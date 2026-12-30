@@ -18,6 +18,8 @@ void  linearFree(void *p);
 
 int   plat3dsIsNew(void);                /* 1 on a New 3DS, 0 on an Old one */
 int   plat3dsWideSupported(void);        /* 1 when the top panel can drive the 800px mode: every model but the Old 2DS */
+int   plat3dsSinglePanel(void);          /* 1 when bottom and top share one LCD panel/backlight: Old 2DS, or unknown model */
+int   plat3dsIsOld2DS(void);             /* 1 when the model query named the Old 2DS (log wording only) */
 void  plat3dsFloatMode(void);            /* flush-to-zero and default NaN: first in every thread that computes with floats */
 void  plat3dsEnsureDataDir(void);
 void *plat3dsRealStderr(void);

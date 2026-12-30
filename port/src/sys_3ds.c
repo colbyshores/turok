@@ -220,25 +220,61 @@ int plat3dsIsNew(void)
     return s_new;
 }
 
+/* The system model, asked once: the console does not change under a running game. CFG_MODEL_* on success, -1
+ * when the configuration service did not answer. cfguInit is refcounted in libctru, so pairing it here is safe
+ * whatever else has the service open. */
+static int plat3dsModel(void)
+{
+    static int s_model = -2;
+    if (s_model == -2) {
+        u8 model = 0;
+        Result rc = cfguInit();
+        if (R_SUCCEEDED(rc)) {
+            rc = CFGU_GetSystemModel(&model);
+            cfguExit();
+        }
+        s_model = R_SUCCEEDED(rc) ? (int) model : -1;
+    }
+    return s_model;
+}
+
 /* The 800px (double-height) top mode (issue #8). libctru's own header warns it away from exactly one model:
  * the Old 2DS cannot drive the panel that way; the New 2DS XL can. So the answer is "not CFG_MODEL_2DS", and a
  * failed CFGU query answers the safe half of that: unsupported, which hides the option instead of offering a
- * mode that may not come up. cfguInit is refcounted in libctru, so pairing it here is safe whatever else has
- * the service open; the result is cached because the model cannot change while the process lives. */
+ * mode that may not come up. The model query is cached because the model cannot change while the game lives. */
 int plat3dsWideSupported(void)
 {
     static int s_wide = -1;
     if (s_wide < 0) {
-        u8 model = CFG_MODEL_2DS;                       /* the pessimistic answer if the query fails */
-        if (R_SUCCEEDED(cfguInit())) {
-            if (R_FAILED(CFGU_GetSystemModel(&model))) model = CFG_MODEL_2DS;
-            cfguExit();
-        }
-        s_wide = (model != CFG_MODEL_2DS) ? 1 : 0;
-        turokLog("[3ds] system model %u: 800px mode %s", (unsigned)model,
+        const int model = plat3dsModel();
+        s_wide = (model >= 0 && model != CFG_MODEL_2DS) ? 1 : 0;
+        turokLog("[3ds] system model %d: 800px mode %s", model,
                  s_wide ? "supported" : "unsupported");
     }
     return s_wide;
+}
+
+/* The Old 2DS is one rigid wedge: its top and bottom sections share one LCD panel and one backlight, so powering
+ * the bottom backlight off blanks the WHOLE display while the game and its sound keep running (issue #9). The
+ * clamshells - Old 3DS, New 3DS, New 2DS XL - have separate panels, so theirs can go dark for battery. An
+ * unanswered model query is treated as single-panel too: an unknown console keeps its display lit rather than
+ * risking a black screen. Asked once at boot, before the first backlight call or APT hook (gfx_3ds.c). */
+int plat3dsIsOld2DS(void)
+{
+    return plat3dsModel() == CFG_MODEL_2DS;
+}
+int plat3dsSinglePanel(void)
+{
+    static int s_single = -1;
+    if (s_single < 0) {
+        const int model = plat3dsModel();
+        const int old2ds = model == CFG_MODEL_2DS;
+        s_single = (model < 0 || old2ds) ? 1 : 0;
+        turokLog("[3ds] bottom backlight %s",
+                 model < 0 ? "stays on (model unknown)"
+                 : old2ds ? "stays on (one LCD panel)" : "can go dark");
+    }
+    return s_single;
 }
 _Static_assert(ARM11_HZ == SYSCLOCK_ARM11, "plat_3ds.h: the system tick's rate");
 

@@ -51,8 +51,20 @@ static bool  sWideActive = false;     // the targets and the LCD are in wide mod
 // The bottom screen shows the map, the HUD if the player moved it there, or the pad-rebind buttons, and is lit only while
 // it shows something (gfx_3ds_handle_events). ★ Leaving the game (HOME menu: ONSUSPEND, sleep: ONSLEEP) powers it back on, or the
 // HOME menu's bottom screen would stay dark; on return it is decided again.
+// The Old 2DS (issue #9) is one wedge with ONE LCD panel and one backlight shared by both sections: powering the
+// bottom backlight off blanks the whole display while the game and its sound keep running. There - and on a console
+// whose model query failed - the bottom backlight is never powered off; lighting it uses the bottom bit, which drives
+// the shared panel. The clamshells keep powering only the bottom section on and off.
 static aptHookCookie s_lcd_hook;
 static void lcd_set_bottom(int on) {
+    if (plat3dsSinglePanel()) {
+        if (!on) return;                                   // one shared backlight: never power it off
+        if (R_SUCCEEDED(gspLcdInit())) {                   // transient gsp::Lcd session (standard idiom)
+            GSPLCD_PowerOnBacklight(GSPLCD_SCREEN_BOTTOM);
+            gspLcdExit();
+        }
+        return;
+    }
     if (R_SUCCEEDED(gspLcdInit())) {                       // transient gsp::Lcd session (standard idiom)
         if (on) GSPLCD_PowerOnBacklight(GSPLCD_SCREEN_BOTTOM);
         else    GSPLCD_PowerOffBacklight(GSPLCD_SCREEN_BOTTOM);
@@ -61,12 +73,17 @@ static void lcd_set_bottom(int on) {
 }
 // What the panel was last lit for: 1 = content, 0 = none (off), -1 = decide again at the next frame.
 static int s_bl_content = -1;
+static const char *lcd_bottom_state(int on) {
+    if (plat3dsSinglePanel())
+        return plat3dsIsOld2DS() ? "stays on (one LCD panel)" : "stays on (model unknown)";
+    return on ? "on" : "off";
+}
 static void lcd_apt_hook(APT_HookType hook, void *param) {
     (void)param;
     if (hook == APTHOOK_ONSUSPEND || hook == APTHOOK_ONSLEEP)    // HOME menu / sleep → give the bottom screen back
         lcd_set_bottom(1);
     else if (hook == APTHOOK_ONRESTORE || hook == APTHOOK_ONWAKEUP) {  // back in the game
-        lcd_set_bottom(0);
+        lcd_set_bottom(0);           // clamshells go dark again; the Old 2DS stays lit (one shared panel)
         gfx_citro3d_bottom_lost();   // the panel's retained picture is not trusted after the HOME menu: redraw it
         s_bl_content = -1;           // and re-light it at the next frame if it has content
     }
@@ -275,7 +292,9 @@ static void gfx_3ds_init(uint32_t width, uint32_t height) {
     sWideCfgPrev = g_cfg_wide != 0;   // the first frame sees no config change; the slider decides from there
     if (!topTargetsMake(false, sTopWants2x ? 2 : 1)) topTargetsMake(false, 1);
 
-    // Nothing on the bottom screen yet: its backlight is off (battery).
+    // Nothing on the bottom screen yet: its backlight is off (battery) — except on the Old 2DS (one shared panel),
+    // where it stays on. Ask the model before the first gsp::Lcd call or the APT hook is registered.
+    (void)plat3dsSinglePanel();
     lcd_set_bottom(0);
     aptHook(&s_lcd_hook, lcd_apt_hook, NULL);
     turokLog("[tgfx3ds] screens and GPU: done");
@@ -323,7 +342,7 @@ static void gfx_3ds_handle_events(void) {
       if (active != s_bl_content) {
           lcd_set_bottom(active);
           s_bl_content = active;
-          turokLog("[bottom] backlight %s", active ? "on" : "off");
+          turokLog("[bottom] backlight %s", lcd_bottom_state(active));
       }
     }
 
