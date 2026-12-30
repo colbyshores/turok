@@ -77,7 +77,7 @@ DEFINES      := $(PORT_DEFINES) $(GAME_DEFINES)
 # `release` refuses a build without it (release-updater-check), as ../forsaken's does: a CIA without the updater
 # could never update itself.
 TUROK_UPDATER  ?= auto
-UPDATER_COMMIT := 2bb4fe284211edc3e1e74c2427f41b8282cce836
+UPDATER_COMMIT := dc8ed614a061d1229d574d1a77b3c634e7bac63f
 UPDATER_SRC    := third_party/3ds-updater
 UPDATER_PORTLIB_FILES := $(addprefix $(PORTLIBS)/lib/,libcurl.a libmbedtls.a libmbedx509.a libmbedcrypto.a)
 UPDATER_PORTLIB_FOUND := $(wildcard $(UPDATER_PORTLIB_FILES))
@@ -199,6 +199,11 @@ UPDATER_O := $(OBJDIR)/$(UPDATER_SRC)/src/updater_3ds.cpp.o $(OBJDIR)/port/src/u
 # curl before mbedtls before ctru: static resolution is left to right, and curl takes the socket calls from
 # libctru's soc layer (and inflate from -lz, which LIBS already carries after -lctru).
 LIBS := -lcurl -lmbedtls -lmbedx509 -lmbedcrypto $(LIBS)
+# The updater library defines __wrap_poll (3dsDL's socket_wait: curl's poll sleeps on the CALLING thread,
+# not parked inside the soc service). --wrap both redirects poll() AND resolves __real_poll — without the
+# flag the link FAILS (undefined __real_poll in the updater TU), so it belongs to this block, where a
+# build that compiles the updater cannot forget it.
+LDFLAGS += -Wl,--wrap=poll
 endif
 # The library and the host seam: the port C++ flags plus the library's include/. The version macros reach only
 # the host seam (updater_host_local_version), so no other object depends on RELEASE_VERSION. Recursive (=) on

@@ -9,7 +9,7 @@
  * published status from the main thread, so a slow or dead network can never stall a frame.
  *
  * MEMORY (the Old 3DS rule, the class ../mdk-sdl paid for with a CIA that ran out of main heap mid-level): while
- * it is up the library holds a 4 MiB socInit buffer (memalign'd from the MAIN heap) and a 128 KiB worker stack,
+ * it is up the library holds a 1 MiB socInit buffer (memalign'd from the MAIN heap) and a 128 KiB worker stack,
  * plus what curl/mbedtls allocate during a transfer. The Old 3DS main heap is 10 MiB and a level can leave its
  * largest free block below 3 MiB (run-data memw lines), so the updater is a FRONT-END feature:
  *   - it is brought up only on the title screen (MODE_TITLE), after the title has run for a second, and only
