@@ -216,6 +216,23 @@ static int offer(void)
 	return wait_state(TUROK_UPD_AVAILABLE, 15);
 }
 
+/* Every ranged request must start on a 64 KiB boundary: unaligned SD writes damaged a real download
+ * on the console (AM 0xD8E0806A, 2026-12-30). Returns the number of requests that do not. */
+static int unaligned_ranges(void)
+{
+	char path[600], line[600];
+	snprintf(path, sizeof path, "%s/requests.log", g_state);
+	FILE *f = fopen(path, "r");
+	int bad = 0;
+	if (!f) return -1;
+	while (fgets(line, sizeof line, f)) {
+		const char *r = strstr(line, "range=bytes=");
+		if (r && strtoull(r + 12, nullptr, 10) % 65536 != 0) bad++;
+	}
+	fclose(f);
+	return bad;
+}
+
 /* requests.log shows a non-range GET on the SAME /32/items/ route AFTER a range request there: the
  * fallback stayed on the route whose multi attempt failed instead of abandoning it. */
 static int fallback_on_same_route(void)
@@ -564,6 +581,8 @@ int main(int argc, char **argv)
 	g_mock.am_write_delay_ms = 0;
 	if (g_conns >= 2) {
 		CHECK(requests_for("range=bytes=") >= 2, "the download used %d range requests", requests_for("range=bytes="));
+		CHECK(unaligned_ranges() == 0, "every part starts on a 64 KiB boundary (%d do not)", unaligned_ranges());
+		CHECK(log_count("checked=1 bad_blocks=0") >= 1, "the install compared every block with the download");
 		CHECK(g_mock.temp_write_calls >= 2, "the SD writer placed %d buffers", g_mock.temp_write_calls);
 	} else {
 		CHECK(requests_for("range=bytes=") == 0, "single stream sent no Range");

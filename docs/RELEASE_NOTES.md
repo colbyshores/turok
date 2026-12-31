@@ -6,6 +6,12 @@ voice pack, the ground detail masks, the new models, the water pictures and the 
 (the native renderer replaced the Fast3D interpreter); the CIA title version equals the release version, so FBI
 installs a newer release over an older one.
 
+## 2.11.0 (2026-12-30)
+
+- The in-game updater downloads over four connections and is much faster. (3DS)
+- 800px mode, switched by the 3D slider; off by default in options > display. (3DS)
+- Old 2DS: the screen no longer goes black when the bottom backlight would turn off. (3DS)
+
 ## 2.2.0 (2026-12-23)
 
 The best look is on from the start, with the 30 fps cap. Every part of it can be turned off.

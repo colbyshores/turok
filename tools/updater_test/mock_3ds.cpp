@@ -150,6 +150,8 @@ Result FSUSER_OpenFileDirectly(Handle *out, FS_ArchiveID, FS_Path, FS_Path p, u3
 	*out = (Handle)fd;
 	return 0;
 }
+Result FSFILE_Flush(Handle) { return 0; }
+
 Result FSFILE_Close(Handle h)
 {
 	if (h != INSTALL_HANDLE && g_mock.fs_close_fail)

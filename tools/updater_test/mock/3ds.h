@@ -66,6 +66,7 @@ typedef enum { ARCHIVE_SDMC = 0x9 } FS_ArchiveID;
 
 Result FSUSER_OpenFileDirectly(Handle *out, FS_ArchiveID archiveId, FS_Path archivePath, FS_Path filePath,
                                u32 openFlags, u32 attributes);
+Result FSFILE_Flush(Handle handle);
 Result FSFILE_Close(Handle handle);
 Result FSFILE_SetSize(Handle handle, u64 size);
 Result FSFILE_Write(Handle handle, u32 *bytesWritten, u64 offset, const void *buffer, u32 size, u32 flags);
