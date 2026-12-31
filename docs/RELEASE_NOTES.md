@@ -6,6 +6,13 @@ voice pack, the ground detail masks, the new models, the water pictures and the 
 (the native renderer replaced the Fast3D interpreter); the CIA title version equals the release version, so FBI
 installs a newer release over an older one.
 
+## 2.14.0 (2026-12-30)
+
+- The in-game updater downloads over four connections, resumes a dropped one and checks the file before installing. (3DS)
+- 800px mode, switched by the 3D slider; off by default in options > display. (3DS)
+- Old 2DS: the screen no longer goes black when the bottom backlight would turn off. (3DS)
+- Installed 2.10.0 or 2.11.0? Their updater is broken: install this release once with FBI.
+
 ## 2.11.0 (2026-12-30)
 
 - Same game as 2.10.0 with a new version number, to test the in-game updater.
