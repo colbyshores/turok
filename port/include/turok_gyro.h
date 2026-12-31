@@ -10,6 +10,7 @@
 #define GYRO_STILL   2.5f    /* degrees a second round the rest reading: near enough to it to be followed */
 #define GYRO_NOISE   1.0f    /* under this it is no turn */
 #define GYRO_SETTLE  20.0f   /* seconds over which the rest reading is followed: slow enough to leave slow aiming alone */
+#define GYRO_SETTLE_UNLEARNED 2.0f    /* the same before an offset is learned: in the hands this follow is all there is */
 /* A steady while teaches a rest offset of any size (gyro_learn): all three axes keep within this many degrees a second, highest
  * to lowest, for this many seconds. */
 #define GYRO_LAID_DOWN      1.0f    /* while aiming: steadier than a hand can hold or turn a console */
@@ -21,10 +22,10 @@
 #define GYRO_AGREE_CHANGE   10      /* and to change one already learned */
 #define GYRO_OFFSET_MAX     8.0f    /* further off than this is taken for a turn, not for an offset */
 
-/* rest: what the sensor reads lying still, 0 until learned. A New 3DS about 1 degree a second, an Old 3DS 3.7 on its tilt axis
- * (measured 2026-12-30). low .. polls: the steady while so far; secs 0 = none has begun. mean: of the last whole one, and agree:
- * how many running have agreed with it, itself included. */
-typedef struct { float rest[3], low[3], high[3], sum[3], secs; int polls; float mean[3]; int agree, learned; } TurokGyro;
+/* rest: what the sensor reads lying still, 0 until learned. A New 3DS about 1 degree a second, an Old 3DS 3.7 on its tilt
+ * axis (measured 2026-12-30). low .. polls: the steady while so far; secs 0 = none has begun. first: the mean of the first
+ * whole one of the running agreement, and agree: how many running have agreed with it, itself included. */
+typedef struct { float rest[3], low[3], high[3], sum[3], secs; int polls; float first[3]; int agree, learned; } TurokGyro;
 
 static inline float gyro_past_noise(float v) { return v > GYRO_NOISE ? v - GYRO_NOISE : v < -GYRO_NOISE ? v + GYRO_NOISE : 0.0f; }
 
@@ -57,11 +58,12 @@ static inline void gyro_learn(TurokGyro *g, const float rate[3], float dt, int a
         const float share = 1.0f / (float) g->polls;
         for (i = 0; i < 3; i++) {
             const float mean = g->sum[i] * share;
-            if (__builtin_fabsf(mean - g->mean[i]) > GYRO_AGREE) same = 0;
-            g->mean[i] = mean;
+            if (__builtin_fabsf(mean - g->first[i]) > GYRO_AGREE) same = 0;
         }
+        /* every while is held to the first one, so a swing that builds up slowly does not agree */
+        if (!same) for (i = 0; i < 3; i++) g->first[i] = g->sum[i] * share;
         g->agree = same ? g->agree + 1 : 1;
-        if (g->agree >= need) { for (i = 0; i < 3; i++) g->rest[i] = g->mean[i]; g->learned = 1; }
+        if (g->agree >= need) { for (i = 0; i < 3; i++) g->rest[i] = g->sum[i] * share; g->learned = 1; }
         g->secs = 0.0f;
     }
 }
@@ -77,7 +79,7 @@ static inline void turokGyroTurn(TurokGyro *g, const float rate[3], const float 
     gyro_learn(g, rate, dt, aiming);
     if (dt > 0.1f) dt = 0.1f;                    /* a suspend or a long load is no turn */
     for (i = 0; i < 3; i++) { v[i] = rate[i] - g->rest[i]; if (__builtin_fabsf(v[i]) > GYRO_STILL) still = 0; }
-    for (i = 0; still && i < 3; i++) g->rest[i] += v[i] * dt * (1.0f / GYRO_SETTLE);
+    for (i = 0; still && i < 3; i++) g->rest[i] += v[i] * dt * (1.0f / (g->learned ? GYRO_SETTLE : GYRO_SETTLE_UNLEARNED));
     n = __builtin_fabsf(accel[1]); u = __builtin_fabsf(accel[2]);
     len = n * n + u * u;
     if (len > 0.0f) { len = 1.0f / __builtin_sqrtf(len); n *= len; u *= len; } else n = u = 0.7071f;

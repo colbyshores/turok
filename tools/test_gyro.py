@@ -26,7 +26,7 @@ static void run_far(float secs, float r, float u, float shake, int aiming) {
         const float w[3] = { -u + t + n + far[0], .6f * t - n + far[1], -r + .8f * t + n + far[2] }; float x, y;
         turokGyroTurn(&g, w, a, 1 / 60.0f, aiming, &x, &y); R += x; U += y; } }
 static void fresh(void) { const TurokGyro none = { { 0 } }; g = none; R = U = 0; }
-static void far_offset(void) { int d;
+static void far_offset(void) { int d, i;
     fresh(); run_far(GYRO_LAID_DOWN_SECS + .1f, 0, 0, 0, 1); R = U = 0; run_far(60, 0, 0, 0, 1);
     ok(R == 0 && U == 0, "a sensor 3.7 off, laid down in play: no drift in a minute", U);
     fresh(); run_far(3, 0, 0, 2, 0); R = U = 0; run_far(30, 0, 0, 2, 1);
@@ -43,6 +43,9 @@ static void far_offset(void) { int d;
     fresh(); run_far(5, 0, 4, .5f, 0); run_far(GYRO_LAID_DOWN_SECS * 2 + .1f, 0, 0, 0, 1); ok(fabsf(g.rest[0] - far[0]) < .1f, "learned wrong from swinging only: laid down, it is put right", g.rest[0]);
     fresh(); run_far(5, 0, 4, .5f, 0); run_far(GYRO_HELD_SECS * (GYRO_AGREE_CHANGE + 2), 0, 0, 1, 0); ok(fabsf(g.rest[0] - far[0]) < .5f, "  or held still in a menu", g.rest[0]);
     fresh(); run_far(10, 45, 0, 0, 0); ok(g.rest[2] == 0, "a turn of 45 a second is no offset, even without a tremor", g.rest[2]);
+    fresh(); run_far(1.4f, 0, 0, 2, 0); R = U = 0; run_far(30, 0, 0, 2, 1); ok(fabsf(U) < 40, "a menu left before anything is learned, then held: the slow follow still catches up", U);
+    fresh(); run_far(20, 0, 0, 1.5f, 0); for (i = 1; i <= 8; i++) run_far(.5f, 0, .5f * i, 1, 0); run_far(1, 0, 4, 1, 0); R = U = 0; run_far(30, 0, 0, 1.5f, 1);
+    ok(fabsf(U) < 8, "  after a long hold, a swing that builds up over four seconds is not learned", U);
     fresh(); run_far(GYRO_LAID_DOWN_SECS - .2f, 0, 0, 0, 1); { float x, y; const float a[3] = { 0, 0, -512 }; turokGyroTurn(&g, far, a, 9.0f, 1, &x, &y); }
     ok(g.rest[0] == 0, "a long pause ends the steady while: nobody saw what the console did", g.rest[0]); }
 int main(void) { float lean; int i;
