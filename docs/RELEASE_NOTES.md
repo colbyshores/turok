@@ -8,6 +8,10 @@ installs a newer release over an older one.
 
 ## 2.11.0 (2026-12-30)
 
+- Same game as 2.10.0 with a new version number, to test the in-game updater.
+
+## 2.10.0 (2026-12-30)
+
 - The in-game updater downloads over four connections and is much faster. (3DS)
 - 800px mode, switched by the 3D slider; off by default in options > display. (3DS)
 - Old 2DS: the screen no longer goes black when the bottom backlight would turn off. (3DS)
