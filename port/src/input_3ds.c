@@ -85,6 +85,7 @@ static void gyro_poll(void)
     angularRate  r;
     accelVector  a;
     float        right, up;
+    int          aiming;
 
     s_tick = now;
     if (!g_cfg_gyro_aim) {
@@ -101,11 +102,12 @@ static void gyro_poll(void)
         return;                        /* the first reading comes with the next poll */
     }
     if (s_on < 0) return;
+    aiming = turokTakesAim();
     hidGyroRead(&r); hidAccelRead(&a);
     {   const float k = 1.0f / s_per_dps;
         const float rate[3] = { r.x * k, r.z * k, r.y * k }, accel[3] = { a.x, a.y, a.z };
-        turokGyroTurn(&s_gyro, rate, accel, dt, &right, &up); }
-    if (!turokTakesAim()) return;
+        turokGyroTurn(&s_gyro, rate, accel, dt, aiming, &right, &up); }
+    if (!aiming) return;
     g_look_yaw   += right * (float) g_cfg_gyro_sensitivity * GYRO_RAD_PER_DEG;
     g_look_pitch += up    * (float) g_cfg_gyro_sensitivity * GYRO_RAD_PER_DEG;
 }
