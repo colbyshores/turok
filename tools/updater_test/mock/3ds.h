@@ -54,6 +54,8 @@ Result socExit(void);
 Result amInit(void);
 void   amExit(void);
 void   aptSetChainloaderToSelf(void);
+bool   aptIsSleepAllowed(void);
+void   aptSetSleepAllowed(bool allowed);
 
 /* FS + AM */
 typedef enum { MEDIATYPE_NAND = 0, MEDIATYPE_SD = 1, MEDIATYPE_GAME_CARD = 2 } FS_MediaType;

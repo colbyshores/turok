@@ -79,6 +79,14 @@ extern "C" int __wrap_fclose(FILE *f)
 	}
 	return __real_fclose(f);
 }
+/* the install's and the verify's 512 KiB reads of the temp file: the n-th from now hits a card read error */
+extern "C" size_t __real_fread(void *, size_t, size_t, FILE *);
+static volatile int g_fread_fail_at = 0;
+extern "C" size_t __wrap_fread(void *p, size_t sz, size_t n, FILE *f)
+{
+	if (g_fread_fail_at > 0 && sz * n == 512 * 1024 && __atomic_sub_fetch(&g_fread_fail_at, 1, __ATOMIC_RELAXED) == 0) return 0;
+	return __real_fread(p, sz, n, f);
+}
 static void arm_malloc_fail(int size, int times)
 {
 	for (int i = 0; i < FAIL_SLOTS; i++)
@@ -124,6 +132,18 @@ static int requests_for(const char *needle)
 	int n = 0;
 	if (!f) return 0;
 	while (fgets(line, sizeof line, f)) if (strstr(line, needle)) n++;
+	fclose(f);
+	return n;
+}
+/* body bytes the server handed to range requests so far */
+static long sent_bytes(void)
+{
+	char p[512], line[64];
+	snprintf(p, sizeof p, "%s/sent.log", g_state);
+	FILE *f = fopen(p, "r");
+	long n = 0;
+	if (!f) return 0;
+	while (fgets(line, sizeof line, f)) n += atol(line);
 	fclose(f);
 	return n;
 }
@@ -298,6 +318,25 @@ static void byte_for_byte(const char *label)
 	snprintf(cmd, sizeof cmd, "cmp -s '%s' '%s'", g_cia, MOCK_INSTALLED);
 	CHECK(system(cmd) == 0, "%s: byte for byte", label);
 }
+/* One offer->install that must be refused: AM never commits, the installed title stays, nothing is left over. */
+static void refused_cycle(const char *label, const char *modejson, int am_may_start)
+{
+	set_mode(modejson);
+	unlink(MOCK_INSTALLED);
+	const int fin = g_mock.finish_install, st = g_mock.start_install;
+	CHECK(offer(), "%s: offered", label);
+	turokUpdaterInstall();
+	for (double t0 = now(); now() - t0 < 40 && turokUpdaterState() != TUROK_UPD_FAILED && turokUpdaterState() != TUROK_UPD_READY; sleep_ms(10))
+		turokUpdaterFrame(1, 1);
+	CHECK(turokUpdaterState() == TUROK_UPD_FAILED, "%s: the install fails", label);
+	CHECK(g_mock.finish_install == fin, "%s: AM_FinishCiaInstall was not called", label);
+	if (!am_may_start) CHECK(g_mock.start_install == st, "%s: AM was not started", label);
+	CHECK(file_size(MOCK_INSTALLED) < 0, "%s: the installed title is untouched", label);
+	CHECK(!g_mock.sleep_blocked, "%s: the console may sleep again", label);
+	turokUpdaterShutdown();
+	released(label);
+}
+
 /* One offer->install->verify cycle for a mode.json. want_ranges (multi only): at least this many range
  * requests were made; want_same_route (multi only): a plain GET followed the range requests on the same
  * route. Every cycle must end installed byte-for-byte, temp gone, worker joined. */
@@ -442,7 +481,7 @@ int main(int argc, char **argv)
 	set_mode("{\"version\":\"2.2.0\",\"dl\":\"short\"}");
 	CHECK(offer(), "offered");
 	turokUpdaterInstall();
-	CHECK(wait_state(TUROK_UPD_FAILED, 20), "install fails");
+	CHECK(wait_state(TUROK_UPD_FAILED, 90), "install fails");
 	CHECK(g_mock.start_install == 0, "AM never started on a partial file");
 	released("S6");
 
@@ -582,7 +621,7 @@ int main(int argc, char **argv)
 	if (g_conns >= 2) {
 		CHECK(requests_for("range=bytes=") >= 2, "the download used %d range requests", requests_for("range=bytes="));
 		CHECK(unaligned_ranges() == 0, "every part starts on a 64 KiB boundary (%d do not)", unaligned_ranges());
-		CHECK(log_count("checked=1 bad_blocks=0") >= 1, "the install compared every block with the download");
+		CHECK(log_count("verify ok") >= 1, "the whole file was verified before AM saw it");
 		CHECK(g_mock.temp_write_calls >= 2, "the SD writer placed %d buffers", g_mock.temp_write_calls);
 	} else {
 		CHECK(requests_for("range=bytes=") == 0, "single stream sent no Range");
@@ -879,46 +918,25 @@ int main(int argc, char **argv)
 			 * the SAME route with one fewer part. The hook reproduces the hardware failure: in an
 			 * attempt run with more parts than the threshold, every part at or above it fails with
 			 * rc=27 and zero bytes before the network, and the parts below it complete normally. */
-			printf("S34a connections=4, OOM above 2 parts: 4 fails -> 3 fails -> 2 succeeds byte-for-byte\n");
+			printf("S34a connections=4, two of them get no memory: the other two fetch all of it, nothing twice\n");
 			write_cfg_c(1, g_port, 4);
-			const int shed4_before = log_count("multi failed rc=27 on parts=4, retrying with parts=3");
-			const int shed3_before = log_count("multi failed rc=27 on parts=3, retrying with parts=2");
 			const int collapse_before = log_count("single stream on the same route");
-			const int sh4_before = log_count("multi buffers 4 x 256 KiB (parts=4)");
-			const int sh3_before = log_count("multi buffers 3 x 256 KiB (parts=3)");
-			const int sh2_before = log_count("multi buffers 2 x 256 KiB (parts=2)");
+			const int closed_before = log_count(" closed, ");
+			const long sent_before = sent_bytes();
 			updater_ht_set_multi_oom_above_parts(2);
-			install_cycle("S34a shed 4->3->2", "{\"version\":\"4.0.1\",\"mtime\":1799610000}", 2, 0);
+			install_cycle("S34a two connections", "{\"version\":\"4.0.1\",\"mtime\":1799610000}", 2, 0);
 			updater_ht_set_multi_oom_above_parts(0);
-			CHECK(log_count("multi failed rc=27 on parts=4, retrying with parts=3") > shed4_before,
-			      "S34a: the parts=4 resource failure shed to 3");
-			CHECK(log_count("multi failed rc=27 on parts=3, retrying with parts=2") > shed3_before,
-			      "S34a: the parts=3 resource failure shed to 2");
-			CHECK(log_count("multi buffers 4 x 256 KiB (parts=4)") > sh4_before,
-			      "S34a: the parts=4 attempt ran and logged its shape");
-			CHECK(log_count("multi buffers 3 x 256 KiB (parts=3)") > sh3_before,
-			      "S34a: the parts=3 attempt ran and logged its shape");
-			CHECK(log_count("multi buffers 2 x 256 KiB (parts=2)") > sh2_before,
-			      "S34a: the parts=2 attempt ran and logged its shape");
-			CHECK(log_count("single stream on the same route") == collapse_before,
-			      "S34a: the route never collapsed to the single stream (%d new)",
-			      log_count("single stream on the same route") - collapse_before);
-			CHECK(updater_ht_chosen_parts() == 2, "S34a: the attempt that won ran 2 parts (%d)",
-			      updater_ht_chosen_parts());
-			CHECK(updater_ht_chosen_buf_kb() == 256,
-			      "S34a: the winning shape is the parts=2 budget shape (chose %d KiB)",
-			      updater_ht_chosen_buf_kb());
-			printf("S34b OOM above 1 part: 4->3->2 all fail, then the same-route single stream installs\n");
-			updater_ht_set_multi_oom_above_parts(1);
-			const int shed2_before = log_count("multi failed rc=27 on parts=2");
+			CHECK(log_count(" closed, ") == closed_before + 2, "S34a: two connections were closed");
+			CHECK(sent_bytes() - sent_before == g_payload, "S34a: the server sent the file once (%ld of %ld bytes)",
+			      sent_bytes() - sent_before, g_payload);
+			CHECK(log_count("single stream on the same route") == collapse_before, "S34a: no single stream");
+			printf("S34b no connection gets memory: the same-route single stream is the last resort\n");
+			updater_ht_set_multi_oom_above_parts(-1);
 			const int mf_before = log_count("multi failed rc=27 http=0, single stream on the same route");
-			install_cycle("S34b shed floor at 2 parts", "{\"version\":\"4.0.2\",\"mtime\":1799620000}", 1, 1);
+			install_cycle("S34b none", "{\"version\":\"4.0.2\",\"mtime\":1799620000}", 0, 0);
 			updater_ht_set_multi_oom_above_parts(0);
-			CHECK(log_count("multi failed rc=27 on parts=2") == shed2_before,
-			      "S34b: parts=2 never sheds further (%d new shed lines at the floor)",
-			      log_count("multi failed rc=27 on parts=2") - shed2_before);
 			CHECK(log_count("multi failed rc=27 http=0, single stream on the same route") > mf_before,
-			      "S34b: the exhausted shed fell back to the single stream on the same route");
+			      "S34b: fell back to the single stream on the same route");
 			printf("S34c hook disarmed: connections=4 runs 4 parts normally, no shed\n");
 			const int shed_any_before = log_count("retrying with parts=");
 			install_cycle("S34c no injection", "{\"version\":\"4.0.3\",\"mtime\":1799630000}", 4, 0);
@@ -953,6 +971,25 @@ int main(int argc, char **argv)
 		CHECK(log_count("multi failed rc=23 http=206") > mf_before,
 		      "S29: the drain carried rc=23/http=206 to the fallback line (not the default rc=0)");
 	}
+	if (g_conns >= 2) {
+		printf("S41 received chunks that cross from one buffer into the next (every real server: AM 0xD8E0806A, 2026-12-30)\n");
+		install_cycle("S41 odd chunks", "{\"version\":\"4.1.9\",\"mtime\":1799715000,\"dl\":\"odd\"}", g_conns, 0);
+		printf("S36 one connection drops halfway: only its missing bytes are asked for again\n");
+		{
+			const long before = sent_bytes();
+			install_cycle("S36 drop", "{\"version\":\"4.2.0\",\"mtime\":1799720000,\"dl\":\"drop_once\"}", g_conns + 1, 0);
+			CHECK(requests_for("range=bytes") == g_conns + 1, "S36: one more request (%d)", requests_for("range=bytes"));
+			CHECK(requests_for("range=-") == 0 || !fallback_on_same_route(), "S36: no single stream");
+			CHECK(sent_bytes() - before == g_payload, "S36: the server sent the file once (%ld of %ld bytes)", sent_bytes() - before, g_payload);
+		}
+		printf("S37 the server refuses one connection (503): the others take its range\n");
+		{
+			const long before = sent_bytes();
+			install_cycle("S37 refused", "{\"version\":\"4.2.1\",\"mtime\":1799730000,\"dl\":\"refuse_one\"}", g_conns, 0);
+			CHECK(!fallback_on_same_route(), "S37: no single stream");
+			CHECK(sent_bytes() - before == g_payload, "S37: the server sent the file once (%ld of %ld bytes)", sent_bytes() - before, g_payload);
+		}
+	}
 	printf("S35 a config with NO connections key defaults to 4 (the 3dsDL shape)\n");
 	{	/* cfg_set_defaults is the only default here: the file below has no connections line
 		 * at all, so whatever runs proves the SHIPPED default. The budget fits 4 x 256 KiB
@@ -979,7 +1016,8 @@ int main(int argc, char **argv)
 	clear_requests();
 	const int s27_route = log_count("download route 0 failed rc=23");
 	const int s27_rcl = log_count("install read-close failed");
-	arm_fclose_fail(1);   /* after set_mode: its own fclose must not consume the injection */
+	/* after set_mode: its own fclose must not consume the injection; at conns>=2 the verify's read-close takes the first */
+	arm_fclose_fail(g_conns == 1 ? 1 : 2);
 	CHECK(offer(), "S27: offered");
 	turokUpdaterInstall();
 	CHECK(wait_state(TUROK_UPD_READY, 40), "S27: installed");
@@ -1042,6 +1080,23 @@ int main(int argc, char **argv)
 		released("S30");
 	}
 
+	/* A refused install ends the Y press that carried the installs above; keep these last, S31 needs one more. */
+	if (g_conns >= 2) {
+		printf("S38 the card stores a byte other than the one received\n");
+		g_mock.fs_flip_at = 700000;
+		refused_cycle("S38 bad block", "{\"version\":\"4.2.2\",\"mtime\":1799740000}", 0);
+		g_mock.fs_flip_at = -1;
+	}
+	printf("S39 the downloaded file is not the one archive.org published the CRC-32 of\n");
+	refused_cycle("S39 wrong file", "{\"version\":\"4.2.3\",\"mtime\":1799750000,\"dl\":\"bad_crc\"}", 0);
+	CHECK(log_count("verify FAILED") >= 1, "S39: the log carries both checksums");
+	printf("S40 a card read error, while verifying and while installing\n");
+	g_fread_fail_at = 2;
+	refused_cycle("S40a second read", "{\"version\":\"4.2.4\",\"mtime\":1799760000}", 0);
+	g_fread_fail_at = 8;                     /* the verify makes 6 reads (5 chunks and the end) */
+	refused_cycle("S40b second read of the install", "{\"version\":\"4.2.5\",\"mtime\":1799770000}", 1);
+	g_fread_fail_at = 0;
+	CHECK(g_mock.am_sleep_unblocked == 0, "the console could not sleep during any AM write (%d)", g_mock.am_sleep_unblocked);
 	printf("S31 progress never walks backwards across a same-route fallback, and the last 64 KiB lands before install\n");
 	{	/* partial64: the served file is an EXACT multiple of 64 KiB and every range part dies mid-body.
 		 * At conns>=2 the multi publishes partial bytes, fails, and the same-route single stream

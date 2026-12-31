@@ -10,6 +10,7 @@ serves every scenario:
     size        optional override of turok.cia's reported size in the metadata (pair with dl=partial64)
     dl          ok | slow | short | 404 | no_range | wrong_range | overlong | one_range_500 | redirect
                 | cr_bad | cr_foo | cr_foo_ok | cr_trail | cr_big | partial64
+                | odd | drop_once | refuse_one | bad_crc
                     how turok.cia is served (range-aware unless noted):
                      no_range ignores Range and answers 200 with the whole file
                      wrong_range answers 206 but the Content-Range span is shifted by one byte
@@ -23,6 +24,10 @@ serves every scenario:
                      connection after HALF the promised span (every part dies PARTIAL_FILE), and
                      answers plain GETs close-delimited (no Content-Length) with the whole truncated
                      file (the same-route fallback)
+                     odd sends 1000 body bytes ahead of the rest, so chunks do not line up with the buffers;
+                     drop_once closes the second range's connection after half its body, once per mode file;
+                     refuse_one answers the last range's first request 503, once per mode file;
+                     bad_crc publishes a crc32 the served bytes do not have
     dl_sleep    seconds to sleep after each 32 KiB body chunk (slow progress sampling)
                      overlong answers 206 with the right Content-Range but streams the WHOLE file
                      one_range_500 answers any Range request with 500, plain GETs normally
@@ -40,12 +45,14 @@ Routes (the paths the real hosts use, so updater.cfg only changes the host):
 Every request is appended to <state dir>/requests.log.
 """
 import hashlib
+import threading
 import http.server
 import json
 import os
 import ssl
 import sys
 import time
+import zlib
 
 
 def parse_range(hdr, total):
@@ -77,6 +84,8 @@ def main(argv):
         base = json.load(f)
     with open(payload_path, 'rb') as f:
         payload = f.read()
+    dropped = set()
+    sent_lock = threading.Lock()
     sha1 = hashlib.sha1(payload).hexdigest()
 
     def mode():
@@ -85,6 +94,9 @@ def main(argv):
                 return json.load(f)
         except (OSError, ValueError):
             return {}
+
+    def mode_id():
+        return os.stat(os.path.join(state, 'mode.json')).st_mtime_ns
 
     class H(http.server.BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
@@ -114,6 +126,8 @@ def main(argv):
                         e['size'] = str(m.get('size', len(payload)))
                         e['mtime'] = str(m.get('mtime', 1797700000))
                         e['sha1'] = sha1
+                        crc = zlib.crc32(payload[:m.get('size', len(payload))]) ^ (m.get('dl') == 'bad_crc')
+                        e['crc32'] = f'{crc:08x}'
                 self.send_body(200, json.dumps(d).encode(), 'application/json')
                 return
             if self.path in ('/32/items/turok3ds-port/turok.cia', '/download/turok3ds-port/turok.cia') \
@@ -146,6 +160,10 @@ def main(argv):
                     return
                 if rng and dl != 'no_range':
                     s0, e0 = rng
+                    if dl == 'refuse_one' and e0 == len(pl) - 1 and mode_id() not in dropped:
+                        dropped.add(mode_id())
+                        self.send_body(503, b'busy', 'text/plain')
+                        return
                     self.send_response(206)
                     self.send_header('Content-Type', 'application/octet-stream')
                     # the strict client-side validation must refuse every one of these BEFORE any
@@ -174,13 +192,25 @@ def main(argv):
                     data = pl[s0:] if dl == 'overlong' else pl[s0:e0 + 1]
                     if dl == 'short':
                         data = data[:len(data) // 2]
+                    drop = dl == 'drop_once' and s0 > 0
+                    if drop and mode_id() not in dropped:
+                        dropped.add(mode_id())
+                        data = data[:len(data) // 2]
+                        self.close_connection = True
                     if dl == 'partial64':
                         data = data[:max(1, len(data) // 2)]   # every part dies mid-body: PARTIAL_FILE
+                    if dl == 'odd' and len(data) > 1000:
+                        self.wfile.write(data[:1000])     # nginx puts the headers and the first body bytes in one record
+                        self.wfile.flush()
+                        time.sleep(0.05)
+                        data = data[1000:]
                     step = 32 * 1024
                     for i in range(0, len(data), step):
                         try:
                             self.wfile.write(data[i:i + step])
                             self.wfile.flush()
+                            with sent_lock, open(os.path.join(state, 'sent.log'), 'a') as f:
+                                f.write(f'{len(data[i:i + step])}\n')
                         except (BrokenPipeError, ConnectionResetError, ssl.SSLError):
                             return
                         if dl == 'slow':

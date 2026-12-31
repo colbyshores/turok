@@ -17,8 +17,13 @@
 #include <time.h>
 #include <unistd.h>
 
-MockState g_mock = { -1, 0, 0, 0, 0, -1, -1, 0, -1, 0, 0, 0,
-                     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+static MockState mock_defaults(void)
+{
+	MockState m = {};
+	m.am_write_fail_at = m.fs_write_fail_at = m.fs_write_partial_at = m.fs_flip_at = m.sd_free_bytes = -1;
+	return m;
+}
+MockState g_mock = mock_defaults();
 
 void mock_reset_counters(void)
 {
@@ -111,6 +116,8 @@ Result socInit(u32 *buf, u32 size)
 Result socExit(void) { g_mock.soc_exit++; return 0; }
 Result amInit(void) { g_mock.am_init++; return 0; }
 void amExit(void) { g_mock.am_exit++; }
+bool aptIsSleepAllowed(void) { return !g_mock.sleep_blocked; }
+void aptSetSleepAllowed(bool allowed) { g_mock.sleep_blocked = !allowed; }
 void aptSetChainloaderToSelf(void) { g_mock.chainloader++; }
 
 /* ---- FS ---- */
@@ -191,6 +198,11 @@ Result FSFILE_Write(Handle h, u32 *written, u64 offset, const void *buf, u32 siz
 			return 0;
 		}
 		if (pwrite((int)h, buf, size, (off_t)offset) != (ssize_t)size) return (Result)0xC8804464;
+		if (g_mock.fs_flip_at >= (long long)offset && g_mock.fs_flip_at < (long long)(offset + size))
+		{	/* the card stores a byte other than the one it was given, and says so to nobody */
+			const char bad = (char)(((const char *)buf)[g_mock.fs_flip_at - offset] ^ 1);
+			if (pwrite((int)h, &bad, 1, (off_t)g_mock.fs_flip_at) != 1) return (Result)0xC8804464;
+		}
 		__atomic_fetch_add(&g_mock.temp_write_calls, 1, __ATOMIC_RELAXED);
 		if (size > __atomic_load_n(&g_mock.temp_write_max, __ATOMIC_RELAXED))
 			__atomic_store_n(&g_mock.temp_write_max, size, __ATOMIC_RELAXED);
@@ -199,6 +211,7 @@ Result FSFILE_Write(Handle h, u32 *written, u64 offset, const void *buf, u32 siz
 	}
 	if (s_pending < 0) return (Result)0xC8804464;
 	g_mock.write_calls++;
+	if (!g_mock.sleep_blocked) g_mock.am_sleep_unblocked++;
 	if (g_mock.am_write_delay_ms) svcSleepThread((s64)g_mock.am_write_delay_ms * 1000000);
 	if (g_mock.am_already_exists) return (Result)0xC8E083FC;
 	if (g_mock.am_write_fail_at >= 0 && (long long)(offset + size) > g_mock.am_write_fail_at) return (Result)0xC8A08035;

@@ -77,7 +77,7 @@ DEFINES      := $(PORT_DEFINES) $(GAME_DEFINES)
 # `release` refuses a build without it (release-updater-check), as ../forsaken's does: a CIA without the updater
 # could never update itself.
 TUROK_UPDATER  ?= auto
-UPDATER_COMMIT := 753a5e480e6953427b7372e8a3777d7f0979207e
+UPDATER_COMMIT := ea803fa339e438a186ce524f8329eb103ac9669a
 UPDATER_SRC    := third_party/3ds-updater
 UPDATER_PORTLIB_FILES := $(addprefix $(PORTLIBS)/lib/,libcurl.a libmbedtls.a libmbedx509.a libmbedcrypto.a)
 UPDATER_PORTLIB_FOUND := $(wildcard $(UPDATER_PORTLIB_FILES))

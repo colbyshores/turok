@@ -13,6 +13,7 @@ struct MockState {
 	int       fs_write_fail_at;    /* FSFILE_Write on a normal handle fails at/after this offset (-1: never) */
 	int       fs_write_partial_at; /* FSFILE_Write on a normal handle answers "written < len" at/after this offset (-1: never) */
 	int       fs_close_fail;       /* FSFILE_Close on a normal handle fails (the fd still closes) */
+	long long fs_flip_at;          /* FSFILE_Write on a normal handle damages the byte at this offset (-1: never) */
 	long long sd_free_bytes;       /* statvfs("sdmc:/") reports this much free; <0: statvfs fails (unknown) */
 	bool new3ds;
 	int       soc_init_delay_ms;   /* socInit takes this long */
@@ -26,6 +27,8 @@ struct MockState {
 	volatile int temp_write_max;         /* largest single FSFILE_Write size seen on a temp handle:
 	                                      * proves which pool buffer size the adaptive ladder chose */
 	int chainloader;
+	bool sleep_blocked;             /* aptSetSleepAllowed(false) is in force */
+	int am_sleep_unblocked;         /* install writes made while the console could sleep */
 	unsigned soc_buffer_size;       /* the last socInit buffer: size and alignment */
 	int      soc_buffer_aligned;
 };
